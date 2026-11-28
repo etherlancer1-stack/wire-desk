@@ -1,52 +1,113 @@
-/* Wire Desk — lightweight, high-contrast dashboard styles (specs #216-218). */
+/* Wire Desk — black & white smart theme (specs #216-218). */
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: #0b0c10; color: #c5c6c7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; }
+html, body { margin: 0; padding: 0; background: #ffffff; color: #000000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; }
 body { font-size: 14px; }
 
-.topbar { background: #1a1b21; border-bottom: 1px solid #2a2b32; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
-.brand { font-weight: 700; font-size: 18px; letter-spacing: 0.5px; color: #ffffff; }
+/* --- Topbar --- */
+.topbar { background: #000000; border-bottom: 1px solid #000000; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+.brand { font-weight: 800; font-size: 18px; letter-spacing: 0.5px; color: #ffffff; }
 .actions { display: flex; gap: 8px; }
 
-.btn { border: 1px solid #3a3b42; background: #1f2025; color: #c5c6c7; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
-.btn:hover { border-color: #5c5f66; }
-.btn-primary { background: #2f6fdf; border-color: #2f6fdf; color: #fff; }
-.btn-primary:hover { background: #3b7cff; }
-.btn-outline { background: transparent; }
+/* --- Buttons --- */
+.btn { border: 1px solid #000000; background: #000000; color: #ffffff; padding: 8px 14px; border-radius: 0px; cursor: pointer; font-size: 13px; font-weight: 600; text-transform: none; transition: all 0.1s ease; }
+.btn:hover { background: #1a1a1a; border-color: #1a1a1a; }
+.btn-primary { background: #000000; border-color: #000000; color: #ffffff; }
+.btn-primary:hover { background: #1a1a1a; border-color: #1a1a1a; }
+.btn-outline { background: #ffffff; border-color: #000000; color: #000000; }
+.btn-outline:hover { background: #f0f0f0; }
 .btn-sm { padding: 6px 12px; font-size: 12px; }
 
+/* --- Container & Layout --- */
 .container { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
-.hero { text-align: center; padding: 48px 16px; }
-.hero h1 { font-size: 30px; margin: 0 0 12px; color: #ffffff; }
-.hero p { font-size: 16px; color: #a0a1a7; max-width: 620px; margin: 0 auto 24px; }
+.hero { text-align: center; padding: 64px 16px; background: #000000; color: #ffffff; border-radius: 0; }
+.hero h1 { font-size: 36px; margin: 0 0 16px; color: #ffffff; font-weight: 800; letter-spacing: -0.5px; }
+.hero p { font-size: 18px; color: #b3b3b3; max-width: 620px; margin: 0 auto 28px; font-weight: 400; }
 .hero-actions { display: flex; gap: 12px; justify-content: center; }
 
-.card { background: #111217; border: 1px solid #2a2b32; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+/* --- Cards & Panels --- */
+.card { background: #ffffff; border: 1px solid #000000; border-radius: 0px; padding: 24px; margin-bottom: 20px; box-shadow: 4px 4px 0px 0px #000000; }
 .card.hidden { display: none; }
-.card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; border-bottom: 1px solid #2a2b32; padding-bottom: 10px; }
-.card-header h2 { margin: 0; font-size: 18px; color: #ffffff; }
-.user-info { font-size: 13px; color: #8e8f94; }
+.card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #000000; padding-bottom: 12px; }
+.card-header h2 { margin: 0; font-size: 20px; color: #000000; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+.user-info { font-size: 13px; color: #333333; }
 
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .grid-2 { grid-template-columns: 1fr 1fr; }
 .full { grid-column: 1 / -1; }
 
-.panel h3 { margin: 0 0 12px; font-size: 15px; color: #ffffff; }
-.list { color: #a0a1a7; font-size: 13px; min-height: 60px; }
-.list.empty { color: #66676c; font-style: italic; }
+.panel h3 { margin: 0 0 12px; font-size: 15px; color: #000000; font-weight: 700; }
+.list { color: #333333; font-size: 13px; min-height: 60px; font-family: var(--font-mono, monospace); }
+.list.empty { color: #666666; font-style: italic; }
 
+/* --- Forms --- */
 .form { display: grid; gap: 12px; }
 .form-row { display: flex; gap: 8px; align-items: center; }
-.form-row input { flex: 1; background: #0b0c10; border: 1px solid #3a3b42; color: #c5c6c7; padding: 10px 12px; border-radius: 6px; font-size: 14px; }
-.form-row input:focus { border-color: #2f6fdf; outline: none; }
+.form-row input { flex: 1; background: #ffffff; border: 1px solid #000000; color: #000000; padding: 10px 12px; border-radius: 0px; font-size: 14px; font-family: inherit; }
+.form-row input:focus { border-color: #000000; outline: 2px solid #000000; outline-offset: 0; }
 
-.result { margin-top: 12px; padding: 12px; background: #0f1014; border: 1px solid #2a2b32; border-radius: 6px; }
+/* --- Results --- */
+.result { margin-top: 12px; padding: 12px; background: #f5f5f5; border: 1px solid #000000; border-radius: 0px; }
 .result.hidden { display: none; }
 
-.footer { border-top: 1px solid #2a2b32; padding: 20px 16px; text-align: center; font-size: 12px; color: #66676c; }
-.footer a { color: #2f6fdf; text-decoration: none; }
+/* --- Footer --- */
+.footer { border-top: 1px solid #000000; padding: 20px 16px; text-align: center; font-size: 12px; color: #333333; }
+.footer a { color: #000000; text-decoration: underline; font-weight: 600; }
+
+/* --- Chat Interface (ChatGPT-like) --- */
+.chat-container { display: flex; height: calc(100vh - 140px); max-height: 600px; border: 1px solid #000000; background: #ffffff; margin-top: 20px; box-shadow: 4px 4px 0px 0px #000000; }
+.chat-sidebar { width: 320px; border-right: 1px solid #000000; background: #fafafa; display: flex; flex-direction: column; }
+.chat-sidebar-header { padding: 16px; border-bottom: 1px solid #000000; background: #000000; color: #ffffff; font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; }
+.chat-sidebar-list { flex: 1; overflow-y: auto; padding: 0; }
+.chat-sidebar-item { padding: 12px 16px; cursor: pointer; border-bottom: 1px solid #e0e0e0; font-size: 13px; color: #000000; transition: background 0.1s; }
+.chat-sidebar-item:hover { background: #f0f0f0; }
+.chat-sidebar-item.active { background: #e0e0e0; font-weight: 700; }
+.chat-sidebar-item.new { color: #333333; font-size: 12px; padding: 8px 16px; font-weight: 400; }
+
+.chat-main { flex: 1; display: flex; flex-direction: column; background: #ffffff; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.chat-message { display: flex; gap: 12px; max-width: 700px; }
+.chat-message.user { margin-left: auto; flex-direction: row-reverse; }
+.chat-message.bot { margin-right: auto; }
+.chat-avatar { width: 32px; height: 32px; border-radius: 0; background: #000000; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; flex-shrink: 0; }
+.chat-bubble { padding: 12px 16px; border: 1px solid #000000; border-radius: 0; font-size: 14px; line-height: 1.6; }
+.chat-bubble.user { background: #000000; color: #ffffff; }
+.chat-bubble.bot { background: #ffffff; color: #000000; }
+.chat-message-time { font-size: 11px; color: #666666; margin-top: 4px; }
+
+.chat-input-area { border-top: 1px solid #000000; padding: 16px; background: #fafafa; }
+.chat-form { display: flex; gap: 10px; align-items: flex-end; }
+.chat-form input { flex: 1; background: #ffffff; border: 1px solid #000000; color: #000000; padding: 12px 16px; border-radius: 0; font-size: 14px; font-family: inherit; }
+.chat-form input:focus { outline: 2px solid #000000; outline-offset: 0; }
+.chat-form button { background: #000000; color: #ffffff; border: 1px solid #000000; padding: 12px 20px; border-radius: 0; cursor: pointer; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chat-form button:hover { background: #1a1a1a; }
+
+/* --- Hacking / Kali Section --- */
+.hacking-section { background: #ffffff; border: 1px solid #000000; border-radius: 0; padding: 24px; margin-top: 20px; box-shadow: 4px 4px 0px 0px #000000; }
+.hacking-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #000000; padding-bottom: 12px; }
+.hacking-header h3 { margin: 0; font-size: 18px; color: #000000; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+.kali-tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.kali-tool-card { border: 1px solid #000000; padding: 16px; background: #ffffff; cursor: pointer; transition: all 0.1s; box-shadow: 2px 2px 0px 0px #000000; }
+.kali-tool-card:hover { box-shadow: 4px 4px 0px 0px #000000; transform: translate(-2px, -2px); }
+.kali-tool-card.installed { border-color: #000000; background: #f5f5f5; }
+.kali-tool-name { font-weight: 700; color: #000000; font-size: 14px; margin-bottom: 4px; }
+.kali-tool-category { font-size: 11px; color: #666666; text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 8px; }
+.kali-tool-status { font-size: 11px; font-weight: 700; }
+.kali-tool-status.installed { color: #000000; }
+.kali-tool-status.not-installed { color: #999999; }
+.kali-action-btn { width: 100%; margin-top: 12px; }
+
+/* --- Scan Form --- */
+.scan-form { background: #fafafa; border: 1px solid #000000; padding: 16px; margin-top: 16px; }
+.scan-form h4 { margin: 0 0 12px; font-size: 14px; color: #000000; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+.scan-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.scan-row label { font-size: 13px; color: #000000; font-weight: 600; min-width: 100px; }
+.scan-row select, .scan-row input[type="text"] { flex: 1; background: #ffffff; border: 1px solid #000000; color: #000000; padding: 8px 12px; border-radius: 0; font-size: 13px; }
+.scan-row select:focus, .scan-row input[type="text"]:focus { outline: 2px solid #000000; outline-offset: 0; }
 
 @media (max-width: 640px) {
   .grid { grid-template-columns: 1fr; }
   .topbar .actions { display: none; }
-  .hero h1 { font-size: 22px; }
+  .hero h1 { font-size: 26px; }
+  .chat-container { height: 400px; }
+  .chat-sidebar { display: none; }
 }

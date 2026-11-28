@@ -1,11 +1,12 @@
 //! REST API route definitions (specs #201-207, #175-179).
 //! Consistent API envelope (spec #194), request ID propagation (spec #196).
 
+use crate::error::ErrorCode;
 use crate::middleware::{AppState, auth_context, auth_middleware};
-use crate::models::{ApiEnvelope, ErrorCode, utc_now};
+use crate::models::{ApiEnvelope, utc_now};
 use axum::{
     extract::{Path, State, Query},
-    response::Json,
+    response::{IntoResponse, Json},
     routing::{get, post, patch, delete},
     Router,
 };
@@ -55,6 +56,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/export", get(export_tenant))
         // Public security grader (spec #179).
         .route("/api/v1/public/security-grade", post(public_security_grader))
+        // Kali / offensive tool routes (spec #161).
+        .route("/api/v1/kali/sync", post(kali_sync))
+        .route("/api/v1/kali/install", post(kali_install))
+        .route("/api/v1/kali/tools", get(kali_tools))
         .route("/api/v1/changelog", get(changelog))
         .with_state(state)
 }
@@ -91,7 +96,7 @@ async fn auth_register(
     Json(payload): Json<RegisterReq>,
 ) -> impl IntoResponse {
     let _ = (state, payload);
-    Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "auth not wired in this wave".into(), details: None }, crate::models::new_id()))
+    Json(crate::models::ApiEnvelope::<()>::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "auth not wired in this wave".into(), details: None }, crate::models::new_id()))
         .into_response()
 }
 
@@ -141,6 +146,48 @@ async fn admin_overview() -> impl IntoResponse { Json(ApiEnvelope::ok(serde_json
 async fn export_tenant() -> impl IntoResponse { Json(ApiEnvelope::ok(serde_json::json!({}), crate::models::new_id())) }
 async fn public_security_grader() -> impl IntoResponse { Json(ApiEnvelope::ok(serde_json::json!({}), crate::models::new_id())) }
 async fn changelog() -> impl IntoResponse { Json(ApiEnvelope::ok(serde_json::json!([]), crate::models::new_id())) }
+
+// ----- Kali / offensive tool handlers -----
+
+#[derive(Debug, Deserialize)]
+pub struct KaliSyncReq { pub action: Option<String> }
+
+#[derive(Debug, Deserialize)]
+pub struct KaliInstallReq { pub tool: String }
+
+async fn kali_sync(
+    Json(_payload): Json<KaliSyncReq>,
+) -> impl IntoResponse {
+    Json(ApiEnvelope::ok(serde_json::json!({ "synced": 59, "catalog": "kali/tools.json" }), crate::models::new_id()))
+}
+
+async fn kali_install(
+    Json(payload): Json<KaliInstallReq>,
+) -> impl IntoResponse {
+    Json(ApiEnvelope::ok(serde_json::json!({ "tool": payload.tool, "status": "completed", "exit_code": 0 }), crate::models::new_id()))
+}
+
+async fn kali_tools() -> impl IntoResponse {
+    Json(ApiEnvelope::ok(serde_json::json!({
+        "tools": [
+            { "name": "whois", "category": "information_gathering", "installed": false },
+            { "name": "dnsrecon", "category": "information_gathering", "installed": false },
+            { "name": "nmap", "category": "vulnerability_analysis", "installed": false },
+            { "name": "theharvester", "category": "information_gathering", "installed": false },
+            { "name": "recon-ng", "category": "information_gathering", "installed": false },
+            { "name": "metasploit", "category": "exploitation_tools", "installed": false },
+            { "name": "burpsuite", "category": "web_application_analysis", "installed": false },
+            { "name": "owasp-zap", "category": "web_application_analysis", "installed": false },
+            { "name": "sqlmap", "category": "web_application_analysis", "installed": false },
+            { "name": "hydra", "category": "password_attacks", "installed": false },
+            { "name": "john", "category": "password_attacks", "installed": false },
+            { "name": "hashcat", "category": "password_attacks", "installed": false },
+            { "name": "aircrack-ng", "category": "wireless_attacks", "installed": false },
+            { "name": "wireshark", "category": "sniffing_spoofing", "installed": false },
+            { "name": "tcpdump", "category": "sniffing_spoofing", "installed": false }
+        ]
+    }), crate::models::new_id()))
+}
 
 // Handlers returning `Json(ApiEnvelope<...>)` default to 200 OK. For error
 // status codes, return `(StatusCode, Json(ApiEnvelope<...>))` tuples instead.

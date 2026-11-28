@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
 <header class="topbar">
-  <div class="brand">Wire Desk</div>
+  <div class="brand">WIRE DESK</div>
   <div class="actions">
     <button class="btn btn-outline" id="btnLogin">Log in</button>
     <button class="btn" id="btnSignup">Sign up</button>
@@ -17,11 +18,12 @@
 
 <main class="container">
   <section class="hero">
-    <h1>Autonomous agent operations &amp; defensive security auditing</h1>
-    <p>Low-footprint Rust backend, SQLite persistence, multi-tenant SaaS. Run agents, security scans, and billing on any Linux host.</p>
+    <h1>Autonomous Offensive Security Agent</h1>
+    <p>Low-footprint Rust backend, SQLite persistence, multi-tenant SaaS. Run Kali reconnaissance tools, security scans, and AI chat against targets within scope.</p>
     <div class="hero-actions">
-      <button class="btn btn-primary" id="btnGrade">Run free security grader</button>
+      <button class="btn btn-primary" id="btnGrade">Run security grader</button>
       <button class="btn btn-outline" id="btnDocs">View API docs</button>
+      <button class="btn btn-outline" id="btnChat">Open AI chat</button>
     </div>
   </section>
 
@@ -49,6 +51,47 @@
     </div>
   </section>
 
+  <!-- Hacking / Kali Section -->
+  <section id="hacking" class="hacking-section hidden">
+    <div class="hacking-header">
+      <h3>Kali Hacking Tools</h3>
+      <div>
+        <button class="btn btn-sm" id="btnSyncKali">Sync Catalog</button>
+        <button class="btn btn-sm btn-outline" id="btnRefreshTools">Refresh</button>
+      </div>
+    </div>
+    <p style="font-size:13px;color:#333;margin-bottom:16px;">Run offensive reconnaissance tools against in-scope targets. All execution uses explicit arg arrays (no shell). Results are recorded with SHA-256 fingerprints.</p>
+    <div class="kali-tools-grid" id="kaliToolsGrid">
+      <!-- Tool cards injected here -->
+    </div>
+    <div class="scan-form">
+      <h4>Run Scan</h4>
+      <div class="scan-row">
+        <label>Target</label>
+        <input type="text" id="scanTarget" placeholder="example.com or 127.0.0.1">
+      </div>
+      <div class="scan-row">
+        <label>Scan Type</label>
+        <select id="scanType">
+          <option value="passive_recon">Passive Recon (whois, dnsrecon)</option>
+          <option value="dns_tls_audit">DNS/TLS Audit (dnsrecon, nmap)</option>
+          <option value="ssrf_check">SSRF Check (nmap)</option>
+        </select>
+      </div>
+      <div class="scan-row">
+        <label>Workspace</label>
+        <input type="text" id="scanWorkspace" value="demo">
+      </div>
+      <div class="scan-row">
+        <label>Tenant</label>
+        <input type="text" id="scanTenant" value="demo">
+      </div>
+      <button class="btn btn-primary kali-action-btn" id="btnRunScan">Run Offensive Scan</button>
+    </div>
+    <div id="scanResult" class="result hidden"></div>
+  </section>
+
+  <!-- Security Grader -->
   <section id="grader" class="card hidden">
     <div class="card-header"><h2>Public Security Grader</h2></div>
     <div class="form-row">
@@ -58,6 +101,40 @@
     <div id="graderResult" class="result hidden"></div>
   </section>
 
+  <!-- AI Chat Interface (ChatGPT-like) -->
+  <section id="chat" class="card hidden">
+    <div class="card-header">
+      <h2>AI Security Chat</h2>
+      <button class="btn btn-sm btn-outline" id="btnCloseChat">Close</button>
+    </div>
+    <div class="chat-container">
+      <div class="chat-sidebar">
+        <div class="chat-sidebar-header">Conversations</div>
+        <div class="chat-sidebar-list" id="chatSidebarList">
+          <div class="chat-sidebar-item active" id="chatNewConv">New conversation</div>
+        </div>
+      </div>
+      <div class="chat-main">
+        <div class="chat-messages" id="chatMessages">
+          <div class="chat-message bot">
+            <div class="chat-avatar">AI</div>
+            <div>
+              <div class="chat-bubble">Hello! I'm your autonomous security assistant. I can help you run Kali reconnaissance tools, analyze scan results, and manage security findings. What would you like to do?</div>
+              <div class="chat-message-time">Just now</div>
+            </div>
+          </div>
+        </div>
+        <div class="chat-input-area">
+          <form class="chat-form" id="chatForm">
+            <input type="text" id="chatInput" placeholder="Ask me to run a scan, check findings, or explain a vulnerability..." autocomplete="off">
+            <button type="submit">Send</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Auth -->
   <section id="auth" class="card hidden">
     <div class="card-header"><h2 id="authTitle">Sign in</h2></div>
     <form id="authForm" class="form">
