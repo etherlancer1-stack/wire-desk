@@ -63,7 +63,10 @@ impl ScopeAllowlist {
                 }
             }
         }
-        self.allow_private_ips && ip.is_private()
+        self.allow_private_ips && match ip {
+            IpAddr::V4(a) => a.is_private(),
+            IpAddr::V6(a) => a.is_loopback() || a.octets()[0] == 0xfd,
+        }
     }
 }
 
@@ -268,4 +271,57 @@ impl SsrfBlockedEvent {
             timestamp: crate::models::utc_now(),
         }
     }
+}
+
+/* ---------------------------------------------------------------- */
+/* Offensive target validation (spec #125, #126, #161).             */
+/* ---------------------------------------------------------------- */
+
+/// Result of validating a target before an offensive scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetVerdict {
+    /// Target is in scope and safe to scan.
+    Allowed,
+    /// Target is not within the workspace scope allowlist.
+    OutOfScope,
+    /// Target resolves to a blocked/private IP (SSRF guard).
+    BlockedSsrf,
+    /// Target could not be parsed as a host or IP.
+    InvalidTarget,
+}
+
+/// Validate a target host/IP against the scope allowlist and SSRF guards.
+/// Returns `Allowed` only if the target is both in scope and SSRF-safe.
+pub fn validate_target(
+    target: &str, scope: &ScopeAllowlist,
+) -> TargetVerdict {
+    // Must parse as a host or IP.
+    if target.is_empty() {
+        return TargetVerdict::InvalidTarget;
+    }
+    // Reject obvious scheme-prefixed URLs for host-based tools.
+    if target.contains("://") {
+        return TargetVerdict::InvalidTarget;
+    }
+    // Scope check first.
+    if !scope.is_in_scope(target) {
+        return TargetVerdict::OutOfScope;
+    }
+    // SSRF check: if it's an IP, ensure it's not private/localhost/metadata
+    // unless private IPs are explicitly allowed.
+    if let Ok(ip) = target.parse::<IpAddr>() {
+        match SsrfValidator::check_ip(ip) {
+            SsrfVerdict::Allowed => {}
+            SsrfVerdict::BlockedLocalhost
+            | SsrfVerdict::BlockedPrivateIp
+            | SsrfVerdict::BlockedMetadata
+            | SsrfVerdict::BlockedReserved => {
+                if !scope.allow_private_ips {
+                    return TargetVerdict::BlockedSsrf;
+                }
+            }
+            SsrfVerdict::BlockedScheme => return TargetVerdict::InvalidTarget,
+        }
+    }
+    TargetVerdict::Allowed
 }

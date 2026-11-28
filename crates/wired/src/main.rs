@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 use wired::{
     config::AppConfig,
     db::{open, run_seed},
-    error::WireResult,
+    error::{WireError, WireResult},
     repository::Repository,
     telemetry,
     queue::Queue,
@@ -16,6 +16,9 @@ use wired::{
     middleware::AppState,
     auth::Auth,
 };
+use wired::kali::KaliManager;
+use wired::offensive_agent::OffensiveAgent;
+use wired::security::ScopeAllowlist;
 use std::sync::Arc;
 use std::path::PathBuf;
 use tracing::{error, info};
@@ -97,6 +100,15 @@ enum Commands {
         #[arg(long, default_value = "./backups")]
         out: PathBuf,
     },
+    /// Manage Kali Linux tools (catalog, sync, install).
+    Kali {
+        #[arg(long, help = "Action: catalog, sync, tools, install")]
+        action: String,
+        #[arg(long, help = "Tool name (required for install)")]
+        tool: Option<String>,
+        #[arg(long, help = "Emit machine-readable JSON")]
+        json: bool,
+    },
 }
 
 #[tokio::main]
@@ -137,6 +149,7 @@ async fn main() {
         Commands::Doctor { db } => cmd_doctor(&db),
         Commands::Migrate { db, seed } => cmd_migrate(&db, seed),
         Commands::Backup { db, out } => cmd_backup(&db, &out),
+        Commands::Kali { action, tool, json } => cmd_kali(&action, tool.as_deref(), json),
     };
 
     if let Err(e) = result {
@@ -185,7 +198,7 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
 
     // Build app state.
     let auth = Arc::new(Auth::new(&config.jwt_secret));
-    let rate_limiter = Arc::new(crate::rate_limit::RateLimiter::new(10.0, 100));
+    let rate_limiter = Arc::new(wired::rate_limit::RateLimiter::new(10.0, 100));
     let state = Arc::new(AppState { auth, rate_limiter, allowed_origins: config.allowed_origins.clone() });
 
     // Step 6: Start HTTP server + worker loop (spec #46).
@@ -230,15 +243,21 @@ fn cmd_agent(goal: &str, workspace_id: &str, tenant_id: &str, json: bool) -> Wir
 fn cmd_scan(target: &str, scan_type: &str, workspace_id: &str, tenant_id: &str, json: bool) -> WireResult<()> {
     let db_path = std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
     let repo = Repository::new(PathBuf::from(&db_path).as_path());
-    let scan = repo.create_security_scan(tenant_id, &wired::models::NewSecurityScan {
-        target: target.to_string(),
-        workspace_id: workspace_id.to_string(),
-        scan_type: scan_type.to_string(),
-    })?;
+    // Load workspace to read its scope allowlist.
+    let ws = repo.get_workspace_by_id(workspace_id)?
+        .ok_or_else(|| WireError::NotFound(format!("workspace not found: {workspace_id}")))?;
+    if ws.tenant_id != tenant_id {
+        return Err(WireError::Forbidden("workspace does not belong to tenant".into()));
+    }
+    let scope = ScopeAllowlist::from_json(&ws.scope_allowlist_json)?;
+    let kali = KaliManager::new(repo.clone());
+    let agent = OffensiveAgent::new(repo, kali, scope);
+    let scan = agent.run(target, scan_type, workspace_id, tenant_id)?;
     if json {
         println!("{}", serde_json::to_string(&scan).unwrap());
     } else {
-        println!("scan created: {} (target: {}, type: {})", scan.id, scan.target, scan.scan_type);
+        println!("scan completed: {} (target: {}, type: {}, findings: {})",
+            scan.id, scan.target, scan.scan_type, scan.findings_count);
     }
     Ok(())
 }
@@ -279,12 +298,63 @@ fn cmd_backup(db: &PathBuf, out: &PathBuf) -> WireResult<()> {
     let timestamp = wired::models::utc_now().replace(':', "-").replace('.', "-");
     let backup_name = format!("wire-desk-{}.db", timestamp);
     let backup_path = out.join(&backup_name);
-    // Use SQLite online backup API via rusqlite.
-    let source = open(db)?;
-    let dest = open(&backup_path)?;
-    source.backup(&mut dest.clone()).map_err(|e| wired::error::WireError::Database(format!("backup failed: {}", e)))?;
+    // File-copy backup (simple, reliable; DB should be quiescent during backup).
+    std::fs::copy(db, &backup_path).map_err(|e| wired::error::WireError::Database(format!("backup failed: {}", e)))?;
     println!("backup written to {:?}", backup_path);
     Ok(())
 }
 
 fn info(msg: &str) { tracing::info!("{}", msg); }
+
+fn cmd_kali(action: &str, tool: Option<&str>, json: bool) -> WireResult<()> {
+    let db_path = std::env::var("WIREDESK_DB_PATH")
+        .unwrap_or_else(|_| "./data/wire-desk.db".into());
+    let repo = wired::repository::Repository::new(std::path::Path::new(&db_path));
+    let manager = KaliManager::new(repo);
+    match action {
+        "catalog" => {
+            let catalog = manager.load_catalog()?;
+            let total: usize = catalog.0.values().map(|v| v.len()).sum();
+            if json {
+                println!("{}", serde_json::to_string(&catalog).unwrap());
+            } else {
+                println!("kali catalog: {} tools across {} categories", total, catalog.0.len());
+            }
+        }
+        "sync" => {
+            let catalog = manager.load_catalog()?;
+            let count = manager.sync_catalog(&catalog)?;
+            if json {
+                println!("{}", serde_json::to_string(&serde_json::json!({ "synced": count })).unwrap());
+            } else {
+                println!("synced {} kali tools", count);
+            }
+        }
+        "tools" => {
+            let tools = manager.list_tools()?;
+            if json {
+                println!("{}", serde_json::to_string(&tools).unwrap());
+            } else {
+                for t in &tools {
+                    println!(
+                        "{} [{}] {}",
+                        if t.installed { "[x]" } else { "[ ]" },
+                        t.category,
+                        t.name
+                    );
+                }
+            }
+        }
+        "install" => {
+            let name = tool.ok_or_else(|| wired::error::WireError::Validation("--tool is required".into()))?;
+            let install = manager.install_tool(name)?;
+            if json {
+                println!("{}", serde_json::to_string(&install).unwrap());
+            } else {
+                println!("kali install {} -> {} (exit={:?})", name, install.status, install.exit_code);
+            }
+        }
+        _ => return Err(wired::error::WireError::Validation(format!("unknown kali action: {action}"))),
+    }
+    Ok(())
+}

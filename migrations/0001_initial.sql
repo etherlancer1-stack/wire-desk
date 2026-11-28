@@ -208,6 +208,39 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant ON audit_logs(tenant_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action, created_at);
 
+-- Kali Linux tool catalog (from Katoolin3 / tools.json).
+CREATE TABLE IF NOT EXISTS kali_tools (
+    id TEXT PRIMARY KEY,                       -- UUID
+    name TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL,
+    command TEXT NOT NULL DEFAULT '',
+    description TEXT DEFAULT '',
+    installed INTEGER NOT NULL DEFAULT 0,
+    installed_at TEXT,
+    version TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_kali_tools_category ON kali_tools(category);
+CREATE INDEX IF NOT EXISTS idx_kali_tools_installed ON kali_tools(installed);
+
+-- Kali tool install attempts (recorded, never shell-executed from user input).
+CREATE TABLE IF NOT EXISTS kali_installs (
+    id TEXT PRIMARY KEY,                       -- UUID
+    tool_name TEXT NOT NULL,
+    command_json TEXT NOT NULL,                -- JSON array of args used for the install
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','completed','failed')),
+    output TEXT DEFAULT '',
+    exit_code INTEGER,
+    started_at TEXT,
+    completed_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_kali_installs_tool ON kali_installs(tool_name);
+CREATE INDEX IF NOT EXISTS idx_kali_installs_status ON kali_installs(status, created_at);
+
 -- Record this migration.
 INSERT OR IGNORE INTO _migrations (version, name, applied_at)
 VALUES ('0001', 'initial', datetime('now'));

@@ -17,9 +17,9 @@ path = "src/lib.rs"
 
 [dependencies]
 # HTTP server (Axum) + Tokio runtime, tuned for low RAM.
-axum = { version = "0.7", features = ["json", "sse"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "process"] }
-tower-http = { version = "0.5", features = ["cors", "timeout", "limit", "trace", "compression"] }
+axum = { version = "0.7", features = ["json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "process", "signal"] }
+tower-http = { version = "0.5", features = ["cors", "timeout", "limit", "trace", "compression-gzip"] }
 
 # Serialization / validation.
 serde = { version = "1", features = ["derive"] }
@@ -38,7 +38,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "ansi"] }
 
 # Async HTTP client for LLM providers and safe fetches (used inside spawn_blocking or with a client pool).
-reqwest = { version = "0.11", features = ["json", "timeout", "gzip"] }
+reqwest = { version = "0.11", features = ["json", "gzip"] }
 
 # Auth: JWT session tokens + Argon2id password hashing.
 jsonwebtoken = "8"

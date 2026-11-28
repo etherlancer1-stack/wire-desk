@@ -2,7 +2,7 @@
 //! layers. Types mirror `src-ts/db/schema.ts` and `migrations/0001_initial.sql`
 //! exactly (spec #53, #328).
 
-use crate::error::WireResult;
+use crate::error::{WireError, WireResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -431,6 +431,55 @@ pub struct AuditLog {
     pub metadata_json: String,
     pub ip_hash: Option<String>,
     pub created_at: String,
+}
+
+/* ---------------------------------------------------------------- */
+/* Kali Linux tooling models                                        */
+/* ---------------------------------------------------------------- */
+
+/// A Kali Linux tool from the catalog (from Katoolin3 tools.json).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KaliTool {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub command: String,
+    pub description: String,
+    pub installed: bool,
+    pub installed_at: Option<String>,
+    pub version: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// A recorded Kali tool install attempt.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KaliInstall {
+    pub id: String,
+    pub tool_name: String,
+    pub command_json: String,
+    pub status: String,
+    pub output: String,
+    pub exit_code: Option<i32>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub created_at: String,
+}
+
+/// Input to insert a Kali tool into the catalog.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewKaliTool {
+    pub name: String,
+    pub category: String,
+    pub command: String,
+    pub description: String,
+}
+
+/// Input to record a Kali tool install attempt.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewKaliInstall {
+    pub tool_name: String,
+    pub command_json: String,
 }
 
 /* ---------------------------------------------------------------- */

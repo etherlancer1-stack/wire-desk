@@ -2,11 +2,11 @@
 //! parameterized queries only (spec #83), and transaction boundaries (spec #82).
 
 use crate::db::{open, run_seed};
-use crate::error::WireResult;
+use crate::error::{WireError, WireResult};
 use crate::models::{
-    AgentRun, AgentStep, AuditLog, Job, NewAgentRun, NewAuditLog, NewJob,
-    NewSecurityScan, NewTenant, NewUser, NewWorkspace, SecurityFinding,
-    SecurityScan, Tenant, User, Workspace,
+    AgentRun, AgentStep, AuditLog, Job, JobStatus, KaliInstall, KaliTool, NewAgentRun, NewAuditLog,
+    NewJob, NewKaliInstall, NewSecurityScan, NewTenant, NewUser, NewWorkspace,
+    SecurityFinding, SecurityScan, Tenant, UsageEvent, User, WebhookEndpoint, Workspace,
 };
 use crate::security::ScopeAllowlist;
 use rusqlite::Connection;
@@ -14,6 +14,7 @@ use serde_json::json;
 use std::path::Path;
 use uuid::Uuid;
 
+#[derive(Clone)]
 pub struct Repository {
     db_path: std::path::PathBuf,
 }
@@ -560,7 +561,7 @@ impl Repository {
     /// Atomically claim a pending job whose `run_after_at <= now` and which has
     /// no active lease or an expired lease (spec #76, #245).
     pub fn claim_job(&self, job_type: Option<&str>, lease_ttl_seconds: u64) -> WireResult<Option<Job>> {
-        let conn = self.conn()?;
+        let mut conn = self.conn()?;
         let now = crate::models::utc_now();
         let lease_expires = chrono::Utc::now()
             .checked_add_signed(chrono::Duration::seconds(lease_ttl_seconds as i64))
@@ -651,19 +652,18 @@ impl Repository {
 
     pub fn count_pending_jobs(&self, tenant_id: Option<&str>) -> WireResult<i64> {
         let conn = self.conn()?;
-        let (sql, params): (&str, Vec<&dyn rusqlite::ToSql>) = match tenant_id {
-            Some(t) => (
-                "SELECT COUNT(*) FROM jobs WHERE status = 'pending' AND tenant_id = ?1",
-                vec![t as &dyn rusqlite::ToSql],
-            ),
-            None => (
-                "SELECT COUNT(*) FROM jobs WHERE status = 'pending'",
-                vec![],
-            ),
+        let count: i64 = match tenant_id {
+            Some(t) => {
+                let mut stmt = conn.prepare("SELECT COUNT(*) FROM jobs WHERE status = 'pending' AND tenant_id = ?1")?;
+                let mut rows = stmt.query(rusqlite::params![t])?;
+                rows.next()?.unwrap().get(0)?
+            }
+            None => {
+                let mut stmt = conn.prepare("SELECT COUNT(*) FROM jobs WHERE status = 'pending'")?;
+                let mut rows = stmt.query(rusqlite::params![])?;
+                rows.next()?.unwrap().get(0)?
+            }
         };
-        let mut stmt = conn.prepare(sql)?;
-        let mut rows = stmt.query(rusqlite::params_from(params.iter().map(|p| *p as &dyn rusqlite::ToSql).collect::<Vec<_>>()))?;
-        let count: i64 = rows.next()?.unwrap().get(0)?;
         Ok(count)
     }
 
@@ -789,7 +789,7 @@ impl Repository {
             action: input.action.clone(),
             resource_type: input.resource_type.clone(),
             resource_id: input.resource_id.clone(),
-            metadata_json: input.metadata_json.clone(),
+            metadata_json: input.metadata_json.clone().unwrap_or_default(),
             ip_hash: input.ip_hash.clone(),
             created_at: now,
         })
@@ -800,28 +800,27 @@ impl Repository {
         limit: i64, offset: i64,
     ) -> WireResult<Vec<AuditLog>> {
         let conn = self.conn()?;
-        let (sql, params): (&str, Vec<&dyn rusqlite::ToSql>) = match action_filter {
-            Some(a) => (
+        let (sql, has_action) = match action_filter {
+            Some(_) => (
                 "SELECT id, tenant_id, actor_user_id, action, resource_type, resource_id,
                         metadata_json, ip_hash, created_at
                  FROM audit_logs WHERE tenant_id = ?1 AND action = ?2
                  ORDER BY created_at DESC LIMIT ?3 OFFSET ?4",
-                vec![tenant_id as &dyn rusqlite::ToSql, a as &dyn rusqlite::ToSql,
-                     limit as &dyn rusqlite::ToSql, offset as &dyn rusqlite::ToSql],
+                true,
             ),
             None => (
                 "SELECT id, tenant_id, actor_user_id, action, resource_type, resource_id,
                         metadata_json, ip_hash, created_at
                  FROM audit_logs WHERE tenant_id = ?1
                  ORDER BY created_at DESC LIMIT ?2 OFFSET ?3",
-                vec![tenant_id as &dyn rusqlite::ToSql,
-                     limit as &dyn rusqlite::ToSql, offset as &dyn rusqlite::ToSql],
+                false,
             ),
         };
-        // Build dynamic params
-        let pvals: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| *p).collect();
         let mut stmt = conn.prepare(sql)?;
-        let mut rows = stmt.query(rusqlite::params_from(pvals))?;
+        let mut rows = match action_filter {
+            Some(a) => stmt.query(rusqlite::params![tenant_id, a, limit, offset])?,
+            None => stmt.query(rusqlite::params![tenant_id, limit, offset])?,
+        };
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
             out.push(row_to_audit_log(&row));
@@ -995,6 +994,121 @@ fn row_to_audit_log(row: &rusqlite::Row) -> AuditLog {
         resource_id: row.get(5).unwrap(),
         metadata_json: row.get(6).unwrap(),
         ip_hash: row.get(7).unwrap(),
+        created_at: row.get(8).unwrap(),
+    }
+}
+
+/* ---------------------------------------------------------------- */
+/* Kali Linux tooling                                               */
+/* ---------------------------------------------------------------- */
+
+impl Repository {
+    pub fn upsert_kali_tool(&self, tool: &KaliTool) -> WireResult<()> {
+        let conn = self.conn()?;
+        let now = crate::models::utc_now();
+        conn.execute(
+            "INSERT INTO kali_tools (id, name, category, command, description, installed,
+                    installed_at, version, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(name) DO UPDATE SET
+                 category = excluded.category,
+                 command = excluded.command,
+                 description = excluded.description,
+                 updated_at = excluded.updated_at",
+            rusqlite::params![
+                tool.id, tool.name, tool.category, tool.command, tool.description,
+                tool.installed as i64, tool.installed_at, tool.version, now, now
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_kali_tools(&self) -> WireResult<Vec<KaliTool>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, category, command, description, installed, installed_at,
+                    version, created_at, updated_at
+             FROM kali_tools ORDER BY category, name"
+        )?;
+        let mut rows = stmt.query(rusqlite::params![])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(row_to_kali_tool(&row));
+        }
+        Ok(out)
+    }
+
+    pub fn create_kali_install(&self, install: &NewKaliInstall) -> WireResult<KaliInstall> {
+        let conn = self.conn()?;
+        let id = crate::models::new_id();
+        let now = crate::models::utc_now();
+        conn.execute(
+            "INSERT INTO kali_installs (id, tool_name, command_json, status, output, exit_code,
+                    started_at, completed_at, created_at)
+             VALUES (?1, ?2, ?3, 'pending', '', NULL, NULL, NULL, ?4)",
+            rusqlite::params![id, install.tool_name, install.command_json, now],
+        )?;
+        Ok(KaliInstall {
+            id, tool_name: install.tool_name.clone(), command_json: install.command_json.clone(),
+            status: "pending".into(), output: String::new(), exit_code: None,
+            started_at: None, completed_at: None, created_at: now,
+        })
+    }
+
+    pub fn update_kali_install(
+        &self, id: &str, status: &str, output: &str, exit_code: Option<i32>,
+    ) -> WireResult<()> {
+        let conn = self.conn()?;
+        let now = crate::models::utc_now();
+        conn.execute(
+            "UPDATE kali_installs SET status = ?1, output = ?2, exit_code = ?3,
+                    completed_at = ?4 WHERE id = ?5",
+            rusqlite::params![status, output, exit_code, now, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_kali_installs(&self) -> WireResult<Vec<KaliInstall>> {
+        let conn = self.conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, tool_name, command_json, status, output, exit_code,
+                    started_at, completed_at, created_at
+             FROM kali_installs ORDER BY created_at DESC"
+        )?;
+        let mut rows = stmt.query(rusqlite::params![])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            out.push(row_to_kali_install(&row));
+        }
+        Ok(out)
+    }
+}
+
+fn row_to_kali_tool(row: &rusqlite::Row) -> KaliTool {
+    KaliTool {
+        id: row.get(0).unwrap(),
+        name: row.get(1).unwrap(),
+        category: row.get(2).unwrap(),
+        command: row.get(3).unwrap(),
+        description: row.get(4).unwrap(),
+        installed: row.get::<_, i64>(5).unwrap() != 0,
+        installed_at: row.get(6).unwrap(),
+        version: row.get(7).unwrap(),
+        created_at: row.get(8).unwrap(),
+        updated_at: row.get(9).unwrap(),
+    }
+}
+
+fn row_to_kali_install(row: &rusqlite::Row) -> KaliInstall {
+    KaliInstall {
+        id: row.get(0).unwrap(),
+        tool_name: row.get(1).unwrap(),
+        command_json: row.get(2).unwrap(),
+        status: row.get(3).unwrap(),
+        output: row.get(4).unwrap(),
+        exit_code: row.get(5).unwrap(),
+        started_at: row.get(6).unwrap(),
+        completed_at: row.get(7).unwrap(),
         created_at: row.get(8).unwrap(),
     }
 }
