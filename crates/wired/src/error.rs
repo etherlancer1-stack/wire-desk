@@ -34,6 +34,8 @@ pub enum WireError {
     Rusqlite(#[from] rusqlite::Error),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("json error: {0}")]
+    SerdeJson(#[from] serde_json::Error),
 }
 
 pub type WireResult<T> = Result<T, WireError>;
@@ -94,6 +96,7 @@ impl From<&WireError> for ApiErrorBody {
             WireError::External(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::Rusqlite(e) => (ErrorCode::InternalError, format!("database error: {}", e), None),
             WireError::Io(e) => (ErrorCode::InternalError, format!("io error: {}", e), None),
+            WireError::SerdeJson(e) => (ErrorCode::InternalError, format!("json error: {}", e), None),
         };
         Self { code, message, details: None }
     }

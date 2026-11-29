@@ -72,7 +72,7 @@ impl SidecarEntangler {
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default();
         let has = data.windows(12).any(|w| w == b"BLA_SIDECAR_") || data.windows(14).any(|w| w == b"BLA_ENTANGLE_");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-sidecar".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No sidecar entanglement".into(), description: "Target lacks cross-artifact integrity binding".into(), location: path.display().to_string(), remediation: "Enable sidecar entanglement".into() }); risk += 15.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy sidecar entanglement".into()] })
     }

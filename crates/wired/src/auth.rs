@@ -269,3 +269,6 @@ pub struct ApiKeyResponse {
     pub prefix: String,
     pub plaintext: Option<String>, // only shown on creation
 }
+
+/// Re-export service account authentication for server-to-server OAuth.
+pub use crate::service_account::{ServiceAccountAuth, ServiceAccountCredentials, TokenResponse, from_key_file, from_json, scopes};

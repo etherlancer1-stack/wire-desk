@@ -14,7 +14,7 @@ pub mod entropy;
 
 use self::mba::{MbaObfuscator, OpaquePredicate};
 use self::sidecar::{SidecarEntangler, SidecarBinding, SidecarPlan};
-use self::formats::{FormatDetector, WasmProtection, SqliteProtection, ArtifactFormat};
+pub use self::formats::{FormatDetector, WasmProtection, SqliteProtection, ArtifactFormat};
 use self::deception::DeceptionShield;
 use self::exhaustion::ExhaustionShield;
 use self::integrity::{IntegrityCoverage, SelfSeal};
@@ -69,17 +69,6 @@ impl Default for BlaShieldConfig {
             seed: "bla-default-seed".to_string(),
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash)]
-pub enum ArtifactFormat {
-    Wasm, JavaScript, TypeScript, Python, Sqlite,
-    NativeElf, NativePe, AndroidDex, AndroidApk,
-    AndroidManifest, AndroidR8, Il2cpp, Safetensors,
-    Gguf, Asar, ElectronFuses, BunStandalone, ErlangBeam,
-    EvmBytecode, PcapCapture, GpuPtx, FirmwareUf2,
-    GoFlutter, ApplePlist, DotnetManaged, JvmBytecode,
-    Archive, Sourcemap, Unknown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

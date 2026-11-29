@@ -77,7 +77,7 @@ impl MbaObfuscator {
         let output_path = output_dir.join(&output_name);
         let mut code = String::from("// BLA MBA Obfuscation\n");
         code.push_str(&format!("// Artifact: {}\n\n", artifact_hash));
-        for p in &preds { code.push_str(&format!("const {}: bool = {};\n", p.id, p.expression)); }
+        for p in &predicates { code.push_str(&format!("const {}: bool = {};\n", p.id, p.expression)); }
         code.push_str("\n");
         for s in &subs { code.push_str(&format!("fn {}(x: u32) -> u32 {{ {} }}\n", s.name, s.expression)); }
         std::fs::write(&output_path, code)?;
@@ -102,7 +102,7 @@ impl MbaObfuscator {
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default();
         let has = data.windows(8).any(|w| w == b"bla_mba_") || data.windows(12).any(|w| w == b"bla_opaque_");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-mba".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No MBA obfuscation".into(), description: "Target lacks MBA obfuscation".into(), location: path.display().to_string(), remediation: "Enable MBA obfuscation".into() }); risk += 15.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy MBA".into()] })
     }

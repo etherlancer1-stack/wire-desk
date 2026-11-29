@@ -60,7 +60,7 @@ impl WeaveDecoy {
 
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default(); let has = data.windows(10).any(|w| w == b"BLA_WEAVE_") || data.windows(12).any(|w| w == b"BLA_ENTANGLE");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-weave".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No weave decoys".into(), description: "Target lacks semantic deception".into(), location: path.display().to_string(), remediation: "Enable weave decoys".into() }); risk += 15.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy weave decoys".into()] })
     }

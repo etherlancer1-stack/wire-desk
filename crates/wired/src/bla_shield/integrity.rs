@@ -72,7 +72,7 @@ fn bla_compute_seal(artifact: &str, seed: &str) -> String {{
 
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default(); let has = data.windows(12).any(|w| w == b"BLA_SEAL_ART") || data.windows(14).any(|w| w == b"BLA_SELF_SEAL");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-self-seal".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No self-seal integrity".into(), description: "Target lacks runtime self-verification".into(), location: path.display().to_string(), remediation: "Enable self-seal".into() }); risk += 15.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy self-seal integrity".into()] })
     }
@@ -119,7 +119,7 @@ pub fn bla_verify_{}() -> bool {{
 
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default(); let has = data.windows(12).any(|w| w == b"BLA_COVERAGE") || data.windows(10).any(|w| w == b"bla_cov_");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-coverage".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No integrity coverage".into(), description: "Target lacks interleaved integrity verification".into(), location: path.display().to_string(), remediation: "Enable integrity coverage".into() }); risk += 15.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy integrity coverage matrix".into()] })
     }

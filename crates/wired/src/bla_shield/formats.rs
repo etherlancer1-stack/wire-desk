@@ -56,7 +56,7 @@ impl WasmProtection {
         Ok(crate::bla_shield::BlaVerifyCheck { name: "wasm-protection".into(), passed: stripped, details: format!("Debug stripped: {}", stripped) })
     }
     pub fn audit(&self, path: &Path) -> WireResult<FormatAuditReport> {
-        let data = std::fs::read(path)?; let mut findings = Vec::new(); let mut risk = 0.0;
+        let data = std::fs::read(path)?; let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if data.windows(5).any(|w| w == b"name\0") { findings.push(crate::bla_shield::BlaFinding { id: "wasm-debug".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "WASM has debug sections".into(), description: "Debug sections present".into(), location: path.display().to_string(), remediation: "Strip debug sections".into() }); risk += 15.0; }
         Ok(FormatAuditReport { format: ArtifactFormat::Wasm, findings, risk_score: risk.min(100.0) })
     }
@@ -88,4 +88,4 @@ pub fn validate_sqlite_file_input(path: &Path) -> WireResult<()> { rusqlite::Con
 pub fn inspect_wasm_buffer(data: &[u8]) -> WireResult<WasmInspectionSummary> { Ok(WasmInspectionSummary { size_bytes: data.len(), has_debug_sections: data.windows(5).any(|w| w == b"name\0"), import_count: 0, export_count: 0, function_count: 0 }) }
 pub fn inspect_sqlite_buffer(data: &[u8]) -> WireResult<SqliteInspectionSummary> { Ok(SqliteInspectionSummary { table_count: 0, index_count: 0, view_count: 0, user_version: 0, size_bytes: data.len(), page_count: 0, page_size: 0, has_wal: false }) }
 
-#[cfg(test)] mod tests { use super::*; #[test] fn test_detector() { let d = FormatDetector::new(); assert_eq!(d.detect_static(Path::new("test.wasm")).unwrap(), ArtifactFormat::Wasm); } }
+#[cfg(test)] mod tests { use super::*; #[test] fn test_detector() { assert_eq!(FormatDetector::detect_static(Path::new("test.wasm")).unwrap(), ArtifactFormat::Wasm); } }

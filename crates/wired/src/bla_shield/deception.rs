@@ -39,7 +39,7 @@ impl DeceptionShield {
 
     pub fn audit(&self, path: &Path) -> WireResult<crate::bla_shield::BlaAuditReport> {
         let data = std::fs::read(path).unwrap_or_default(); let has = data.windows(12).any(|w| w == b"BLA_DECEPTION") || data.windows(10).any(|w| w == b"BLA_CANARY");
-        let mut findings = Vec::new(); let mut risk = 0.0;
+        let mut findings = Vec::new(); let mut risk: f64 = 0.0;
         if !has { findings.push(crate::bla_shield::BlaFinding { id: "no-deception".into(), severity: crate::bla_shield::BlaSeverity::Medium, title: "No deception shields".into(), description: "Target lacks honeypots".into(), location: path.display().to_string(), remediation: "Enable deception shields".into() }); risk += 20.0; }
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy deception shields".into()] })
     }
