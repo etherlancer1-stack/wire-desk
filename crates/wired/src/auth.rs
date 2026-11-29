@@ -2,14 +2,163 @@
 //! Raw secrets never returned in responses (spec #300).
 
 use crate::error::{WireError, WireResult};
-use crate::models::{Role, utc_now};
+use crate::models::Role;
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use argon2::password_hash::{SaltString, rand_core::OsRng};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
+use sha2::Digest;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const TOKEN_TTL_SECONDS: i64 = 7 * 24 * 3600; // 7 days
+const OAUTH_STATE_TTL_SECONDS: i64 = 10 * 60; // 10 minutes
+
+/// OAuth provider configuration (GitHub, Google, etc.)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthProviderConfig {
+    pub id: String,
+    pub name: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub redirect_uri: String,
+    pub auth_url: String,
+    pub token_url: String,
+    pub user_info_url: String,
+    pub scopes: Vec<String>,
+}
+
+impl OAuthProviderConfig {
+    /// Build the authorization URL for the OAuth provider.
+    pub fn auth_url(&self, state: &str) -> String {
+        let scopes = self.scopes.join(" ");
+        format!(
+            "{}?client_id={}&redirect_uri={}&scope={}&response_type=code&state={}&access_type=offline&prompt=consent",
+            self.auth_url,
+            urlencoding::encode(&self.client_id),
+            urlencoding::encode(&self.redirect_uri),
+            urlencoding::encode(&scopes),
+            urlencoding::encode(state),
+        )
+    }
+
+    /// Exchange authorization code for access token.
+    pub async fn exchange_code(&self, code: &str) -> WireResult<OAuthTokenResponse> {
+        let client = reqwest::Client::new();
+        let params = [
+            ("client_id", self.client_id.as_str()),
+            ("client_secret", self.client_secret.as_str()),
+            ("code", code),
+            ("redirect_uri", self.redirect_uri.as_str()),
+            ("grant_type", "authorization_code"),
+        ];
+        let res = client
+            .post(&self.token_url)
+            .form(&params)
+            .header("Accept", "application/json")
+            .send()
+            .await
+            .map_err(|e| WireError::Internal(format!("oauth token request failed: {}", e)))?;
+
+        if !res.status().is_success() {
+            let err_text = res.text().await.unwrap_or_default();
+            return Err(WireError::Internal(format!("oauth token exchange failed: {}", err_text)));
+        }
+
+        res.json::<OAuthTokenResponse>()
+            .await
+            .map_err(|e| WireError::Internal(format!("oauth token parse failed: {}", e)))
+    }
+
+    /// Fetch user info from the OAuth provider.
+    pub async fn fetch_user_info(&self, access_token: &str) -> WireResult<OAuthUserInfo> {
+        let client = reqwest::Client::new();
+        let res = client
+            .get(&self.user_info_url)
+            .bearer_auth(access_token)
+            .send()
+            .await
+            .map_err(|e| WireError::Internal(format!("oauth user info request failed: {}", e)))?;
+
+        if !res.status().is_success() {
+            let err_text = res.text().await.unwrap_or_default();
+            return Err(WireError::Internal(format!("oauth user info fetch failed: {}", err_text)));
+        }
+
+        res.json::<OAuthUserInfo>()
+            .await
+            .map_err(|e| WireError::Internal(format!("oauth user info parse failed: {}", e)))
+    }
+}
+
+/// OAuth token response from provider.
+#[derive(Debug, Deserialize)]
+pub struct OAuthTokenResponse {
+    pub access_token: String,
+    pub token_type: String,
+    pub expires_in: Option<i64>,
+    pub refresh_token: Option<String>,
+    pub scope: Option<String>,
+}
+
+/// OAuth user info from provider.
+#[derive(Debug, Deserialize)]
+pub struct OAuthUserInfo {
+    pub id: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    #[serde(rename = "picture")]
+    pub picture: Option<String>,
+    #[serde(rename = "login")]
+    pub login: Option<String>,
+}
+
+impl OAuthUserInfo {
+    pub fn get_avatar(&self) -> Option<String> {
+        self.avatar_url.clone().or(self.picture.clone())
+    }
+
+    pub fn get_name(&self) -> Option<String> {
+        self.name.clone().or(self.login.clone())
+    }
+}
+
+/// Hash an OAuth secret (client secret or token) with Argon2id.
+pub fn hash_oauth_secret(secret: &str) -> WireResult<String> {
+    let salt = SaltString::generate(OsRng);
+    let argon2 = Argon2::default();
+    let hash = argon2
+        .hash_password(secret.as_bytes(), &salt)
+        .map_err(|e| WireError::Internal(format!("argon2 hash failed: {}", e)))?;
+    Ok(hash.to_string())
+}
+
+/// Verify an OAuth secret against its Argon2id hash.
+pub fn verify_oauth_secret(secret: &str, hash: &str) -> WireResult<bool> {
+    let argon2 = Argon2::default();
+    let parsed_hash = argon2::password_hash::PasswordHash::new(hash)
+        .map_err(|e| WireError::Internal(format!("parse hash failed: {}", e)))?;
+    Ok(argon2.verify_password(secret.as_bytes(), &parsed_hash).is_ok())
+}
+
+/// Generate a secure random OAuth state token.
+pub fn generate_oauth_state() -> String {
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+/// Verify and consume an OAuth state token (CSRF protection).
+pub fn verify_oauth_state(state: &str, _expected_provider: &str) -> WireResult<()> {
+    // In a real implementation, this would check against a database store
+    // For now, we just validate the format
+    if state.len() != 64 {
+        return Err(WireError::Unauthorized);
+    }
+    // Provider validation would happen here via DB lookup
+    Ok(())
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {

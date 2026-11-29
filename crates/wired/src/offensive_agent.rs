@@ -163,7 +163,7 @@ impl OffensiveAgent {
         }
 
         let output = (|| -> WireResult<(Option<i32>, String)> {
-            let mut child = Command::new(&args[0])
+            let child = Command::new(&args[0])
                 .args(&args[1..])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())

@@ -19,6 +19,8 @@ use wired::{
 use wired::kali::KaliManager;
 use wired::offensive_agent::OffensiveAgent;
 use wired::security::ScopeAllowlist;
+use r2d2::Pool;
+use r2d2_sqlite::SqliteConnectionManager;
 use std::sync::Arc;
 use std::path::PathBuf;
 use tracing::{error, info};
@@ -191,15 +193,30 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
     // Step 4: Connect to DB, apply pragmas, run migrations (spec #42).
     let conn = open(&db_path)?;
     wired::db::health_check(&conn)?;
+    // Initialize OAuth providers from env.
+    wired::db::init_oauth_providers(&conn)?;
     // Step 5: Recover orphaned RUNNING tasks with expired leases (spec #43).
     let repo = Repository::new(&db_path);
     let reap_count = repo.reap_stale_jobs(config.job_lease_ttl_seconds)?;
     info!("reaped {} stale jobs", reap_count);
 
+    // Create connection pool for async database access.
+    let manager = r2d2_sqlite::SqliteConnectionManager::file(&db_path);
+    let db_pool = r2d2::Pool::builder()
+        .max_size(config.worker_concurrency as u32 * 2)
+        .build(manager)
+        .map_err(|e| WireError::Database(format!("failed to create db pool: {}", e)))?;
+
     // Build app state.
     let auth = Arc::new(Auth::new(&config.jwt_secret));
     let rate_limiter = Arc::new(wired::rate_limit::RateLimiter::new(10.0, 100));
-    let state = Arc::new(AppState { auth, rate_limiter, allowed_origins: config.allowed_origins.clone() });
+    let state = Arc::new(AppState { 
+        auth, 
+        rate_limiter, 
+        allowed_origins: config.allowed_origins.clone(),
+        db_pool,
+        config: config.clone(),
+    });
 
     // Step 6: Start HTTP server + worker loop (spec #46).
     let worker = Arc::new(Worker::new(config.clone(), &db_path)?);

@@ -53,6 +53,17 @@ body { font-size: 14px; }
 .footer { border-top: 1px solid #000000; padding: 20px 16px; text-align: center; font-size: 12px; color: #333333; }
 .footer a { color: #000000; text-decoration: underline; font-weight: 600; }
 
+/* --- OAuth Buttons --- */
+.oauth-divider { display: flex; align-items: center; gap: 12px; margin: 20px 0; color: #666666; font-size: 12px; }
+.oauth-divider::before, .oauth-divider::after { content: ""; flex: 1; height: 1px; background: #000000; }
+.oauth-buttons { display: flex; gap: 10px; }
+.btn-oauth { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border: 1px solid #000000; border-radius: 0; font-size: 13px; font-weight: 600; text-decoration: none; transition: all 0.1s; }
+.btn-oauth:hover { box-shadow: 4px 4px 0px 0px #000000; transform: translate(-2px, -2px); }
+.btn-github { background: #ffffff; color: #000000; }
+.btn-github:hover { background: #f0f0f0; }
+.btn-google { background: #ffffff; color: #000000; }
+.btn-google:hover { background: #f0f0f0; }
+
 /* --- Chat Interface (ChatGPT-like) --- */
 .chat-container { display: flex; height: calc(100vh - 140px); max-height: 600px; border: 1px solid #000000; background: #ffffff; margin-top: 20px; box-shadow: 4px 4px 0px 0px #000000; }
 .chat-sidebar { width: 320px; border-right: 1px solid #000000; background: #fafafa; display: flex; flex-direction: column; }

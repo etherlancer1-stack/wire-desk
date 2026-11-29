@@ -241,6 +241,54 @@ CREATE TABLE IF NOT EXISTS kali_installs (
 CREATE INDEX IF NOT EXISTS idx_kali_installs_tool ON kali_installs(tool_name);
 CREATE INDEX IF NOT EXISTS idx_kali_installs_status ON kali_installs(status, created_at);
 
+-- OAuth providers (GitHub, Google, etc.)
+CREATE TABLE IF NOT EXISTS oauth_providers (
+    id TEXT PRIMARY KEY,                       -- 'github', 'google', etc.
+    name TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    client_secret_hash TEXT NOT NULL,          -- Argon2id hash of client secret
+    redirect_uri TEXT NOT NULL,
+    auth_url TEXT NOT NULL,
+    token_url TEXT NOT NULL,
+    user_info_url TEXT NOT NULL,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- User OAuth account links
+CREATE TABLE IF NOT EXISTS oauth_accounts (
+    id TEXT PRIMARY KEY,                       -- UUID
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider_id TEXT NOT NULL REFERENCES oauth_providers(id) ON DELETE CASCADE,
+    provider_user_id TEXT NOT NULL,            -- Subject from provider (sub claim)
+    email TEXT,
+    name TEXT,
+    avatar_url TEXT,
+    access_token_hash TEXT,                    -- Argon2id hash of access token
+    refresh_token_hash TEXT,                   -- Argon2id hash of refresh token
+    token_expires_at TEXT,
+    scope TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_oauth_accounts_provider_user ON oauth_accounts(provider_id, provider_user_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_accounts_user ON oauth_accounts(user_id);
+
+-- OAuth state tokens (for CSRF protection during auth flow)
+CREATE TABLE IF NOT EXISTS oauth_states (
+    id TEXT PRIMARY KEY,                       -- UUID
+    state TEXT NOT NULL UNIQUE,                -- Random state token
+    provider_id TEXT NOT NULL,
+    redirect_after TEXT,                       -- Where to redirect after auth
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_oauth_states_expires ON oauth_states(expires_at);
+
 -- Record this migration.
 INSERT OR IGNORE INTO _migrations (version, name, applied_at)
 VALUES ('0001', 'initial', datetime('now'));

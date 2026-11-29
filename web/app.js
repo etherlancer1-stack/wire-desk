@@ -48,6 +48,9 @@
     chatForm: document.getElementById("chatForm"),
     chatInput: document.getElementById("chatInput"),
     chatSidebarList: document.getElementById("chatSidebarList"),
+    // OAuth buttons
+    btnOAuthGithub: document.getElementById("btnOAuthGithub"),
+    btnOAuthGoogle: document.getElementById("btnOAuthGoogle"),
   };
 
   function show(section) {
@@ -102,6 +105,17 @@
       if (token) { localStorage.setItem("wd_token", token); loadDashboard(); }
       else { alert("login returned no token"); }
     } catch (err) { alert(err.message); }
+  };
+
+  /* ---------- OAuth ---------- */
+  els.btnOAuthGithub.onclick = (e) => {
+    e.preventDefault();
+    window.location.href = BASE + "/api/v1/auth/oauth/start/github?redirect_after=" + encodeURIComponent(window.location.pathname);
+  };
+
+  els.btnOAuthGoogle.onclick = (e) => {
+    e.preventDefault();
+    window.location.href = BASE + "/api/v1/auth/oauth/start/google?redirect_after=" + encodeURIComponent(window.location.pathname);
   };
 
   /* ---------- Navigation ---------- */
@@ -286,7 +300,27 @@
     return div.innerHTML;
   }
 
+  /* ---------- OAuth Callback Handler ---------- */
+  function handleOAuthCallback() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const token = urlParams.get("token");
+    const oauthError = urlParams.get("oauth_error");
+    if (oauthError) {
+      alert("OAuth error: " + decodeURIComponent(oauthError));
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return true;
+    }
+    if (token) {
+      localStorage.setItem("wd_token", token);
+      // Clean URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return true;
+    }
+    return false;
+  }
+
   // Boot
-  if (localStorage.getItem("wd_token")) { token = localStorage.getItem("wd_token"); loadDashboard(); }
+  if (handleOAuthCallback() || localStorage.getItem("wd_token")) { token = localStorage.getItem("wd_token"); loadDashboard(); }
   else { show(els.auth); }
 })();

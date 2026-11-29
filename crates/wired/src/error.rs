@@ -30,6 +30,10 @@ pub enum WireError {
     Internal(String),
     #[error("external: {0}")]
     External(String),
+    #[error("database error: {0}")]
+    Rusqlite(#[from] rusqlite::Error),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 pub type WireResult<T> = Result<T, WireError>;
@@ -77,7 +81,7 @@ pub struct ApiErrorBody {
 impl From<&WireError> for ApiErrorBody {
     fn from(err: &WireError) -> Self {
         let (code, message, details) = match err {
-            WireError::Config(msg) => (ErrorCode::InternalError, msg.clone(), None),
+            WireError::Config(msg) => (ErrorCode::InternalError, msg.clone(), None::<serde_json::Value>),
             WireError::Database(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::NotFound(msg) => (ErrorCode::NotFound, msg.clone(), None),
             WireError::Unauthorized => (ErrorCode::Unauthorized, "unauthorized".into(), None),
@@ -88,6 +92,8 @@ impl From<&WireError> for ApiErrorBody {
             WireError::RateLimited => (ErrorCode::RateLimited, "rate limited".into(), None),
             WireError::Internal(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::External(msg) => (ErrorCode::InternalError, msg.clone(), None),
+            WireError::Rusqlite(e) => (ErrorCode::InternalError, format!("database error: {}", e), None),
+            WireError::Io(e) => (ErrorCode::InternalError, format!("io error: {}", e), None),
         };
         Self { code, message, details: None }
     }

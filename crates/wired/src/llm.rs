@@ -67,16 +67,6 @@ pub trait LlmProvider: Send + Sync {
     async fn complete(&self, req: &LlmRequest) -> WireResult<LlmResponse>;
 }
 
-#[async_trait::async_trait]
-impl LlmProvider for dyn LlmProvider {
-    fn name(&self) -> &'static str {
-        self.name()
-    }
-    async fn complete(&self, req: &LlmRequest) -> WireResult<LlmResponse> {
-        self.complete(req).await
-    }
-}
-
 /// Offline deterministic mock provider (spec #114).
 pub struct MockProvider;
 

@@ -483,6 +483,86 @@ pub struct NewKaliInstall {
 }
 
 /* ---------------------------------------------------------------- */
+/* OAuth models                                                     */
+/* ---------------------------------------------------------------- */
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthProvider {
+    pub id: String,
+    pub name: String,
+    pub client_id: String,
+    pub client_secret_hash: String,
+    pub redirect_uri: String,
+    pub auth_url: String,
+    pub token_url: String,
+    pub user_info_url: String,
+    pub scopes_json: String,
+    pub is_enabled: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthAccount {
+    pub id: String,
+    pub user_id: String,
+    pub provider_id: String,
+    pub provider_user_id: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub access_token_hash: Option<String>,
+    pub refresh_token_hash: Option<String>,
+    pub token_expires_at: Option<String>,
+    pub scope: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthState {
+    pub id: String,
+    pub state: String,
+    pub provider_id: String,
+    pub redirect_after: Option<String>,
+    pub expires_at: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewOAuthProvider {
+    pub id: String,
+    pub name: String,
+    pub client_id: String,
+    pub client_secret: String, // plaintext, will be hashed
+    pub redirect_uri: String,
+    pub auth_url: String,
+    pub token_url: String,
+    pub user_info_url: String,
+    pub scopes: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewOAuthAccount {
+    pub user_id: String,
+    pub provider_id: String,
+    pub provider_user_id: String,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub access_token: Option<String>, // plaintext, will be hashed
+    pub refresh_token: Option<String>, // plaintext, will be hashed
+    pub token_expires_at: Option<String>,
+    pub scope: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewOAuthState {
+    pub provider_id: String,
+    pub redirect_after: Option<String>,
+}
+
+/* ---------------------------------------------------------------- */
 /* Insert / request payloads                                        */
 /* ---------------------------------------------------------------- */
 

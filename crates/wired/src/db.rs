@@ -3,7 +3,7 @@
 //! provides a connection helper used by the repository layer via
 //! `tokio::task::spawn_blocking` (rusqlite is synchronous).
 
-use crate::error::WireResult;
+use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
@@ -91,9 +91,88 @@ pub fn run_seed(conn: &Connection) -> WireResult<()> {
     Ok(())
 }
 
+/// Initialize default OAuth providers (GitHub, Google) idempotently.
+/// Reads client IDs/secrets from environment variables.
+pub fn init_oauth_providers(conn: &Connection) -> WireResult<()> {
+    use crate::auth::hash_oauth_secret;
+    use crate::models::utc_now;
+    use std::env;
+
+    let now = utc_now();
+
+    // GitHub OAuth
+    if let Ok(client_id) = env::var("WIREDESK_GITHUB_CLIENT_ID") {
+        if let Ok(client_secret) = env::var("WIREDESK_GITHUB_CLIENT_SECRET") {
+            if !client_id.is_empty() && !client_secret.is_empty() {
+                let client_secret_hash = hash_oauth_secret(&client_secret).unwrap_or_default();
+                let redirect_uri = env::var("WIREDESK_GITHUB_REDIRECT_URI")
+                    .unwrap_or_else(|_| "http://localhost:8080/api/v1/auth/callback/github".to_string());
+                conn.execute(
+                    "INSERT INTO oauth_providers (id, name, client_id, client_secret_hash, redirect_uri, auth_url, token_url, user_info_url, scopes_json, is_enabled, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                     ON CONFLICT(id) DO UPDATE SET
+                        client_id = excluded.client_id,
+                        client_secret_hash = excluded.client_secret_hash,
+                        redirect_uri = excluded.redirect_uri,
+                        updated_at = excluded.updated_at",
+                    rusqlite::params![
+                        "github",
+                        "GitHub",
+                        client_id,
+                        client_secret_hash,
+                        redirect_uri,
+                        "https://github.com/login/oauth/authorize",
+                        "https://github.com/login/oauth/access_token",
+                        "https://api.github.com/user",
+                        r#"["read:user", "user:email"]"#,
+                        now,
+                        now,
+                    ],
+                )?;
+            }
+        }
+    }
+
+    // Google OAuth
+    if let Ok(client_id) = env::var("WIREDESK_GOOGLE_CLIENT_ID") {
+        if let Ok(client_secret) = env::var("WIREDESK_GOOGLE_CLIENT_SECRET") {
+            if !client_id.is_empty() && !client_secret.is_empty() {
+                let client_secret_hash = hash_oauth_secret(&client_secret).unwrap_or_default();
+                let redirect_uri = env::var("WIREDESK_GOOGLE_REDIRECT_URI")
+                    .unwrap_or_else(|_| "http://localhost:8080/api/v1/auth/callback/google".to_string());
+                conn.execute(
+                    "INSERT INTO oauth_providers (id, name, client_id, client_secret_hash, redirect_uri, auth_url, token_url, user_info_url, scopes_json, is_enabled, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                     ON CONFLICT(id) DO UPDATE SET
+                        client_id = excluded.client_id,
+                        client_secret_hash = excluded.client_secret_hash,
+                        redirect_uri = excluded.redirect_uri,
+                        updated_at = excluded.updated_at",
+                    rusqlite::params![
+                        "google",
+                        "Google",
+                        client_id,
+                        client_secret_hash,
+                        redirect_uri,
+                        "https://accounts.google.com/o/oauth2/v2/auth",
+                        "https://oauth2.googleapis.com/token",
+                        "https://www.googleapis.com/oauth2/v2/userinfo",
+                        r#"["openid", "email", "profile"]"#,
+                        now,
+                        now,
+                    ],
+                )?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Check that the database is reachable and pragmas are set (for `/readyz`).
 pub fn health_check(conn: &Connection) -> WireResult<()> {
-    let mut row = conn.prepare("SELECT 1")?.query([])?;
+    let mut stmt = conn.prepare("SELECT 1")?;
+    let mut row = stmt.query([])?;
     if row.next().map_err(|e| WireError::Database(format!("query failed: {e}")))?.is_none() {
         return Err(WireError::Database("health check returned no row".into()));
     }

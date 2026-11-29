@@ -61,9 +61,9 @@ impl ReportGenerator {
     ) -> WireResult<Value> {
         let mut report = self.generate_bug_bounty_report(scan_id)?;
         if let Some(obj) = report.as_object_mut() {
-            obj.insert("brand_name".into(), branding.get("brand_name").cloned().unwrap_or("Wire Desk").into());
+            obj.insert("brand_name".into(), branding.get("brand_name").cloned().unwrap_or("Wire Desk".to_string()).into());
             obj.insert("logo_url".into(), branding.get("logo_url").cloned().unwrap_or_default().into());
-            obj.insert("primary_color".into(), branding.get("primary_color").cloned().unwrap_or("#0f172a").into());
+            obj.insert("primary_color".into(), branding.get("primary_color").cloned().unwrap_or("#0f172a".to_string()).into());
             obj.insert("footer_text".into(), branding.get("footer_text").cloned().unwrap_or_default().into());
             obj.insert("report_type".into(), "white_label".into());
         }

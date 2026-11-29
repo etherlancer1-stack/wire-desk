@@ -2,10 +2,10 @@
 //! All Stripe calls read keys strictly from env (spec #47).
 
 use crate::error::{WireError, WireResult};
-use crate::models::{PlanTier, utc_now, MetricType};
+use crate::models::{PlanTier, MetricType};
 use crate::repository::Repository;
+use chrono::Datelike;
 use serde::{Deserialize, Serialize};
-use std::path::Path;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -67,7 +67,7 @@ impl Billing {
         let tenant = self.repo.get_tenant_by_id(tenant_id)?
             .ok_or_else(|| WireError::NotFound("tenant not found".into()))?;
         let tier = PlanTier::from_str(&tenant.plan_tier)?;
-        let (runs, scans, cost) = self.repo.aggregate_usage_current_period(tenant_id, &period_start())?;
+        let (runs, scans, _cost) = self.repo.aggregate_usage_current_period(tenant_id, &period_start())?;
         match metric {
             MetricType::AiRuns => {
                 if runs + quantity > tier.monthly_token_quota() / 100 { // rough runs estimate
@@ -89,11 +89,12 @@ impl Billing {
         &self, tenant_id: &str, workspace_id: &str, metric: MetricType,
         quantity: i64, cost_usd: f64, idempotency_key: &str,
     ) -> WireResult<()> {
-        self.repo.record_usage_event(tenant_id, workspace_id, metric.as_str(), quantity, cost_usd, idempotency_key)
+        self.repo.record_usage_event(tenant_id, workspace_id, metric.as_str(), quantity, cost_usd, idempotency_key)?;
+        Ok(())
     }
 
     /// Stripe Checkout session creation (spec #166). Returns the checkout URL.
-    pub fn create_checkout_session(&self, tenant_id: &str, plan_id: &str) -> WireResult<String> {
+    pub fn create_checkout_session(&self, _tenant_id: &str, _plan_id: &str) -> WireResult<String> {
         let _ = self.stripe_secret_key.as_ref().ok_or_else(|| WireError::Config("Stripe not configured".into()))?;
         // In production, call Stripe API. Here return a deterministic checkout URL for offline/dev.
         let session_id = format!("cs_test_{}", crate::models::new_id());

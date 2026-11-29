@@ -11,6 +11,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
+use url::Url;
+use urlencoding;
 
 /// Tool declaration (spec #98).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,6 +22,24 @@ pub struct ToolDecl {
     pub input_schema: Value, // JSON Schema
     pub permission_level: String, // "read" | "write" | "admin" | "scan"
     pub timeout_seconds: u64,
+}
+
+/// Web search result item.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchResult {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+/// Web page content result.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PageContent {
+    pub url: String,
+    pub title: String,
+    pub text: String,
+    pub links: Vec<String>,
+    pub meta: serde_json::Value,
 }
 
 /// Tool result (bounded output, spec #105).
@@ -66,6 +86,10 @@ impl ToolRegistry {
             ToolDecl { name: "sast_check".into(), description: "Run static security/secret checks over workspace code".into(), input_schema: serde_json::json!({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}), permission_level: "scan".into(), timeout_seconds: 60 },
             ToolDecl { name: "http_fetch".into(), description: "SSRF-safe fetch of an allowed URL".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}), permission_level: "scan".into(), timeout_seconds: 30 },
             ToolDecl { name: "dns_recon".into(), description: "Passive DNS recon within scope allowlist".into(), input_schema: serde_json::json!({"type":"object","properties":{"host":{"type":"string"}},"required":["host"]}), permission_level: "scan".into(), timeout_seconds: 20 },
+            // Web browsing tools
+            ToolDecl { name: "web_search".into(), description: "Search the web using DuckDuckGo HTML".into(), input_schema: serde_json::json!({"type":"object","properties":{"query":{"type":"string"},"max_results":{"type":"number","default":10}},"required":["query"]}), permission_level: "scan".into(), timeout_seconds: 30 },
+            ToolDecl { name: "web_fetch".into(), description: "Fetch and extract content from a web page".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"},"extract_links":{"type":"boolean","default":true}},"required":["url"]}), permission_level: "scan".into(), timeout_seconds: 30 },
+            ToolDecl { name: "social_fetch".into(), description: "Fetch content from social media (Instagram, TikTok, YouTube)".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"},"platform":{"type":"string","enum":["instagram","tiktok","youtube","auto"]}},"required":["url"]}), permission_level: "scan".into(), timeout_seconds: 30 },
         ];
         Self { tools, workspace_root, scope_allowlist: scope, output_cap_chars }
     }
@@ -86,8 +110,11 @@ impl ToolRegistry {
             "file_patch" => self.file_patch(input),
             "repo_search" => self.repo_search(input),
             "sast_check" => self.sast_check(input),
-            "http_fetch" => self.http_fetch(input),
-            "dns_recon" => self.dns_recon(input),
+            "http_fetch" => self.http_fetch(input).await,
+            "dns_recon" => self.dns_recon(input).await,
+            "web_search" => self.web_search(input).await,
+            "web_fetch" => self.web_fetch_tool(input).await,
+            "social_fetch" => self.social_fetch(input).await,
             other => ToolResult { ok: false, output: String::new(), error: Some(format!("unknown tool: {}", other)), duration_ms: 0, tokens_estimate: 0 },
         };
         ToolResult {
@@ -278,8 +305,9 @@ impl ToolRegistry {
             Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("read failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
         };
         let capped = truncate(&text, self.output_cap_chars);
+        let tokens = estimate_tokens(&capped);
         ToolResult { ok: status.is_success(), output: capped, error: if status.is_success() { None } else { Some(format!("http {}", status)) },
-            duration_ms: 0, tokens_estimate: estimate_tokens(&capped) }
+            duration_ms: 0, tokens_estimate: tokens }
     }
 
     /* ---------------------- passive DNS recon (spec #104) ---------------------- */
@@ -302,6 +330,392 @@ impl ToolRegistry {
             Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("dns read failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
         };
         ToolResult { ok: true, output: truncate(&text, self.output_cap_chars), error: None, duration_ms: 0, tokens_estimate: estimate_tokens(&text) }
+    }
+
+    /* ---------------------- Web search (DuckDuckGo) ---------------------- */
+    async fn web_search(&self, input: &Value) -> ToolResult {
+        let query = input.get("query").and_then(|v| v.as_str()).unwrap_or("");
+        let max_results = input.get("max_results").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+        
+        if query.is_empty() {
+            return ToolResult { ok: false, output: String::new(), error: Some("query is required".into()), duration_ms: 0, tokens_estimate: 0 };
+        }
+
+        // Use DuckDuckGo HTML endpoint
+        let encoded_query = urlencoding::encode(query);
+        let url = format!("https://html.duckduckgo.com/html/?q={}", encoded_query);
+        
+        let client = match reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("Mozilla/5.0 (compatible; WireDeskBot/1.0)")
+            .build() {
+            Ok(c) => c,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("client failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let resp = match client.get(&url).send().await {
+            Ok(r) => r,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("search failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let html = match resp.text().await {
+            Ok(t) => t,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("read failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        // Parse HTML results
+        let results = self.parse_duckduckgo_results(&html, max_results);
+        let output = serde_json::to_string_pretty(&results).unwrap_or_default();
+        
+        ToolResult { ok: true, output: truncate(&output, self.output_cap_chars), error: None, duration_ms: 0, tokens_estimate: estimate_tokens(&output) }
+    }
+
+    fn parse_duckduckgo_results(&self, html: &str, max_results: usize) -> Vec<SearchResult> {
+        let mut results = Vec::new();
+        
+        // DuckDuckGo HTML structure: result links are in <a class="result__snippet"> or similar
+        // We'll use a simple regex-based extraction
+        let snippet_regex = regex::Regex::new(r#"class="result__snippet"[^>]*>([^<]+)"#).ok();
+        let _link_regex = regex::Regex::new(r#"class="result__url"[^>]*>([^<]+)"#).ok();
+        let title_regex = regex::Regex::new(r#"class="result__title"[^>]*><a[^>]*href="([^"]+)"[^>]*>([^<]+)"#).ok();
+        
+        // More robust: find all result containers
+        let result_block_regex = regex::Regex::new(r#"(?s)class="result__body"[^>]*>(.*?)class="result__"#).ok();
+        
+        if let Some(regex) = result_block_regex {
+            for mat in regex.find_iter(html).take(max_results) {
+                let block = mat.as_str();
+                
+                // Extract title and URL
+                let title = if let Some(caps) = title_regex.as_ref().and_then(|r| r.captures(block)) {
+                    caps.get(2).map(|m| m.as_str().to_string()).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                
+                let url = if let Some(caps) = title_regex.as_ref().and_then(|r| r.captures(block)) {
+                    caps.get(1).map(|m| m.as_str().to_string()).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                
+                // Extract snippet
+                let snippet = if let Some(caps) = snippet_regex.as_ref().and_then(|r| r.captures(block)) {
+                    caps.get(1).map(|m| m.as_str().to_string()).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                
+                if !title.is_empty() || !url.is_empty() {
+                    results.push(SearchResult { title, url, snippet });
+                }
+            }
+        }
+        
+        // Fallback: simple link extraction
+        if results.is_empty() {
+            let link_regex = regex::Regex::new(r#"<a[^>]+href="([^"]+)"[^>]*>([^<]+)</a>"#).unwrap();
+            for caps in link_regex.captures_iter(html).take(max_results) {
+                let url = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                let title = caps.get(2).map(|m| m.as_str()).unwrap_or("");
+                if url.starts_with("http") && !url.contains("duckduckgo.com") {
+                    results.push(SearchResult { 
+                        title: title.to_string(), 
+                        url: url.to_string(), 
+                        snippet: String::new() 
+                    });
+                }
+            }
+        }
+        
+        results
+    }
+
+    /* ---------------------- Web page fetch with content extraction ---------------------- */
+    async fn web_fetch_tool(&self, input: &Value) -> ToolResult {
+        let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let extract_links = input.get("extract_links").and_then(|v| v.as_bool()).unwrap_or(true);
+        
+        if url.is_empty() {
+            return ToolResult { ok: false, output: String::new(), error: Some("url is required".into()), duration_ms: 0, tokens_estimate: 0 };
+        }
+
+        // SSRF validation
+        match crate::security::SsrfValidator::validate(url) {
+            crate::security::SsrfVerdict::Allowed => {}
+            v => return ToolResult { ok: false, output: String::new(), error: Some(format!("SSRF blocked: {:?}", v)), duration_ms: 0, tokens_estimate: 0 },
+        }
+
+        let client = match reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("Mozilla/5.0 (compatible; WireDeskBot/1.0)")
+            .build() {
+            Ok(c) => c,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("client failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let resp = match client.get(url).send().await {
+            Ok(r) => r,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("fetch failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let status = resp.status();
+        let html = match resp.text().await {
+            Ok(t) => t,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("read failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let content = self.extract_page_content(url, &html, extract_links);
+        let output = serde_json::to_string_pretty(&content).unwrap_or_default();
+        
+        ToolResult { ok: status.is_success(), output: truncate(&output, self.output_cap_chars), error: if status.is_success() { None } else { Some(format!("http {}", status)) },
+            duration_ms: 0, tokens_estimate: estimate_tokens(&output) }
+    }
+
+    fn extract_page_content(&self, url: &str, html: &str, extract_links: bool) -> PageContent {
+        // Extract title
+        let title_regex = regex::Regex::new(r#"<title[^>]*>([^<]+)</title>"#).ok();
+        let title = title_regex.as_ref()
+            .and_then(|r| r.captures(html))
+            .and_then(|c| c.get(1))
+            .map(|m| m.as_str().to_string())
+            .unwrap_or_else(|| "No title".to_string());
+
+        // Extract meta tags
+        let mut meta = serde_json::Map::new();
+        let meta_regex = regex::Regex::new(r#"<meta[^>]+(?:name|property)=["']([^"']+)["'][^>]+content=["']([^"']+)["']"#).ok();
+        if let Some(regex) = meta_regex {
+            for caps in regex.captures_iter(html) {
+                let name = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                let content = caps.get(2).map(|m| m.as_str()).unwrap_or("");
+                if !name.is_empty() && !content.is_empty() {
+                    meta.insert(name.to_string(), serde_json::Value::String(content.to_string()));
+                }
+            }
+        }
+
+        // Extract main text content (remove scripts, styles, etc.)
+        let mut text = html.to_string();
+        // Remove scripts
+        let script_regex = regex::Regex::new(r#"(?s)<script[^>]*>.*?</script>"#).ok();
+        if let Some(regex) = script_regex {
+            text = regex.replace_all(&text, "").to_string();
+        }
+        // Remove styles
+        let style_regex = regex::Regex::new(r#"(?s)<style[^>]*>.*?</style>"#).ok();
+        if let Some(regex) = style_regex {
+            text = regex.replace_all(&text, "").to_string();
+        }
+        // Remove HTML tags
+        let tag_regex = regex::Regex::new(r#"<[^>]+>"#).ok();
+        if let Some(regex) = tag_regex {
+            text = regex.replace_all(&text, " ").to_string();
+        }
+        // Decode HTML entities
+        text = text.replace("&nbsp;", " ")
+            .replace("&", "&")
+            .replace("<", "<")
+            .replace(">", ">")
+            .replace("\u{201D}", "\"")  // right double quotation mark
+            .replace("\u{2019}", "'");  // right single quotation mark
+        // Normalize whitespace
+        let ws_regex = regex::Regex::new(r#"\s+"#).ok();
+        if let Some(regex) = ws_regex {
+            text = regex.replace_all(&text, " ").to_string();
+        }
+        text = text.trim().to_string();
+
+        // Extract links
+        let mut links = Vec::new();
+        if extract_links {
+            let link_regex = regex::Regex::new(r#"<a[^>]+href=["']([^"']+)["'][^>]*>"#).ok();
+            if let Some(regex) = link_regex {
+                for caps in regex.captures_iter(html) {
+                    let href = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+                    if href.starts_with("http") || href.starts_with("/") {
+                        let full_url = if href.starts_with("http") {
+                            href.to_string()
+                        } else {
+                            // Resolve relative URL
+                            if let Ok(base) = url::Url::parse(url) {
+                                base.join(href).map(|u| u.to_string()).unwrap_or_else(|_| href.to_string())
+                            } else {
+                                href.to_string()
+                            }
+                        };
+                        links.push(full_url);
+                    }
+                }
+            }
+            // Deduplicate
+            links.sort();
+            links.dedup();
+            // Limit
+            if links.len() > 50 {
+                links.truncate(50);
+            }
+        }
+
+        PageContent {
+            url: url.to_string(),
+            title,
+            text,
+            links,
+            meta: serde_json::Value::Object(meta),
+        }
+    }
+
+    /* ---------------------- Social media fetch (Instagram, TikTok, YouTube) ---------------------- */
+    async fn social_fetch(&self, input: &Value) -> ToolResult {
+        let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let platform = input.get("platform").and_then(|v| v.as_str()).unwrap_or("auto");
+        
+        if url.is_empty() {
+            return ToolResult { ok: false, output: String::new(), error: Some("url is required".into()), duration_ms: 0, tokens_estimate: 0 };
+        }
+
+        // Detect platform from URL if auto
+        let detected_platform = if platform == "auto" {
+            if url.contains("instagram.com") { "instagram" }
+            else if url.contains("tiktok.com") { "tiktok" }
+            else if url.contains("youtube.com") || url.contains("youtu.be") { "youtube" }
+            else { "generic" }
+        } else {
+            platform
+        };
+
+        // For social media, we fetch the page and extract available metadata
+        // Note: Full scraping requires headless browser; we extract what's in HTML
+        let client = match reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .user_agent("Mozilla/5.0 (compatible; WireDeskBot/1.0)")
+            .build() {
+            Ok(c) => c,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("client failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let resp = match client.get(url).send().await {
+            Ok(r) => r,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("fetch failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let status = resp.status();
+        let html = match resp.text().await {
+            Ok(t) => t,
+            Err(e) => return ToolResult { ok: false, output: String::new(), error: Some(format!("read failed: {}", e)), duration_ms: 0, tokens_estimate: 0 },
+        };
+
+        let content = self.extract_social_content(detected_platform, url, &html);
+        let output = serde_json::to_string_pretty(&content).unwrap_or_default();
+        
+        ToolResult { ok: status.is_success(), output: truncate(&output, self.output_cap_chars), error: if status.is_success() { None } else { Some(format!("http {}", status)) },
+            duration_ms: 0, tokens_estimate: estimate_tokens(&output) }
+    }
+
+    fn extract_social_content(&self, platform: &str, url: &str, html: &str) -> serde_json::Value {
+        let mut result = serde_json::json!({
+            "platform": platform,
+            "url": url,
+            "title": "",
+            "description": "",
+            "author": "",
+            "metrics": {},
+            "media": [],
+        });
+
+        // Extract title
+        let title_regex = regex::Regex::new(r#"<title[^>]*>([^<]+)</title>"#).ok();
+        if let Some(regex) = title_regex {
+            if let Some(caps) = regex.captures(html) {
+                result["title"] = serde_json::Value::String(caps.get(1).unwrap().as_str().to_string());
+            }
+        }
+
+        // Extract meta tags (Open Graph, Twitter Cards, etc.)
+        let meta_regex = regex::Regex::new(r#"<meta[^>]+(?:property|name)=["']([^"']+)["'][^>]+content=["']([^"']+)["']"#).ok();
+        if let Some(regex) = meta_regex {
+            for caps in regex.captures_iter(html) {
+                let name = caps.get(1).unwrap().as_str();
+                let content = caps.get(2).unwrap().as_str();
+                
+                match name {
+                    "og:title" | "twitter:title" => result["title"] = serde_json::Value::String(content.to_string()),
+                    "og:description" | "twitter:description" | "description" => result["description"] = serde_json::Value::String(content.to_string()),
+                    "og:image" | "twitter:image" => {
+                        if result["media"].is_array() {
+                            result["media"].as_array_mut().unwrap().push(serde_json::Value::String(content.to_string()));
+                        }
+                    },
+                    "og:video" | "twitter:player" => {
+                        if result["media"].is_array() {
+                            result["media"].as_array_mut().unwrap().push(serde_json::Value::String(content.to_string()));
+                        }
+                    },
+                    "og:site_name" => result["author"] = serde_json::Value::String(content.to_string()),
+                    "og:type" => result["type"] = serde_json::Value::String(content.to_string()),
+                    _ => {}
+                }
+            }
+        }
+
+        // Platform-specific extraction
+        match platform {
+            "instagram" => {
+                // Instagram uses JSON-LD or embedded data
+                if let Some(json_ld) = self.extract_json_ld(html) {
+                    if let Some(graph) = json_ld.get("@graph").and_then(|g| g.as_array()) {
+                        for item in graph {
+                            if item.get("@type").and_then(|t| t.as_str()) == Some("SocialMediaPosting") {
+                                if let Some(text) = item.get("text").and_then(|t| t.as_str()) {
+                                    result["description"] = serde_json::Value::String(text.to_string());
+                                }
+                                if let Some(author) = item.get("author").and_then(|a| a.get("name")).and_then(|n| n.as_str()) {
+                                    result["author"] = serde_json::Value::String(author.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "tiktok" => {
+                // TikTok uses meta tags mostly
+            },
+            "youtube" => {
+                // YouTube has structured data
+                if let Some(json_ld) = self.extract_json_ld(html) {
+                    if json_ld.get("@type").and_then(|t| t.as_str()) == Some("VideoObject") {
+                        if let Some(name) = json_ld.get("name").and_then(|n| n.as_str()) {
+                            result["title"] = serde_json::Value::String(name.to_string());
+                        }
+                        if let Some(desc) = json_ld.get("description").and_then(|d| d.as_str()) {
+                            result["description"] = serde_json::Value::String(desc.to_string());
+                        }
+                        if let Some(author) = json_ld.get("author").and_then(|a| a.get("name")).and_then(|n| n.as_str()) {
+                            result["author"] = serde_json::Value::String(author.to_string());
+                        }
+                        if let Some(interaction) = json_ld.get("interactionStatistic").and_then(|i| i.as_array()) {
+                            for stat in interaction {
+                                if let Some(interaction_type) = stat.get("interactionType").and_then(|t| t.as_str()) {
+                                    if let Some(count) = stat.get("userInteractionCount").and_then(|c| c.as_str()) {
+                                        result["metrics"][interaction_type] = serde_json::Value::String(count.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            _ => {}
+        }
+
+        result
+    }
+
+    fn extract_json_ld(&self, html: &str) -> Option<serde_json::Value> {
+        let regex = regex::Regex::new(r#"(?s)<script[^>]+type=["']application/ld\+json["'][^>]*>(.*?)</script>"#).ok()?;
+        let caps = regex.captures(html)?;
+        let json_str = caps.get(1)?.as_str().trim();
+        serde_json::from_str(json_str).ok()
     }
 }
 

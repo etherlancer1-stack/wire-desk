@@ -356,6 +356,73 @@ export const auditLogs = sqliteTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* OAuth providers                                                    */
+/* ------------------------------------------------------------------ */
+export const oauthProviders = sqliteTable(
+  "oauth_providers",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    clientId: text("client_id").notNull(),
+    clientSecretHash: text("client_secret_hash").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    authUrl: text("auth_url").notNull(),
+    tokenUrl: text("token_url").notNull(),
+    userInfoUrl: text("user_info_url").notNull(),
+    scopesJson: text("scopes_json").notNull().default("[]"),
+    isEnabled: integer("is_enabled", { mode: "boolean" }).notNull().default(true),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+);
+
+/* ------------------------------------------------------------------ */
+/* User OAuth account links                                           */
+/* ------------------------------------------------------------------ */
+export const oauthAccounts = sqliteTable(
+  "oauth_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text("provider_id")
+      .notNull()
+      .references(() => oauthProviders.id, { onDelete: "cascade" }),
+    providerUserId: text("provider_user_id").notNull(),
+    email: text("email"),
+    name: text("name"),
+    avatarUrl: text("avatar_url"),
+    accessTokenHash: text("access_token_hash"),
+    refreshTokenHash: text("refresh_token_hash"),
+    tokenExpiresAt: text("token_expires_at"),
+    scope: text("scope"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    unique("idx_oauth_accounts_provider_user").on(t.providerId, t.providerUserId),
+    index("idx_oauth_accounts_user").on(t.userId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* OAuth state tokens (CSRF protection)                               */
+/* ------------------------------------------------------------------ */
+export const oauthStates = sqliteTable(
+  "oauth_states",
+  {
+    id: text("id").primaryKey(),
+    state: text("state").notNull().unique(),
+    providerId: text("provider_id").notNull(),
+    redirectAfter: text("redirect_after"),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("idx_oauth_states_expires").on(t.expiresAt)],
+);
+
+/* ------------------------------------------------------------------ */
 /* InferSelect / InferInsert type exports                             */
 /* ------------------------------------------------------------------ */
 export type Tenant = typeof tenants.$inferSelect;
@@ -380,3 +447,9 @@ export type WebhookEndpoint = typeof webhookEndpoints.$inferSelect;
 export type NewWebhookEndpoint = typeof webhookEndpoints.$inferInsert;
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type NewAuditLog = typeof auditLogs.$inferInsert;
+export type OAuthProvider = typeof oauthProviders.$inferSelect;
+export type NewOAuthProvider = typeof oauthProviders.$inferInsert;
+export type OAuthAccount = typeof oauthAccounts.$inferSelect;
+export type NewOAuthAccount = typeof oauthAccounts.$inferInsert;
+export type OAuthState = typeof oauthStates.$inferSelect;
+export type NewOAuthState = typeof oauthStates.$inferInsert;

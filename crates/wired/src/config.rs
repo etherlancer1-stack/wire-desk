@@ -4,7 +4,7 @@
 //! JSON/TOML config > Safe defaults. Secrets are read strictly from environment
 //! variables (spec #47) and never logged.
 
-use crate::error::WireResult;
+use crate::error::{WireError, WireResult};
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::path::PathBuf;

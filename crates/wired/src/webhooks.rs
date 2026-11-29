@@ -6,7 +6,7 @@ use crate::models::{utc_now, WebhookEndpoint};
 use crate::repository::Repository;
 use crate::security::redact_secrets;
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Sha256, Digest};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ impl WebhookDispatcher {
 
     /// Verify an inbound webhook signature (spec #147).
     pub fn verify_signature(secret: &[u8], payload: &[u8], signature: &str) -> bool {
-        let expected = Self::sign_payload(secret, payload);
+        let _expected = Self::sign_payload(secret, payload);
         // Constant-time compare via hmac crate verify.
         let mut mac = match HmacSha256::new_from_slice(secret) {
             Ok(m) => m,
@@ -71,7 +71,7 @@ impl WebhookDispatcher {
     pub fn create_endpoint(
         &self, tenant_id: &str, url: &str, secret: &str, events_json: &str,
     ) -> WireResult<WebhookEndpoint> {
-        let secret_hash = sha2::Sha256::digest(secret.as_bytes());
+        let secret_hash = Sha256::digest(secret.as_bytes());
         let secret_hash_hex = hex::encode(secret_hash);
         self.repo.create_webhook_endpoint(tenant_id, url, &secret_hash_hex, events_json)
     }

@@ -6,13 +6,14 @@
 use crate::agent::AgentEngine;
 use crate::config::AppConfig;
 use crate::error::WireResult;
-use crate::models::JobType;
+use crate::models::{JobStatus, JobType};
 use crate::queue::Queue;
 use crate::repository::Repository;
 use crate::security::ScopeAllowlist;
 use crate::telemetry;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Semaphore;
 use tracing::{error, info, warn};
 
@@ -21,7 +22,7 @@ pub struct Worker {
     queue: Queue,
     repo: Repository,
     agent_engine: AgentEngine,
-    concurrency: Semaphore,
+    concurrency: Arc<Semaphore>,
     scope_allowlist: ScopeAllowlist,
 }
 
@@ -32,11 +33,11 @@ impl Worker {
         let queue = Queue::new(db_path, config.job_lease_ttl_seconds);
         let agent_engine = AgentEngine::new(config.clone(), repo.clone());
         Ok(Self {
-            config,
+            config: config.clone(),
             queue,
             repo,
             agent_engine,
-            concurrency: Semaphore::new(config.worker_concurrency),
+            concurrency: Arc::new(Semaphore::new(config.worker_concurrency)),
             scope_allowlist,
         })
     }
@@ -45,6 +46,7 @@ impl Worker {
     pub async fn run(self: Arc<Self>, mut shutdown: tokio::sync::broadcast::Receiver<()>) -> WireResult<()> {
         info!("worker loop starting (concurrency={})", self.config.worker_concurrency);
         let mut interval = tokio::time::interval(Duration::from_millis(1000));
+        let concurrency = Arc::clone(&self.concurrency);
         loop {
             tokio::select! {
                 _ = shutdown.recv() => {
@@ -63,7 +65,8 @@ impl Worker {
                         continue;
                     }
                     // Claim and process one job per tick per available permit.
-                    let permit = match self.concurrency.try_acquire() {
+                    // Use try_acquire_owned to get an owned permit that doesn't borrow the Arc.
+                    let permit = match Arc::clone(&concurrency).try_acquire_owned() {
                         Ok(p) => p,
                         Err(_) => continue,
                     };

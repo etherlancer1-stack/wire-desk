@@ -106,7 +106,7 @@ impl AgentRouter {
         // Planning phase: ask LLM for a plan.
         let plan_prompt = self.prompts.render("orchestrator", &std::collections::HashMap::from([
             ("tools".into(), self.tools.list().iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ")),
-            ("scope".into(), "enforced by scope allowlist"),
+            ("scope".into(), "enforced by scope allowlist".to_string()),
         ])).unwrap_or_else(|| "plan".into());
 
         while state != AgentState::Complete && state != AgentState::Failed && state != AgentState::WaitingApproval {
@@ -154,12 +154,11 @@ impl AgentRouter {
                                 if let Some(first) = steps.get(0) {
                                     let tool_name = first.get("tool_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
                                     let input = first.get("input_json").cloned().unwrap_or(Value::Null);
-                                    state = AgentState::ExecuteTool;
-                                    // Execute immediately in this loop iteration by falling through.
-                                    let tool_result = self.execute_tool(tool_name, &input).await;
+                                    // Execute immediately in this loop iteration.
+                                    let tool_result = self.execute_tool(tool_name.clone(), &input).await;
                                     total_tokens_in += tool_result.tokens_estimate as i64;
                                     self.emit_step(run_id, step_index, StepPhase::ToolCall, Some(&tool_name),
-                                        input, serde_json::json!({"result": tool_result.output}), tool_result.tokens_estimate as i64, tool_result.duration_ms).await?;
+                                        input, serde_json::json!({"result": tool_result.output}), tool_result.tokens_estimate as i64, tool_result.duration_ms as i64).await?;
                                     trace.push(serde_json::json!({"step_index": step_index, "phase": "tool_call", "tool": tool_name, "output": tool_result.output}));
                                     step_index += 1;
                                     total_tokens_out += tool_result.tokens_estimate as i64;

@@ -2,12 +2,12 @@
 //! Per-IP and per-API-key/tenant buckets with headers.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct RateLimiter {
-    buckets: Mutex<HashMap<String, Bucket>>,
+    buckets: Arc<Mutex<HashMap<String, Bucket>>>,
     max_rate: f64, // tokens per second
     capacity: u64,
 }
@@ -20,7 +20,7 @@ struct Bucket {
 
 impl RateLimiter {
     pub fn new(max_rate: f64, capacity: u64) -> Self {
-        Self { buckets: Mutex::new(HashMap::new()), max_rate, capacity }
+        Self { buckets: Arc::new(Mutex::new(HashMap::new())), max_rate, capacity }
     }
 
     /// Returns (allowed, remaining_tokens, retry_after_secs).
@@ -47,7 +47,8 @@ impl RateLimiter {
     pub fn prune(&self) {
         // Optional: prune stale buckets to bound memory (spec #240).
         let mut buckets = self.buckets.lock().unwrap();
-        buckets.retain(|_, b| b.tokens < b.capacity as f64 || b.last.elapsed().as_secs() < 3600);
+        let capacity = self.capacity;
+        buckets.retain(|_, b| b.tokens < capacity as f64 || b.last.elapsed().as_secs() < 3600);
     }
 }
 

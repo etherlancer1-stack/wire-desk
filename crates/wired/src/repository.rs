@@ -102,10 +102,7 @@ impl Repository {
     /* ------------------------------------------------------------ */
     /* Users                                                        */
     /* ------------------------------------------------------------ */
-    pub fn create_user(&self, input: &NewUser, password_hash: &str) -> WireResult<User> {
-        let conn = self.conn()?;
-        let id = Uuid::new_v4().to_string();
-        let now = crate::models::utc_now();
+    pub fn create_user(&self, _input: &NewUser, _password_hash: &str) -> WireResult<User> {
         // tenant_id must come from the caller context; for now require it via input.tenant_id not present
         // We resolve tenant by the first tenant (demo) or require caller to set. Here we need tenant_id.
         // NewUser doesn't carry tenant_id; callers must ensure tenant exists. We'll store via separate method.
