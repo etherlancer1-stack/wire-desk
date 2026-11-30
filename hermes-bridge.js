@@ -260,6 +260,238 @@ Plugin Tools (require auth):
         }
       });
     }
+    // ========================================================================
+    // BROWSER AUTOMATION ENDPOINTS (for Google Client Agent)
+    // ========================================================================
+    else if (pathname === '/api/hermes/browser/create' && req.method === 'POST') {
+      // Create a new browser session using Playwright
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { headless = false, userDataDir = './browser-profile', args = [] } = JSON.parse(body);
+          
+          const pythonScript = `
+import asyncio
+import json
+import sys
+import os
+from playwright.async_api import async_playwright
+
+async def main():
+    playwright = await async_playwright().start()
+    
+    launch_args = ${JSON.stringify(args)}
+    if ${headless}:
+        launch_args.append('--headless=new')
+    
+    # Use persistent context for session persistence
+    context = await playwright.chromium.launch_persistent_context(
+        user_data_dir='${userDataDir}',
+        headless=${headless},
+        args=launch_args
+    )
+    
+    page = context.pages[0] if context.pages else await context.new_page()
+    
+    # Store browser info
+    browser_info = {
+        'browserId': id(context),
+        'pageId': id(page),
+        'contextId': id(context),
+        'playwright': playwright
+    }
+    
+    # Save to global registry (in practice, use a proper registry)
+    global.browser_registry = global.browser_registry or {}
+    global.browser_registry[browser_info['browserId']] = {
+        'playwright': playwright,
+        'context': context,
+        'page': page
+    }
+    
+    print(json.dumps({
+        'success': True,
+        'browserId': browser_info['browserId'],
+        'pageId': browser_info['pageId'],
+        'contextId': browser_info['contextId']
+    }))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+          
+          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 30000);
+          sendJson(res, result);
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
+    }
+    else if (pathname === '/api/hermes/browser/navigate' && req.method === 'POST') {
+      // Navigate to a URL
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { browserId, pageId, url, waitUntil = 'networkidle', timeout = 30000 } = JSON.parse(body);
+          
+          const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or ${browserId} not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry[${browserId}]
+    page = browser_info['page']
+    
+    try:
+        await page.goto('${url}', wait_until='${waitUntil}', timeout=${timeout})
+        print(json.dumps({'success': True, 'url': page.url}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+          
+          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, timeout + 5000);
+          sendJson(res, result);
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
+    }
+    else if (pathname === '/api/hermes/browser/execute' && req.method === 'POST') {
+      // Execute browser action (click, type, evaluate, etc.)
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { browserId, pageId, action, params } = JSON.parse(body);
+          
+          const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or ${browserId} not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry[${browserId}]
+    page = browser_info['page']
+    
+    try:
+        action = '${action}'
+        params = ${JSON.stringify(params)}
+        
+        if action === 'click':
+            await page.click(params.selector, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'type':
+            await page.fill(params.selector, params.text, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'press':
+            await page.press(params.selector, params.key, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'waitForSelector':
+            await page.wait_for_selector(params.selector, { timeout: params.timeout || 30000 })
+            print(json.dumps({'success': True}))
+        elif action === 'waitForTimeout':
+            await page.wait_for_timeout(params.timeout)
+            print(json.dumps({'success': True}))
+        elif action === 'screenshot':
+            const screenshot = await page.screenshot({ fullPage: params.fullPage || false, path: params.path })
+            print(json.dumps({'success': True, 'screenshot': screenshot.toString('base64')}))
+        elif action === 'evaluate':
+            const result = await page.evaluate(params.script)
+            print(json.dumps({'success': True, 'result': result}))
+        elif action === 'navigate':
+            await page.goto(params.url, { waitUntil: params.waitUntil || 'networkidle', timeout: params.timeout || 30000 })
+            print(json.dumps({'success': True, 'url': page.url}))
+        else:
+            print(json.dumps({'success': False, 'error': 'Unknown action: ' + action}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+          
+          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 30000);
+          sendJson(res, result);
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
+    }
+    else if (pathname === '/api/hermes/browser/close' && req.method === 'POST') {
+      // Close browser session
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { browserId } = JSON.parse(body);
+          
+          const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or '${browserId}' not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry['${browserId}']
+    try:
+        await browser_info['context'].close()
+        await browser_info['playwright'].stop()
+        del registry['${browserId}']
+        print(json.dumps({'success': True}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+          
+          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 10000);
+          sendJson(res, result);
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
+    }
+    else if (pathname === '/api/hermes/browser/sessions' && req.method === 'GET') {
+      // List active browser sessions
+      const pythonScript = `
+import json
+import sys
+
+registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+sessions = []
+for bid, info in registry.items():
+    sessions.append({
+        'browserId': bid,
+        'contextId': id(info['context']),
+        'pageId': id(info['page'])
+    })
+print(json.dumps({'success': True, 'sessions': sessions}))
+`;
+      
+      const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 5000);
+      sendJson(res, result);
+    }
     else if (pathname === '/api/hermes/models') {
       // hermes model requires interactive terminal, provide static list
       const modelsOutput = `Available Model Providers & Models:
@@ -382,6 +614,11 @@ server.listen(PORT, () => {
   console.log('  GET  /api/artex/traffic');
   console.log('  POST /api/artex/skills/load');
   console.log('  POST /api/artex/run-skill');
+  console.log('  POST /api/hermes/browser/create');
+  console.log('  POST /api/hermes/browser/navigate');
+  console.log('  POST /api/hermes/browser/execute');
+  console.log('  POST /api/hermes/browser/close');
+  console.log('  GET  /api/hermes/browser/sessions');
 });
 
 process.on('SIGINT', () => {

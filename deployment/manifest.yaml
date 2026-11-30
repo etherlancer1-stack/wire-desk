@@ -1,0 +1,778 @@
+# Wire Desk — AI & Cyber Workspace Deployment Manifest
+# Version: 2.0.1
+# Generated: 2026-11-30
+# Description: Complete deployment manifest for Wire Desk with ARTEX, Hermes, Google OAuth, Google Client Agent, and Kali tools
+
+metadata:
+  name: "wire-desk"
+  version: "2.0.1"
+  description: "Complete AI & Cyber Workspace with ARTEX Security Platform, Hermes Agent, Google OAuth 2.0, Google Client Agent (Browser Automation), and Kali Linux Toolset"
+  author: "Wire Desk Team"
+  license: "MIT"
+  repository: "https://github.com/etherlancer1-stack/wire-desk.git"
+  branch: "kilo/spectral-dew-ohy"
+
+# =============================================================================
+# SERVICE DEFINITIONS
+# =============================================================================
+services:
+  # Frontend
+  wire-desk-frontend:
+    name: "Wire Desk Frontend"
+    type: "static-web"
+    port: 8080
+    health_endpoint: "/"
+    directory: "web"
+    build_command: "none (vanilla JS)"
+    dependencies: []
+    environment: {}
+
+  # Backend Services
+  hermes-bridge:
+    name: "Hermes Bridge Server"
+    type: "nodejs"
+    port: 8085
+    health_endpoint: "/api/hermes/status"
+    directory: "."
+    entry_point: "hermes-bridge.js"
+    dependencies: ["hermes-agent"]
+    environment:
+      HERMES_HOME: "/home/user/.hermes"
+      PATH: "/home/user/.local/bin:${PATH}"
+
+  artex-backend:
+    name: "ARTEX Security Platform Backend"
+    type: "go"
+    port: 8787
+    health_endpoint: "/api/health"
+    directory: "artex"
+    entry_point: "./artex-server"
+    build_command: "GOPROXY=https://goproxy.cn,direct go build -o artex-server ./cmd/artex"
+    dependencies: ["postgresql"]
+    environment:
+      ARTEX_PG_DSN: "postgres://artex:artex@127.0.0.1:5432/artex?sslmode=disable"
+      ARTEX_SKILL_DIR: "/workspace/app/artex/skills"
+    volumes:
+      - "./artex/data:/workspace/app/artex/data"
+      - "./artex/config.json:/workspace/app/artex/config.json"
+
+  artex-traffic-proxy:
+    name: "ARTEX Traffic Recording Proxy"
+    type: "go"
+    port: 8788
+    health_endpoint: "/health"
+    directory: "artex"
+    entry_point: "./artex-server"
+    dependencies: ["artex-backend"]
+    environment: {}
+
+  # Database
+  postgresql:
+    name: "PostgreSQL Database"
+    type: "database"
+    port: 5432
+    health_endpoint: "pg_isready"
+    directory: ""
+    dependencies: []
+    environment:
+      POSTGRES_DB: "artex"
+      POSTGRES_USER: "artex"
+      POSTGRES_PASSWORD: "artex"
+    volumes:
+      - "postgres-data:/var/lib/postgresql/data"
+
+  # Hermes Agent
+  hermes-agent:
+    name: "Hermes Agent (NousResearch)"
+    type: "python"
+    port: null
+    health_endpoint: "hermes doctor"
+    directory: "hermes-agent"
+    entry_point: "run_agent.py"
+    setup_command: "source ./activate && hermes pm install"
+    dependencies: ["python3.14", "uv", "nodejs", "pnpm", "chromium"]
+    environment:
+      HERMES_HOME: "/home/user/.hermes"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY}"
+
+  # Google Client Agent (Browser Automation)
+  google-client-agent:
+    name: "Google Client Agent"
+    type: "nodejs+python"
+    port: 8085
+    health_endpoint: "/api/hermes/browser/sessions"
+    directory: "."
+    entry_point: "hermes-bridge.js"
+    dependencies: ["hermes-bridge", "hermes-agent", "playwright"]
+    environment:
+      HERMES_HOME: "/home/user/.hermes"
+      PLAYWRIGHT_BROWSERS_PATH: "/home/user/.cache/ms-playwright"
+      PATH: "/home/user/.local/bin:${PATH}"
+
+# =============================================================================
+# GOOGLE OAUTH 2.0 CONFIGURATION
+# =============================================================================
+google_oauth:
+  client_id: "YOUR_GOOGLE_CLIENT_ID"
+  project_id: "deep-lore-516214-e8"
+  client_secret: "YOUR_GOOGLE_CLIENT_SECRET"
+  auth_uri: "https://accounts.google.com/o/oauth2/auth"
+  token_uri: "https://oauth2.googleapis.com/token"
+  auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs"
+  redirect_uris:
+    - "http://localhost:3000/api/auth/callback/google"
+    - "http://localhost:8080/api/auth/callback/google"
+    - "http://localhost:8787/api/auth/callback/google"
+  javascript_origins:
+    - "http://localhost:3000"
+    - "http://localhost:8080"
+    - "http://localhost:8787"
+  scopes:
+    - "openid"
+    - "email"
+    - "profile"
+    - "https://www.googleapis.com/auth/gmail.readonly"
+    - "https://www.googleapis.com/auth/gmail.send"
+    - "https://www.googleapis.com/auth/gmail.modify"
+    - "https://www.googleapis.com/auth/drive.readonly"
+    - "https://www.googleapis.com/auth/drive.file"
+    - "https://www.googleapis.com/auth/drive.metadata.readonly"
+    - "https://www.googleapis.com/auth/calendar.readonly"
+    - "https://www.googleapis.com/auth/calendar.events"
+    - "https://www.googleapis.com/auth/contacts.readonly"
+    - "https://www.googleapis.com/auth/spreadsheets.readonly"
+    - "https://www.googleapis.com/auth/documents.readonly"
+    - "https://www.googleapis.com/auth/youtube.readonly"
+    - "https://www.googleapis.com/auth/photoslibrary.readonly"
+    - "https://www.googleapis.com/auth/cloud-platform"
+    - "https://www.googleapis.com/auth/admin.directory.user.readonly"
+  service_account:
+    enabled: true
+    delegation_domain: "your-domain.com"
+    key_file: "config/gcp-service-account.json"
+
+# =============================================================================
+# TOOL INVENTORY
+# =============================================================================
+tools:
+  categories:
+    - name: "NETWORK"
+      count: 4
+      tools: ["nmap", "masscan", "zmap", "rustscan"]
+    - name: "WEB"
+      count: 6
+      tools: ["nuclei", "httpx", "ffuf", "feroxbuster", "dalfox", "sqlmap"]
+    - name: "OSINT"
+      count: 5
+      tools: ["subfinder", "amass", "theharvester", "shodan", "censys"]
+    - name: "CRYPTO"
+      count: 4
+      tools: ["hashcat", "john", "openssl", "gpg"]
+    - name: "AI"
+      count: 3
+      tools: ["llm-cli", "aider", "fabric"]
+    - name: "DEBUG"
+      count: 5
+      tools: ["gdb", "lldb", "strace", "ltrace", "bpftrace"]
+    - name: "HERMES"
+      count: 58
+      tools: [
+        "hermes-terminal", "hermes-process-manage", "hermes-read-file", "hermes-write-file",
+        "hermes-patch", "hermes-search-files", "hermes-web-search", "hermes-web-extract",
+        "hermes-browser-exec", "hermes-browser-cdp", "hermes-browser-dialog", "hermes-browser-vault",
+        "hermes-vision-analyze", "hermes-image-generate", "hermes-video-analyze", "hermes-video-generate",
+        "hermes-execute-code", "hermes-delegate-task", "hermes-memory", "hermes-session-search",
+        "hermes-skills-list", "hermes-skill-view", "hermes-skill-manage", "hermes-todo-list",
+        "hermes-cronjob-manage", "hermes-text-to-speech", "hermes-clarify", "hermes-computer-use",
+        "hermes-desktop-ui", "hermes-manage-connections", "hermes-discord", "hermes-discord-admin",
+        "hermes-telegram", "hermes-slack", "hermes-signal", "hermes-whatsapp", "hermes-matrix",
+        "hermes-email", "hermes-kanban-show", "hermes-kanban-create", "hermes-kanban-complete"
+      ]
+    - name: "ARTEX"
+      count: 23
+      tools: [
+        "artex-api-recon", "artex-bbot-recon", "artex-codeaudit", "artex-patch-diff",
+        "artex-playwright-cli", "artex-rea", "artex-scopesentry", "artex-third-party-review",
+        "artex-intercept", "artex-target-gate", "artex-stateful-guard", "artex-risk-engine",
+        "artex-traffic-capture", "artex-traffic-replay", "artex-transparent-proxy",
+        "artex-socks5-proxy", "artex-evidence-store", "artex-server", "artex-web-ui",
+        "artex-chatbridge", "artex-notify", "artex-mcp-http"
+      ]
+    - name: "KALI"
+      count: 85
+      subcategories:
+        - "Information Gathering (20)"
+        - "Vulnerability Analysis (10)"
+        - "Web Application Analysis (10)"
+        - "Password Attacks (10)"
+        - "Wireless Attacks (6)"
+        - "Exploitation Tools (7)"
+        - "Sniffing & Spoofing (8)"
+        - "Post Exploitation (7)"
+        - "Forensics (7)"
+        - "Reporting (3)"
+        - "System Services (7)"
+    - name: "GOOGLE"
+      count: 108
+      subcategories:
+        - "Google Workspace API (18)"
+        - "Google Cloud Platform API (18)"
+        - "Google Client Agent Browser Automation (72)"
+      tools: [
+        # Google Workspace API Tools (18)
+        "google-gmail", "google-drive", "google-calendar", "google-contacts",
+        "google-sheets", "google-docs", "google-photos", "google-youtube",
+        "google-cloud-storage", "google-cloud-functions", "google-cloud-run",
+        "google-compute-engine", "google-kubernetes-engine", "google-pubsub",
+        "google-bigquery", "google-firestore", "google-secret-manager",
+        "google-identity-platform",
+        # Google Client Agent Browser Automation Tools (72)
+        "google-client-agent", "google-client-gmail", "google-client-drive",
+        "google-client-calendar", "google-client-youtube", "google-client-cloud-console",
+        "google-client-photos", "google-client-contacts", "google-client-sheets",
+        "google-client-docs", "google-client-meet", "google-client-chat",
+        "google-client-classroom", "google-client-forms", "google-client-slides",
+        "google-client-keep", "google-client-tasks", "google-client-maps",
+        "google-client-search", "google-client-trends", "google-client-analytics",
+        "google-client-ads", "google-client-tag-manager", "google-client-data-studio",
+        "google-client-firebase", "google-client-colab", "google-client-vertex-ai",
+        "google-client-bigquery-studio", "google-client-run", "google-client-functions",
+        "google-client-storage", "google-client-compute", "google-client-gke",
+        "google-client-pubsub", "google-client-secret-manager", "google-client-iam",
+        "google-client-vpc", "google-client-load-balancer", "google-client-cdn",
+        "google-client-dns", "google-client-armor", "google-client-identity-platform",
+        "google-client-recaptcha", "google-client-apigee", "google-client-cloud-build",
+        "google-client-artifact-registry", "google-client-cloud-deploy",
+        "google-client-cloud-source", "google-client-monitoring", "google-client-logging",
+        "google-client-trace", "google-client-profiler", "google-client-debugger",
+        "google-client-error-reporting", "google-client-cloud-shell"
+      ]
+
+# =============================================================================
+# ARTEX SKILLS (9 Skills)
+# =============================================================================
+artex_skills:
+  - id: "api-recon"
+    name: "API Recon"
+    category: "reconnaissance"
+    description: "API endpoint discovery, parameter extraction, frontend route mapping"
+    path: "artex/skills/api-recon"
+    scripts: ["harvest_static.py", "extract_route_map.py", "runtime_harvest.js", "preload.js"]
+    hermes_integrated: true
+
+  - id: "api-security"
+    name: "API Security"
+    category: "vulnerability-testing"
+    description: "Auth/authorization flaws, JWT/OAuth weaknesses, GraphQL abuse, business logic"
+    path: "artex/skills/api-security"
+    hermes_integrated: true
+
+  - id: "bbot-recon"
+    name: "BBOT Recon"
+    category: "reconnaissance"
+    description: "Recursive event-graph recon with program-policy gates (passive/active/loud)"
+    path: "artex/skills/bbot-recon"
+    hermes_integrated: true
+
+  - id: "codeaudit"
+    name: "Code Audit"
+    category: "code-review"
+    description: "White-box source code audit, attacker-forward analysis, PoC generation"
+    path: "artex/skills/codeaudit"
+    hermes_integrated: true
+
+  - id: "patch-diff"
+    name: "Patch Diff"
+    category: "vulnerability-research"
+    description: "CVE patch diffing, root-cause analysis, PoC verification"
+    path: "artex/skills/patch-diff"
+    hermes_integrated: true
+
+  - id: "playwright-cli"
+    name: "Playwright CLI"
+    category: "browser-automation"
+    description: "Browser automation for security testing via Playwright"
+    path: "artex/skills/playwright-cli"
+    references: ["element-attributes.md", "playwright-tests.md", "request-mocking.md", "running-code.md", "session-management.md", "storage-state.md", "test-generation.md", "tracing.md", "video-recording.md"]
+    hermes_integrated: true
+
+  - id: "rea"
+    name: "REA (Reverse Engineering Assistant)"
+    category: "reverse-engineering"
+    description: "Binary/package analysis (ELF, PE, Mach-O, APK, IPA, WASM, JS bundles)"
+    path: "artex/skills/rea"
+    hermes_integrated: true
+
+  - id: "scopesentry"
+    name: "ScopeSentry"
+    category: "platform-management"
+    description: "ScopeSentry platform operations (scans, assets, results)"
+    path: "artex/skills/scopesentry"
+    hermes_integrated: true
+
+  - id: "third-party-code-review"
+    name: "Third-Party Code Review"
+    category: "supply-chain"
+    description: "Automated dependency security review, SBOM analysis"
+    path: "artex/skills/third-party-code-review"
+    hermes_integrated: true
+
+# =============================================================================
+# GOOGLE WORKSPACE TOOLS (18 Tools)
+# =============================================================================
+google_tools:
+  - id: "google-gmail"
+    name: "Gmail"
+    category: "GOOGLE"
+    description: "Read, send, search, and manage Gmail messages"
+    scopes: ["gmail.readonly", "gmail.send", "gmail.modify"]
+    api: "gmail/v1"
+    methods: ["messages.list", "messages.get", "messages.send", "messages.modify", "threads.list", "labels.list"]
+
+  - id: "google-drive"
+    name: "Google Drive"
+    category: "GOOGLE"
+    description: "File storage, search, upload, download, and sharing"
+    scopes: ["drive.readonly", "drive.file", "drive.metadata.readonly"]
+    api: "drive/v3"
+    methods: ["files.list", "files.get", "files.create", "files.update", "files.delete", "permissions.create"]
+
+  - id: "google-calendar"
+    name: "Google Calendar"
+    category: "GOOGLE"
+    description: "Read and manage calendar events"
+    scopes: ["calendar.readonly", "calendar.events"]
+    api: "calendar/v3"
+    methods: ["events.list", "events.get", "events.insert", "events.update", "events.delete", "calendars.list"]
+
+  - id: "google-contacts"
+    name: "Google Contacts"
+    category: "GOOGLE"
+    description: "Read and manage contacts"
+    scopes: ["contacts.readonly"]
+    api: "people/v1"
+    methods: ["people.connections.list", "people.get", "people.createContact", "people.updateContact"]
+
+  - id: "google-sheets"
+    name: "Google Sheets"
+    category: "GOOGLE"
+    description: "Read and write spreadsheet data"
+    scopes: ["spreadsheets.readonly", "spreadsheets"]
+    api: "sheets/v4"
+    methods: ["spreadsheets.values.get", "spreadsheets.values.update", "spreadsheets.values.append", "spreadsheets.get"]
+
+  - id: "google-docs"
+    name: "Google Docs"
+    category: "GOOGLE"
+    description: "Read and write documents"
+    scopes: ["documents.readonly", "documents"]
+    api: "docs/v1"
+    methods: ["documents.get", "documents.create", "documents.batchUpdate"]
+
+  - id: "google-photos"
+    name: "Google Photos"
+    category: "GOOGLE"
+    description: "Access photos and albums"
+    scopes: ["photoslibrary.readonly"]
+    api: "photoslibrary/v1"
+    methods: ["mediaItems.list", "mediaItems.get", "albums.list", "albums.get"]
+
+  - id: "google-youtube"
+    name: "YouTube Data"
+    category: "GOOGLE"
+    description: "Search videos, manage playlists, channel info"
+    scopes: ["youtube.readonly", "youtube.force-ssl"]
+    api: "youtube/v3"
+    methods: ["search.list", "videos.list", "channels.list", "playlists.list", "playlistItems.list"]
+
+  - id: "google-cloud-storage"
+    name: "Cloud Storage"
+    category: "GOOGLE"
+    description: "Object storage buckets and objects"
+    scopes: ["cloud-platform"]
+    api: "storage/v1"
+    methods: ["buckets.list", "buckets.get", "objects.list", "objects.get", "objects.insert", "objects.delete"]
+
+  - id: "google-cloud-functions"
+    name: "Cloud Functions"
+    category: "GOOGLE"
+    description: "Manage serverless functions"
+    scopes: ["cloud-platform"]
+    api: "cloudfunctions/v2"
+    methods: ["operations.list", "functions.list", "functions.get", "functions.create", "functions.delete"]
+
+  - id: "google-cloud-run"
+    name: "Cloud Run"
+    category: "GOOGLE"
+    description: "Manage container services"
+    scopes: ["cloud-platform"]
+    api: "run/v2"
+    methods: ["services.list", "services.get", "services.create", "services.delete", "revisions.list"]
+
+  - id: "google-compute-engine"
+    name: "Compute Engine"
+    category: "GOOGLE"
+    description: "Manage VM instances"
+    scopes: ["cloud-platform", "compute.readonly"]
+    api: "compute/v1"
+    methods: ["instances.list", "instances.get", "instances.insert", "instances.delete", "instances.start", "instances.stop"]
+
+  - id: "google-kubernetes-engine"
+    name: "Kubernetes Engine"
+    category: "GOOGLE"
+    description: "Manage GKE clusters"
+    scopes: ["cloud-platform"]
+    api: "container/v1"
+    methods: ["clusters.list", "clusters.get", "clusters.create", "clusters.delete", "nodePools.list"]
+
+  - id: "google-pubsub"
+    name: "Pub/Sub"
+    category: "GOOGLE"
+    description: "Messaging service topics and subscriptions"
+    scopes: ["cloud-platform"]
+    api: "pubsub/v1"
+    methods: ["topics.list", "topics.get", "topics.create", "subscriptions.list", "subscriptions.pull"]
+
+  - id: "google-bigquery"
+    name: "BigQuery"
+    category: "GOOGLE"
+    description: "Data warehouse queries and jobs"
+    scopes: ["cloud-platform", "bigquery"]
+    api: "bigquery/v2"
+    methods: ["jobs.query", "jobs.insert", "datasets.list", "tables.list", "tabledata.list"]
+
+  - id: "google-firestore"
+    name: "Firestore"
+    category: "GOOGLE"
+    description: "NoSQL document database"
+    scopes: ["cloud-platform", "datastore"]
+    api: "firestore/v1"
+    methods: ["projects.databases.documents.list", "projects.databases.documents.get", "projects.databases.documents.create"]
+
+  - id: "google-secret-manager"
+    name: "Secret Manager"
+    category: "GOOGLE"
+    description: "Manage secrets and versions"
+    scopes: ["cloud-platform"]
+    api: "secretmanager/v1"
+    methods: ["secrets.list", "secrets.get", "secrets.create", "secrets.addVersion", "secrets.access"]
+
+  - id: "google-identity-platform"
+    name: "Identity Platform"
+    category: "GOOGLE"
+    description: "User authentication and management"
+    scopes: ["cloud-platform", "identitytoolkit"]
+    api: "identitytoolkit/v3"
+    methods: ["accounts.signUp", "accounts.signInWithPassword", "accounts.lookup", "accounts.delete"]
+
+# =============================================================================
+# DEPLOYMENT SCRIPTS
+# =============================================================================
+scripts:
+  - name: "deploy-all.sh"
+    description: "Deploy complete Wire Desk stack"
+    path: "scripts/deploy-all.sh"
+    executable: true
+
+  - name: "start-services.sh"
+    description: "Start all services in order"
+    path: "scripts/start-services.sh"
+    executable: true
+
+  - name: "stop-services.sh"
+    description: "Stop all services gracefully"
+    path: "scripts/stop-services.sh"
+    executable: true
+
+  - name: "health-check.sh"
+    description: "Verify all services are healthy"
+    path: "scripts/health-check.sh"
+    executable: true
+
+  - name: "setup-google-oauth.sh"
+    description: "Configure Google OAuth credentials"
+    path: "scripts/setup-google-oauth.sh"
+    executable: true
+
+  - name: "setup-hermes.sh"
+    description: "Install and configure Hermes Agent"
+    path: "scripts/setup-hermes.sh"
+    executable: true
+
+  - name: "setup-artex.sh"
+    description: "Build and configure ARTEX platform"
+    path: "scripts/setup-artex.sh"
+    executable: true
+
+  - name: "load-artex-skills.sh"
+    description: "Load ARTEX skills into Hermes"
+    path: "scripts/load-artex-skills.sh"
+    executable: true
+
+  - name: "backup.sh"
+    description: "Backup all data and configs"
+    path: "scripts/backup.sh"
+    executable: true
+
+  - name: "restore.sh"
+    description: "Restore from backup"
+    path: "scripts/restore.sh"
+    executable: true
+
+# =============================================================================
+# FILE STRUCTURE MAP
+# =============================================================================
+file_structure:
+  root:
+    - "manifest.yaml"
+    - "README.md"
+    - "LICENSE"
+    - ".gitignore"
+    - "docker-compose.yml"
+    - "docker-compose.prod.yml"
+
+  config:
+    - "gcp-oauth-client.json"
+    - "gcp-service-account.json.template"
+    - "artex-config.json"
+    - "hermes-config.yaml"
+    - "wire-desk-config.json"
+    - "nginx.conf"
+    - "supervisord.conf"
+
+  scripts:
+    - "deploy-all.sh"
+    - "start-services.sh"
+    - "stop-services.sh"
+    - "health-check.sh"
+    - "setup-google-oauth.sh"
+    - "setup-hermes.sh"
+    - "setup-artex.sh"
+    - "load-artex-skills.sh"
+    - "backup.sh"
+    - "restore.sh"
+
+  bin:
+    - "artex-server"
+    - "hermes-bridge.js"
+
+  web:
+    - "index.html"
+    - "styles.css"
+    - "app.js"
+    - "favicon.ico"
+
+  server:
+    - "main.go"
+    - "go.mod"
+    - "go.sum"
+
+  hermes:
+    - "run_agent.py"
+    - "model_tools.py"
+    - "toolsets.py"
+    - "cli.py"
+    - "activate"
+    - "tools/registry.py"
+    - "tools/skills_tool.py"
+
+  artex:
+    - "cmd/artex/main.go"
+    - "server/server.go"
+    - "skills/*/SKILL.md"
+    - "web/package.json"
+    - "web/next.config.mjs"
+
+  skills:
+    - "artex/api-recon/SKILL.md"
+    - "artex/api-security/SKILL.md"
+    - "artex/bbot-recon/SKILL.md"
+    - "artex/codeaudit/SKILL.md"
+    - "artex/patch-diff/SKILL.md"
+    - "artex/playwright-cli/SKILL.md"
+    - "artex/rea/SKILL.md"
+    - "artex/scopesentry/SKILL.md"
+    - "artex/third-party-code-review/SKILL.md"
+
+  docs:
+    - "DEPLOYMENT.md"
+    - "ARCHITECTURE.md"
+    - "API_REFERENCE.md"
+    - "GOOGLE_OAUTH_SETUP.md"
+    - "HERMES_INTEGRATION.md"
+    - "ARTEX_SKILLS.md"
+    - "KALI_TOOLS.md"
+    - "TROUBLESHOOTING.md"
+    - "GOOGLE_CLIENT_AGENT.md"
+
+# =============================================================================
+# DOCKER COMPOSE SERVICES
+# =============================================================================
+docker_compose:
+  version: "3.8"
+  services:
+    wire-desk:
+      build: "./web"
+      ports: ["8080:8080"]
+      depends_on: ["hermes-bridge", "artex-backend"]
+      environment:
+        - API_BASE=http://localhost:8085
+        - ARTEX_API=http://localhost:8787
+
+    hermes-bridge:
+      build: "."
+      dockerfile: "Dockerfile.hermes-bridge"
+      ports: ["8085:8085"]
+      depends_on: ["hermes-agent"]
+      environment:
+        - HERMES_HOME=/home/hermes/.hermes
+        - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+
+    hermes-agent:
+      build: "./hermes-agent"
+      dockerfile: "Dockerfile.hermes"
+      volumes:
+        - hermes-data:/home/hermes/.hermes
+      environment:
+        - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+
+    google-client-agent:
+      build: "."
+      dockerfile: "Dockerfile.hermes-bridge"
+      ports: ["8085:8085"]
+      depends_on: ["hermes-agent"]
+      environment:
+        - HERMES_HOME=/home/hermes/.hermes
+        - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+        - PLAYWRIGHT_BROWSERS_PATH=/home/hermes/.cache/ms-playwright
+
+    artex-backend:
+      build: "./artex"
+      dockerfile: "Dockerfile.artex"
+      ports: ["8787:8787", "8788:8788"]
+      depends_on: ["postgresql"]
+      environment:
+        - ARTEX_PG_DSN=postgres://artex:artex@postgresql:5432/artex?sslmode=disable
+        - ARTEX_SKILL_DIR=/workspace/skills
+      volumes:
+        - artex-data:/workspace/data
+        - ./artex/skills:/workspace/skills:ro
+
+    postgresql:
+      image: postgres:17
+      environment:
+        - POSTGRES_DB=artex
+        - POSTGRES_USER=artex
+        - POSTGRES_PASSWORD=artex
+      volumes:
+        - postgres-data:/var/lib/postgresql/data
+      ports: ["5432:5432"]
+
+    artex-web:
+      build: "./artex/web"
+      dockerfile: "Dockerfile.web"
+      ports: ["3000:3000"]
+      depends_on: ["artex-backend"]
+      environment:
+        - NEXT_PUBLIC_API_URL=http://localhost:8787
+
+  volumes:
+    hermes-data:
+    artex-data:
+    postgres-data:
+
+# =============================================================================
+# HEALTH CHECK ENDPOINTS
+# =============================================================================
+health_checks:
+  - service: "wire-desk-frontend"
+    endpoint: "http://localhost:8080/"
+    expected_status: 200
+    timeout: 5
+
+  - service: "hermes-bridge"
+    endpoint: "http://localhost:8085/api/hermes/status"
+    expected_status: 200
+    timeout: 10
+
+  - service: "artex-backend"
+    endpoint: "http://localhost:8787/api/health"
+    expected_status: 200
+    timeout: 10
+
+  - service: "artex-traffic-proxy"
+    endpoint: "http://localhost:8788/health"
+    expected_status: 200
+    timeout: 5
+
+  - service: "postgresql"
+    command: "pg_isready -h localhost -p 5432 -U artex"
+    timeout: 5
+
+  - service: "hermes-agent"
+    command: "hermes doctor"
+    timeout: 30
+
+  - service: "google-client-agent"
+    endpoint: "http://localhost:8085/api/hermes/browser/sessions"
+    expected_status: 200
+    timeout: 10
+
+# =============================================================================
+# PORT ALLOCATION MAP
+# =============================================================================
+ports:
+  3000: "ARTEX Web Dashboard (Next.js dev)"
+  5432: "PostgreSQL"
+  8080: "Wire Desk Frontend"
+  8085: "Hermes Bridge API / Google Client Agent"
+  8787: "ARTEX Backend API"
+  8788: "ARTEX Traffic Proxy"
+
+# =============================================================================
+# ENVIRONMENT VARIABLES TEMPLATE
+# =============================================================================
+environment_template:
+  # Required
+  OPENROUTER_API_KEY: "your-openrouter-api-key"
+  GOOGLE_CLIENT_ID: "YOUR_GOOGLE_CLIENT_ID"
+  GOOGLE_CLIENT_SECRET: "YOUR_GOOGLE_CLIENT_SECRET"
+
+  # Optional
+  ARTEX_PG_DSN: "postgres://artex:artex@localhost:5432/artex?sslmode=disable"
+  ARTEX_SKILL_DIR: "/workspace/app/artex/skills"
+  HERMES_HOME: "/home/user/.hermes"
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  PLAYWRIGHT_BROWSERS_PATH: "/home/user/.cache/ms-playwright"
+
+# =============================================================================
+# QUICK START COMMANDS
+# =============================================================================
+quick_start:
+  - "cd deployment && chmod +x scripts/*.sh"
+  - "./scripts/setup-google-oauth.sh"
+  - "./scripts/setup-hermes.sh"
+  - "./scripts/setup-artex.sh"
+  - "./scripts/load-artex-skills.sh"
+  - "pip3 install playwright && playwright install chromium && playwright install-deps chromium"
+  - "./scripts/start-services.sh"
+  - "./scripts/health-check.sh"
+  - "open http://localhost:8080"
+
+# =============================================================================
+# AI AGENT DEPLOYMENT NOTES
+# =============================================================================
+ai_deployment_notes:
+  - "All services have health endpoints for automated monitoring"
+  - "Manifest includes complete dependency graph for topological startup"
+  - "Google OAuth configured for both user login and service-to-service (Service Account)"
+  - "Google Client Agent provides browser automation for 80+ Google services"
+  - "ARTEX skills pre-loaded into Hermes for immediate use"
+  - "Kali tools available via terminal tool in Hermes"
+  - "Wire Desk Tool Vault contains 226+ tools across 10 categories (including 72 Google Client Agent tools)"
+  - "Docker Compose files included for containerized deployment"
+  - "Backup/restore scripts for disaster recovery"
+  - "All configs externalized for environment-specific overrides"
+  - "Playwright browser automation via Hermes Bridge (port 8085)"
+  - "Persistent browser profiles for authenticated Google sessions"

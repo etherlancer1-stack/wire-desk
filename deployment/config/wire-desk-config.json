@@ -1,0 +1,84 @@
+{
+  "version": "2.0.0",
+  "name": "Wire Desk",
+  "theme": "obsidian",
+  "services": {
+    "hermesBridge": {
+      "url": "http://localhost:8085",
+      "enabled": true
+    },
+    "artex": {
+      "apiUrl": "http://localhost:8787",
+      "proxyUrl": "http://localhost:8788",
+      "webUrl": "http://localhost:3000",
+      "enabled": true
+    },
+    "openrouter": {
+      "apiUrl": "https://openrouter.ai/api/v1",
+      "enabled": true
+    }
+  },
+  "googleOAuth": {
+    "clientId": "YOUR_GOOGLE_CLIENT_ID",
+    "projectId": "deep-lore-516214-e8",
+    "redirectUri": "http://localhost:8080/api/auth/callback/google",
+    "scopes": [
+      "openid",
+      "email",
+      "profile",
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.send",
+      "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/drive.metadata.readonly",
+      "https://www.googleapis.com/auth/calendar.readonly",
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/contacts.readonly",
+      "https://www.googleapis.com/auth/spreadsheets.readonly",
+      "https://www.googleapis.com/auth/documents.readonly",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/photoslibrary.readonly",
+      "https://www.googleapis.com/auth/cloud-platform",
+      "https://www.googleapis.com/auth/admin.directory.user.readonly"
+    ]
+  },
+  "toolVault": {
+    "categories": [
+      "NETWORK",
+      "WEB",
+      "OSINT",
+      "CRYPTO",
+      "AI",
+      "DEBUG",
+      "HERMES",
+      "ARTEX",
+      "KALI",
+      "GOOGLE"
+    ],
+    "autoInstall": false,
+    "showInstalledOnly": false
+  },
+  "ui": {
+    "railCollapsed": false,
+    "drawerOpen": false,
+    "activeDrawerTab": "preview",
+    "fontSize": 13,
+    "compactMode": false
+  },
+  "chat": {
+    "defaultModel": "openrouter/auto",
+    "reasoningMode": "instant",
+    "maxHistory": 100,
+    "streamResponses": true
+  },
+  "secOps": {
+    "defaultTargets": [],
+    "telemetryEnabled": true,
+    "autoScan": false
+  },
+  "earnings": {
+    "currency": "USD",
+    "trackBounties": true
+  }
+}

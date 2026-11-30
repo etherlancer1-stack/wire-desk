@@ -1,0 +1,12 @@
+{
+  "database": {
+    "host": "127.0.0.1",
+    "port": 5432,
+    "user": "artex",
+    "password": "artex",
+    "dbname": "artex",
+    "sslmode": "disable"
+  },
+  "skill_dir": "/workspace/app/artex/skills",
+  "task_user_agents": {}
+}
