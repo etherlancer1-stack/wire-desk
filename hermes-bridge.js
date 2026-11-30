@@ -11,6 +11,7 @@ const url = require('url');
 const PORT = 8085;
 const HERMES_PATH = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes/hermes-agent';
 const HERMES_HOME = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes';
+const WORKSPACE_PATH = '/workspace/app';
 const ARTEX_PATH = '/workspace/app/artex';
 
 const ENV = {
@@ -28,7 +29,7 @@ function runHermesCommand(command, timeout = 60000) {
     
     const child = spawn('bash', ['-c', fullCommand], {
       env: ENV,
-      cwd: HERMES_PATH,
+      cwd: WORKSPACE_PATH,
       timeout
     });
 

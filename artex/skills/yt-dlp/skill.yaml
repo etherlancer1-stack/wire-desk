@@ -1,0 +1,66 @@
+name: yt-dlp
+description: "Download videos from YouTube and 1000+ sites using yt-dlp"
+version: "1.0.0"
+author: "Wire Desk"
+category: "media"
+tags: ["video", "download", "youtube", "media", "extraction"]
+tools:
+  - name: yt_dlp_download
+    description: "Download video/audio from URL using yt-dlp"
+    parameters:
+      type: object
+      properties:
+        url:
+          type: string
+          description: "Video URL to download"
+        format:
+          type: string
+          description: "Format selector (e.g., 'best', 'bestaudio', 'mp4')"
+          default: "best"
+        output_dir:
+          type: string
+          description: "Output directory"
+          default: "/workspace/app/downloads"
+        extract_audio:
+          type: boolean
+          description: "Extract audio only"
+          default: false
+        audio_format:
+          type: string
+          description: "Audio format (mp3, m4a, opus, etc.)"
+          default: "mp3"
+        no_check_certificates:
+          type: boolean
+          description: "Skip SSL certificate verification (needed in sandbox environments)"
+          default: true
+      required: ["url"]
+  - name: yt_dlp_info
+    description: "Get video info without downloading"
+    parameters:
+      type: object
+      properties:
+        url:
+          type: string
+          description: "Video URL to inspect"
+        no_check_certificates:
+          type: boolean
+          description: "Skip SSL certificate verification (needed in sandbox environments)"
+          default: true
+      required: ["url"]
+  - name: yt_dlp_search
+    description: "Search YouTube and return results"
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: "Search query"
+        max_results:
+          type: integer
+          description: "Maximum results to return"
+          default: 10
+        no_check_certificates:
+          type: boolean
+          description: "Skip SSL certificate verification (needed in sandbox environments)"
+          default: true
+      required: ["query"]

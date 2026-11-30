@@ -56,3 +56,17 @@ hermes-agent/.pytest_cache/
 # Wire Desk
 web/node_modules/
 artex/artex-server
+
+# Generated/Extracted tools (too large)
+tools/
+downloads/
+*.csv
+*.txt
+onion_*.csv
+output_*.txt
+
+# Deploy artifacts
+*.tar.gz
+wiredesk-deploy/
+wiredesk-one-command-deploy.tar.gz
+deploy.sh

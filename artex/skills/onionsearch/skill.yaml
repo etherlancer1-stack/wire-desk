@@ -1,0 +1,52 @@
+name: onionsearch
+description: "Search Tor hidden services (.onion sites) using OnionSearch"
+version: "1.0.0"
+author: "Wire Desk"
+category: "osint"
+tags: ["tor", "onion", "darkweb", "osint", "search"]
+tools:
+  - name: onion_search
+    description: "Search .onion sites using OnionSearch"
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: "Search query for onion sites"
+        engines:
+          type: array
+          items:
+            type: string
+          description: "Search engines to use (default: all)"
+          default: ["ahmia", "darksearchio", "onionland", "tor66", "haystack"]
+        limit:
+          type: integer
+          description: "Max pages per engine"
+          default: 3
+        proxy:
+          type: string
+          description: "Tor proxy (host:port)"
+          default: "127.0.0.1:9050"
+      required: ["query"]
+  - name: onion_search_csv
+    description: "Search and export results as CSV"
+    parameters:
+      type: object
+      properties:
+        query:
+          type: string
+          description: "Search query"
+        output_file:
+          type: string
+          description: "Output CSV file path"
+        engines:
+          type: array
+          items:
+            type: string
+          description: "Search engines to use"
+          default: ["ahmia", "darksearchio", "onionland"]
+        limit:
+          type: integer
+          description: "Max pages per engine"
+          default: 2
+      required: ["query", "output_file"]
