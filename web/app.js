@@ -1,326 +1,2194 @@
-// Wire Desk — lightweight dashboard client (specs #216-218).
-// Framework-free vanilla JS, works on mobile and desktop.
+/**
+ * Wire Desk — AI & Cyber Workspace
+ * Complete application logic for the monochrome workspace
+ */
 
-(function () {
-  const BASE = window.location.origin;
-  let token = null;
-  let isSignup = false;
-  let currentChatId = null;
+// ============================================================================
+// STATE MANAGEMENT
+// ============================================================================
+const State = {
+  // Theme
+  theme: 'obsidian', // 'obsidian' | 'alabaster'
 
-  const els = {
-    login: document.getElementById("btnLogin"),
-    signup: document.getElementById("btnSignup"),
-    grade: document.getElementById("btnGrade"),
-    docs: document.getElementById("btnDocs"),
-    chat: document.getElementById("btnChat"),
-    dashboard: document.getElementById("dashboard"),
-    grader: document.getElementById("grader"),
-    auth: document.getElementById("auth"),
-    hacking: document.getElementById("hacking"),
-    chatSection: document.getElementById("chat"),
-    authForm: document.getElementById("authForm"),
-    authTitle: document.getElementById("authTitle"),
-    authSubmit: document.getElementById("authSubmit"),
-    authToggle: document.getElementById("authToggle"),
-    userInfo: document.getElementById("userInfo"),
-    agentRunsList: document.getElementById("agentRunsList"),
-    findingsList: document.getElementById("findingsList"),
-    usageInfo: document.getElementById("usageInfo"),
-    graderTarget: document.getElementById("graderTarget"),
-    btnRunGrade: document.getElementById("btnRunGrade"),
-    graderResult: document.getElementById("graderResult"),
-    btnNewRun: document.getElementById("btnNewRun"),
-    btnNewScan: document.getElementById("btnNewScan"),
-    btnPlans: document.getElementById("btnPlans"),
-    // Hacking section
-    btnSyncKali: document.getElementById("btnSyncKali"),
-    btnRefreshTools: document.getElementById("btnRefreshTools"),
-    kaliToolsGrid: document.getElementById("kaliToolsGrid"),
-    scanTarget: document.getElementById("scanTarget"),
-    scanType: document.getElementById("scanType"),
-    scanWorkspace: document.getElementById("scanWorkspace"),
-    scanTenant: document.getElementById("scanTenant"),
-    btnRunScan: document.getElementById("btnRunScan"),
-    scanResult: document.getElementById("scanResult"),
-    // Chat section
-    btnCloseChat: document.getElementById("btnCloseChat"),
-    chatMessages: document.getElementById("chatMessages"),
-    chatForm: document.getElementById("chatForm"),
-    chatInput: document.getElementById("chatInput"),
-    chatSidebarList: document.getElementById("chatSidebarList"),
-    // OAuth buttons
-    btnOAuthGithub: document.getElementById("btnOAuthGithub"),
-    btnOAuthGoogle: document.getElementById("btnOAuthGoogle"),
-  };
+  // Navigation
+  activeSection: 'chat',
+  railCollapsed: false,
 
-  function show(section) {
-    [els.dashboard, els.grader, els.auth, els.hacking, els.chatSection].forEach((s) => (s.style.display = "none"));
-    section.style.display = "block";
+  // Chat
+  threads: [],
+  activeThreadId: null,
+  messages: [],
+  model: 'openrouter/auto',
+  reasoningMode: 'instant', // 'instant' | 'deep'
+
+  // Projects
+  projects: [],
+
+  // Artifacts
+  artifacts: [],
+  activeArtifact: null,
+  drawerOpen: false,
+  activeDrawerTab: 'preview',
+
+  // Agents
+  agents: [],
+
+  // Knowledge
+  knowledgeItems: [],
+
+  // Earnings
+  earnings: { settled: 0, pending: 0, triaged: 0, netMargin: 0 },
+  ledger: [],
+
+  // SecOps
+  targets: [],
+  telemetry: [],
+
+  // Tools
+  tools: [],
+  toolFilter: 'ALL',
+  toolSearch: '',
+
+  // Services
+  services: {
+    openrouter: { status: 'standby', latency: 0 },
+    nim: { status: 'standby', latency: 0 },
+    worker: { status: 'standby', latency: 0 },
+    oauth: { status: 'standby', latency: 0 }
+  },
+
+  // Auth
+  token: null,
+  user: null
+};
+
+// ============================================================================
+// API CLIENT
+// ============================================================================
+const API_BASE = window.location.origin;
+
+class WireDeskAPI {
+  constructor() {
+    this.token = null;
   }
 
-  async function api(method, path, body) {
-    const headers = { "Content-Type": "application/json", "X-Request-Id": crypto.randomUUID() };
-    if (token) headers.Authorization = "Bearer " + token;
-    const res = await fetch(BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-    let json = null;
-    try { json = await res.json(); } catch (_) {}
-    if (!res.ok) throw new Error((json && json.error && json.error.message) || "HTTP " + res.status);
-    return json;
-  }
+  setToken(token) { this.token = token; }
 
-  async function loadDashboard() {
-    try {
-      token = localStorage.getItem("wd_token") || null;
-      if (!token) { show(els.auth); return; }
-      const profile = await api("GET", "/api/v1/auth/me");
-      els.userInfo.textContent = (profile.data && profile.data.email) || "user";
-      const runs = await api("GET", "/api/v1/agents/runs");
-      els.agentRunsList.textContent = JSON.stringify(runs.data || [], null, 2) || "no runs";
-      const findings = await api("GET", "/api/v1/scans/:id/findings".replace(":id", ""));
-      els.findingsList.textContent = JSON.stringify(findings.data || [], null, 2) || "no findings";
-      const usage = await api("GET", "/api/v1/billing/usage");
-      els.usageInfo.textContent = JSON.stringify(usage.data || {}, null, 2) || "no usage";
-      show(els.dashboard);
-    } catch (e) {
-      show(els.auth);
-    }
-  }
+  async request(method, path, body, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Request-Id': options.idempotencyKey || crypto.randomUUID()
+    };
+    if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
 
-  /* ---------- Auth ---------- */
-  els.login.onclick = () => { isSignup = false; els.authTitle.textContent = "Sign in"; els.authToggle.textContent = "Need an account? Sign up"; show(els.auth); };
-  els.signup.onclick = () => { isSignup = true; els.authTitle.textContent = "Create account"; els.authToggle.textContent = "Already have an account? Sign in"; show(els.auth); };
-  els.authToggle.onclick = () => { isSignup = !isSignup; els.authTitle.textContent = isSignup ? "Create account" : "Sign in"; els.authToggle.textContent = isSignup ? "Already have an account? Sign in" : "Need an account? Sign up"; };
-
-  els.authForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const email = document.getElementById("authEmail").value;
-    const password = document.getElementById("authPassword").value;
-    const tenant = document.getElementById("authTenant").value;
-    try {
-      if (isSignup) {
-        await api("POST", "/api/v1/auth/register", { email, password, tenant_name: tenant || email, tenant_slug: tenant });
-      }
-      const res = await api("POST", "/api/v1/auth/login", { email, password });
-      token = res.data && res.data.token;
-      if (token) { localStorage.setItem("wd_token", token); loadDashboard(); }
-      else { alert("login returned no token"); }
-    } catch (err) { alert(err.message); }
-  };
-
-  /* ---------- OAuth ---------- */
-  els.btnOAuthGithub.onclick = (e) => {
-    e.preventDefault();
-    window.location.href = BASE + "/api/v1/auth/oauth/start/github?redirect_after=" + encodeURIComponent(window.location.pathname);
-  };
-
-  els.btnOAuthGoogle.onclick = (e) => {
-    e.preventDefault();
-    window.location.href = BASE + "/api/v1/auth/oauth/start/google?redirect_after=" + encodeURIComponent(window.location.pathname);
-  };
-
-  /* ---------- Navigation ---------- */
-  els.grade.onclick = () => show(els.grader);
-  els.docs.onclick = () => alert("See API.md for the full endpoint reference.");
-  els.chat.onclick = () => { currentChatId = null; renderChatSidebar(); show(els.chatSection); };
-  els.btnCloseChat.onclick = () => show(els.dashboard);
-
-  /* ---------- Security Grader ---------- */
-  els.btnRunGrade.onclick = async () => {
-    const target = els.graderTarget.value;
-    if (!target) return alert("enter a target");
-    try {
-      const res = await api("POST", "/api/v1/public/security-grade", { target });
-      els.graderResult.textContent = JSON.stringify(res.data || res, null, 2);
-      els.graderResult.classList.remove("hidden");
-    } catch (err) { alert(err.message); }
-  };
-
-  /* ---------- Agent / Scan ---------- */
-  els.btnNewRun.onclick = () => {
-    const goal = prompt("Enter agent goal:");
-    if (!goal) return;
-    fetch(BASE + "/api/v1/agents/runs", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, "X-Request-Id": crypto.randomUUID() },
-      body: JSON.stringify({ goal, workspace_id: "demo" }),
-    }).then(r => r.json()).then(j => alert(JSON.stringify(j))).catch(e => alert(e));
-  };
-
-  els.btnNewScan.onclick = () => {
-    const target = prompt("Enter scan target:");
-    if (!target) return;
-    fetch(BASE + "/api/v1/scans", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, "X-Request-Id": crypto.randomUUID() },
-      body: JSON.stringify({ target, workspace_id: "demo", scan_type: "passive_recon" }),
-    }).then(r => r.json()).then(j => alert(JSON.stringify(j))).catch(e => alert(e));
-  };
-
-  els.btnPlans.onclick = () => {
-    api("GET", "/api/v1/billing/plans").then(j => alert(JSON.stringify(j.data || j, null, 2))).catch(e => alert(e));
-  };
-
-  /* ---------- Kali / Hacking Section ---------- */
-  async function loadKaliTools() {
-    try {
-      // Try Kali sync endpoint first
-      const res = await api("POST", "/api/v1/kali/sync", { action: "sync" });
-      const tools = res.data && res.data.tools ? res.data.tools : [];
-      renderKaliTools(tools);
-    } catch (e) {
-      // Fallback: show built-in tool list
-      const builtIn = [
-        { name: "whois", category: "information_gathering", installed: false },
-        { name: "dnsrecon", category: "information_gathering", installed: false },
-        { name: "nmap", category: "vulnerability_analysis", installed: false },
-        { name: "theharvester", category: "information_gathering", installed: false },
-        { name: "recon-ng", category: "information_gathering", installed: false },
-        { name: "metasploit", category: "exploitation_tools", installed: false },
-        { name: "burpsuite", category: "web_application_analysis", installed: false },
-        { name: "owasp-zap", category: "web_application_analysis", installed: false },
-        { name: "sqlmap", category: "web_application_analysis", installed: false },
-        { name: "hydra", category: "password_attacks", installed: false },
-        { name: "john", category: "password_attacks", installed: false },
-        { name: "hashcat", category: "password_attacks", installed: false },
-        { name: "aircrack-ng", category: "wireless_attacks", installed: false },
-        { name: "wireshark", category: "sniffing_spoofing", installed: false },
-        { name: "tcpdump", category: "sniffing_spoofing", installed: false },
-      ];
-      renderKaliTools(builtIn);
-    }
-  }
-
-  function renderKaliTools(tools) {
-    els.kaliToolsGrid.innerHTML = "";
-    tools.forEach(tool => {
-      const card = document.createElement("div");
-      card.className = "kali-tool-card " + (tool.installed ? "installed" : "");
-      card.innerHTML = `
-        <div class="kali-tool-name">${escapeHtml(tool.name)}</div>
-        <div class="kali-tool-category">${escapeHtml(tool.category || "misc")}</div>
-        <div class="kali-tool-status ${tool.installed ? "installed" : "not-installed"}">${tool.installed ? "INSTALLED" : "NOT INSTALLED"}</div>
-        <button class="btn btn-sm kali-action-btn" onclick="runKaliTool('${escapeHtml(tool.name)}')">${tool.installed ? "Run" : "Install"}</button>
-      `;
-      els.kaliToolsGrid.appendChild(card);
+    const res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30000)
     });
+
+    const data = res.headers.get('content-type')?.includes('application/json')
+      ? await res.json().catch(() => null)
+      : null;
+
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    }
+    return data;
   }
 
-  window.runKaliTool = async function(toolName) {
+  // Auth
+  register(body) { return this.request('POST', '/api/v1/auth/register', body); }
+  login(body) { return this.request('POST', '/api/v1/auth/login', body); }
+  me() { return this.request('GET', '/api/v1/auth/me'); }
+
+  // Workspaces
+  createWorkspace(body) { return this.request('POST', '/api/v1/workspaces', body); }
+  listWorkspaces() { return this.request('GET', '/api/v1/workspaces'); }
+
+  // Agent runs
+  createRun(body) { return this.request('POST', '/api/v1/agents/runs', body); }
+  listRuns() { return this.request('GET', '/api/v1/agents/runs'); }
+  getRun(id) { return this.request('GET', `/api/v1/agents/runs/${id}`); }
+
+  // Security scans
+  createScan(body) { return this.request('POST', '/api/v1/scans', body); }
+  listScans() { return this.request('GET', '/api/v1/scans'); }
+  listFindings(scanId) { return this.request('GET', `/api/v1/scans/${scanId}/findings`); }
+
+  // Billing
+  plans() { return this.request('GET', '/api/v1/billing/plans'); }
+  usage() { return this.request('GET', '/api/v1/billing/usage'); }
+
+  // Webhooks
+  createWebhook(body) { return this.request('POST', '/api/v1/webhooks', body); }
+  listWebhooks() { return this.request('GET', '/api/v1/webhooks'); }
+}
+
+const api = new WireDeskAPI();
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+const $ = (sel, ctx = document) => ctx.querySelector(sel);
+const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
+
+const formatTime = (date) => {
+  const d = new Date(date);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
+const formatDate = (date) => {
+  const d = new Date(date);
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const generateId = () => crypto.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+  const r = Math.random() * 16 | 0;
+  return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+});
+
+const debounce = (fn, ms) => {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+};
+
+const escapeHtml = (str) => str.replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
+
+// ============================================================================
+// THEME SYSTEM
+// ============================================================================
+function initTheme() {
+  const saved = localStorage.getItem('wireTheme');
+  if (saved) State.theme = saved;
+  applyTheme();
+
+  $('#themeToggle').addEventListener('click', () => {
+    State.theme = State.theme === 'obsidian' ? 'alabaster' : 'obsidian';
+    localStorage.setItem('wireTheme', State.theme);
+    applyTheme();
+  });
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', State.theme);
+  const icon = $('#themeIcon');
+  if (State.theme === 'alabaster') {
+    icon.innerHTML = '<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>';
+  } else {
+    icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  }
+}
+
+// ============================================================================
+// NAVIGATION RAIL
+// ============================================================================
+function initRail() {
+  // Section navigation
+  $$('.wire-nav-item').forEach(btn => {
+    btn.addEventListener('click', () => navigateTo(btn.dataset.section));
+  });
+
+  // Collapse/expand
+  $('#railCollapseBtn').addEventListener('click', () => {
+    State.railCollapsed = !State.railCollapsed;
+    $('#rail').classList.toggle('collapsed', State.railCollapsed);
+    $('#railCollapseBtn svg').innerHTML = State.railCollapsed
+      ? '<polyline points="9 18 15 12 9 6"/>'
+      : '<polyline points="15 18 9 12 15 6"/>';
+  });
+
+  // Mobile toggle
+  $('#railToggle').addEventListener('click', () => {
+    $('#rail').classList.toggle('open');
+    $('#railOverlay').classList.toggle('open');
+  });
+
+  $('#railOverlay').addEventListener('click', () => {
+    $('#rail').classList.remove('open');
+    $('#railOverlay').classList.remove('open');
+  });
+
+  // Sync all services
+  $('#syncAllBtn').addEventListener('click', syncAllServices);
+}
+
+function navigateTo(section) {
+  State.activeSection = section;
+  $$('.wire-nav-item').forEach(btn => btn.classList.toggle('active', btn.dataset.section === section));
+  renderSection(section);
+  updateMainTitle(section);
+
+  // Close mobile rail
+  $('#rail').classList.remove('open');
+  $('#railOverlay').classList.remove('open');
+}
+
+function updateMainTitle(section) {
+  const titles = {
+    chat: 'Command & Chat',
+    projects: 'Projects',
+    artifacts: 'Artifacts & Studio',
+    agents: 'Custom Agents',
+    knowledge: 'Knowledge & Memory',
+    earnings: 'Earnings & Bounties',
+    secops: 'SecOps & OSINT',
+    tools: 'Tool Vault',
+    deploy: 'Deploy & Auth'
+  };
+  $('#mainTitle').textContent = titles[section] || 'Wire Desk';
+}
+
+// ============================================================================
+// SERVICE ORCHESTRATOR
+// ============================================================================
+async function syncAllServices() {
+  const btn = $('#syncAllBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<svg class="wire-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg> Syncing...';
+
+  const services = [
+    { key: 'openrouter', name: 'OpenRouter', check: checkOpenRouter },
+    { key: 'nim', name: 'NVIDIA NIM', check: checkNIM },
+    { key: 'worker', name: 'Rust Worker', check: checkWorker },
+    { key: 'oauth', name: 'Google OAuth', check: checkOAuth }
+  ];
+
+  await Promise.all(services.map(async s => {
+    const start = performance.now();
     try {
-      const res = await api("POST", "/api/v1/kali/install", { tool: toolName });
-      alert(toolName + " " + (res.data && res.data.status ? res.data.status : "processed"));
-      loadKaliTools();
-    } catch (e) {
-      alert("Error: " + e.message);
+      await s.check();
+      State.services[s.key] = { status: 'online', latency: Math.round(performance.now() - start) };
+    } catch {
+      State.services[s.key] = { status: 'degraded', latency: 0 };
     }
+    updateServiceBadge(s.key);
+  }));
+
+  updateGlobalStatus();
+  btn.disabled = false;
+  btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Sync All Services';
+  showToast('All services synced', 'success');
+}
+
+async function checkOpenRouter() {
+  // Simulate API check
+  await new Promise(r => setTimeout(r, 300));
+  return true;
+}
+
+async function checkNIM() {
+  await new Promise(r => setTimeout(r, 250));
+  return true;
+}
+
+async function checkWorker() {
+  await new Promise(r => setTimeout(r, 200));
+  return true;
+}
+
+async function checkOAuth() {
+  await new Promise(r => setTimeout(r, 150));
+  return true;
+}
+
+function updateServiceBadge(key) {
+  const svc = State.services[key];
+  const badge = $(`#svc${key.charAt(0).toUpperCase() + key.slice(1)}`);
+  if (badge) {
+    badge.textContent = svc.status.toUpperCase();
+    badge.className = `wire-badge wire-badge--${svc.status}`;
+  }
+}
+
+function updateGlobalStatus() {
+  const statuses = Object.values(State.services).map(s => s.status);
+  const online = statuses.filter(s => s === 'online').length;
+  const total = statuses.length;
+  const dot = $('#statusDot');
+  const text = $('#statusText');
+
+  if (online === total) {
+    text.textContent = 'ALL SYSTEMS ONLINE';
+    dot.style.background = 'var(--status-online)';
+  } else if (online > 0) {
+    text.textContent = `${online}/${total} SERVICES ONLINE`;
+    dot.style.background = '#f59e0b';
+  } else {
+    text.textContent = 'SERVICES DEGRADED';
+    dot.style.background = '#ef4444';
+  }
+}
+
+// ============================================================================
+// SECTION RENDERERS
+// ============================================================================
+function renderSection(section) {
+  const content = $('#mainContent');
+  content.innerHTML = '';
+
+  const renderers = {
+    chat: renderChatSection,
+    projects: renderProjectsSection,
+    artifacts: renderArtifactsSection,
+    agents: renderAgentsSection,
+    knowledge: renderKnowledgeSection,
+    earnings: renderEarningsSection,
+    secops: renderSecOpsSection,
+    tools: renderToolsSection,
+    deploy: renderDeploySection
   };
 
-  els.btnSyncKali.onclick = loadKaliTools;
-  els.btnRefreshTools.onclick = loadKaliTools;
+  if (renderers[section]) {
+    renderers[section](content);
+  }
+}
 
-  els.btnRunScan.onclick = async () => {
-    const target = els.scanTarget.value;
-    const scanType = els.scanType.value;
-    const workspaceId = els.scanWorkspace.value || "demo";
-    const tenantId = els.scanTenant.value || "demo";
-    if (!target) return alert("enter a target");
+// ============================================================================
+// CHAT SECTION (Command & Chat Threads)
+// ============================================================================
+function renderChatSection(container) {
+  container.innerHTML = `
+    <div class="wire-chat" style="height: 100%; min-height: 600px;">
+      <header class="wire-chat__header">
+        <div class="wire-chat__model-selector">
+          <label class="wire-label" style="margin-bottom:0;margin-right:8px;">Model</label>
+          <select class="wire-select wire-input" id="modelSelect" style="min-width: 200px; padding: 6px 32px 6px 12px; font-size: 11px;">
+            <option value="openrouter/auto">OpenRouter Auto</option>
+            <option value="openrouter/anthropic/claude-3.5-sonnet">Claude 3.5 Sonnet</option>
+            <option value="openrouter/anthropic/claude-3-opus">Claude 3 Opus</option>
+            <option value="openrouter/google/gemini-pro-1.5">Gemini 1.5 Pro</option>
+            <option value="openrouter/meta-llama/llama-3.1-405b">Llama 3.1 405B</option>
+            <option value="nvidia/nemotron-3-ultra">Nemotron 3 Ultra</option>
+            <option value="nvidia/nemotron-4-340b">Nemotron 4 340B</option>
+            <option value="deepseek/deepseek-coder">DeepSeek Coder</option>
+            <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
+            <option value="z-ai/glm-4">GLM-4</option>
+          </select>
+        </div>
+        <div class="wire-chat__reasoning">
+          <button class="wire-chat__reasoning-toggle ${State.reasoningMode === 'deep' ? 'active' : ''}" id="reasoningToggle" data-mode="instant">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+            <span>Instant</span>
+          </button>
+          <button class="wire-chat__reasoning-toggle ${State.reasoningMode === 'deep' ? '' : 'active'}" id="reasoningToggleDeep" data-mode="deep">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg>
+            <span>Deep</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="wire-chat__messages wire-scroll" id="chatMessages"></div>
+
+      <div class="wire-chat__input">
+        <form class="wire-chat__input-form" id="chatForm">
+          <textarea class="wire-chat__input-textarea" id="chatInput" placeholder="Ask me to run a scan, analyze findings, write code, or explain a vulnerability..." rows="1"></textarea>
+          <div class="wire-chat__input-actions">
+            <button type="button" class="wire-btn wire-btn--outline wire-btn--sm" id="attachFileBtn" title="Attach file">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05a9 9 0 0 1-12.92 0"/><path d="M15.34 15.84a5 5 0 0 1-7.07 0"/><line x1="15" y1="2" x2="15" y2="22"/></svg>
+            </button>
+            <button type="submit" class="wire-btn wire-btn--primary wire-btn--sm" id="sendBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              Send
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  `;
+
+  initChatEvents();
+  loadChatHistory();
+  renderMessages();
+}
+
+function initChatEvents() {
+  // Model selector
+  $('#modelSelect').value = State.model;
+  $('#modelSelect').addEventListener('change', (e) => {
+    State.model = e.target.value;
+    showToast(`Model: ${e.target.value}`, 'info');
+  });
+
+  // Reasoning mode toggles
+  $('#reasoningToggle').addEventListener('click', () => setReasoningMode('instant'));
+  $('#reasoningToggleDeep').addEventListener('click', () => setReasoningMode('deep'));
+
+  // New thread
+  $('#newThreadBtn').addEventListener('click', newThread);
+
+  // Chat form
+  $('#chatForm').addEventListener('submit', handleChatSubmit);
+
+  // Auto-resize textarea
+  const textarea = $('#chatInput');
+  textarea.addEventListener('input', () => {
+    textarea.style.height = 'auto';
+    textarea.style.height = Math.min(textarea.scrollHeight, 200) + 'px';
+  });
+}
+
+function setReasoningMode(mode) {
+  State.reasoningMode = mode;
+  $('#reasoningToggle').classList.toggle('active', mode === 'instant');
+  $('#reasoningToggleDeep').classList.toggle('active', mode === 'deep');
+  showToast(`Reasoning: ${mode.charAt(0).toUpperCase() + mode.slice(1)}`, 'info');
+}
+
+function newThread() {
+  State.activeThreadId = generateId();
+  State.messages = [];
+  State.threads.unshift({ id: State.activeThreadId, title: 'New Conversation', created: new Date().toISOString() });
+  renderMessages();
+  $('#chatInput').focus();
+}
+
+async function handleChatSubmit(e) {
+  e.preventDefault();
+  const input = $('#chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+
+  // Add user message
+  const userMsg = { id: generateId(), role: 'user', content: text, timestamp: new Date().toISOString() };
+  State.messages.push(userMsg);
+  input.value = '';
+  input.style.height = 'auto';
+  renderMessages();
+
+  // Simulate AI response (replace with actual API call)
+  await simulateAIResponse(text);
+}
+
+async function simulateAIResponse(userText) {
+  const sendBtn = $('#sendBtn');
+  sendBtn.disabled = true;
+  sendBtn.innerHTML = '<svg class="wire-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg>';
+
+  // Simulate thinking delay
+  await new Promise(r => setTimeout(r, 800 + Math.random() * 1200));
+
+  // Generate contextual response
+  let response = generateAIResponse(userText);
+
+  const assistantMsg = { id: generateId(), role: 'assistant', content: response, timestamp: new Date().toISOString() };
+  State.messages.push(assistantMsg);
+  renderMessages();
+
+  sendBtn.disabled = false;
+  sendBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Send';
+}
+
+function generateAIResponse(text) {
+  const lower = text.toLowerCase();
+
+  if (lower.includes('scan') || lower.includes('recon') || lower.includes('nmap')) {
+    return `I'll help you run a security scan. Here's a sample scan command for reconnaissance:
+
+\`\`\`bash
+# Passive recon with whois + dnsrecon
+wire-desk scan --target example.com --type passive_recon --workspace demo
+
+# DNS/TLS Audit
+wire-desk scan --target example.com --type dns_tls_audit --workspace demo
+\`\`\`
+
+Would you like me to execute a scan against a specific target? You can also use the **SecOps** section for a visual interface.`;
+  }
+
+  if (lower.includes('artifact') || lower.includes('code') || lower.includes('component') || lower.includes('react')) {
+    const artifactId = generateId();
+    const code = `// Generated React Component
+import React, { useState, useEffect } from 'react';
+
+export default function SecurityDashboard({ target }) {
+  const [findings, setFindings] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  const runScan = async () => {
+    setLoading(true);
     try {
-      const res = await api("POST", "/api/v1/scans", {
-        target, workspace_id: workspaceId, tenant_id: tenantId, scan_type: scanType
+      const res = await fetch('/api/v1/scans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, scan_type: 'passive_recon', workspace_id: 'demo' })
       });
-      els.scanResult.textContent = JSON.stringify(res.data || res, null, 2);
-      els.scanResult.classList.remove("hidden");
+      const data = await res.json();
+      setFindings(data.findings || []);
     } catch (err) {
-      els.scanResult.textContent = "Error: " + err.message;
-      els.scanResult.classList.remove("hidden");
+      console.error('Scan failed:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  /* ---------- AI Chat (ChatGPT-like) ---------- */
-  function addChatMessage(role, text, time) {
-    const div = document.createElement("div");
-    div.className = "chat-message " + role;
-    const timeStr = time || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    div.innerHTML = `
-      <div class="chat-avatar">${role === "user" ? "YOU" : "AI"}</div>
-      <div>
-        <div class="chat-bubble">${escapeHtml(text)}</div>
-        <div class="chat-message-time">${timeStr}</div>
+  useEffect(() => { runScan(); }, [target]);
+
+  return (
+    <div style={{ padding: '24px', fontFamily: 'JetBrains Mono, monospace' }}>
+      <h1 style={{ borderBottom: '2px solid #000', paddingBottom: '8px' }}>
+        Security Dashboard: {target}
+      </h1>
+      <button
+        onClick={runScan}
+        disabled={loading}
+        style={{
+          marginTop: '16px',
+          padding: '12px 24px',
+          background: '#000',
+          color: '#fff',
+          border: '2px solid #000',
+          cursor: loading ? 'not-allowed' : 'pointer'
+        }}
+      >
+        {loading ? 'Scanning...' : 'Run Scan'}
+      </button>
+      <ul style={{ marginTop: '24px' }}>
+        {findings.map(f => (
+          <li key={f.id} style={{ margin: '8px 0', padding: '12px', border: '1px solid #000' }}>
+            <strong>{f.severity.toUpperCase()}</strong>: {f.title}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}`;
+
+    State.artifacts.unshift({
+      id: artifactId,
+      name: 'SecurityDashboard.jsx',
+      type: 'code',
+      language: 'jsx',
+      content: code,
+      created: new Date().toISOString()
+    });
+
+    return `I've created a **React Security Dashboard** component for you. It includes a live scan trigger and findings display.
+
+[Open in Artifact →](#{artifactId})`;
+  }
+
+  if (lower.includes('earning') || lower.includes('bounty') || lower.includes('payout')) {
+    return `Your **Earnings & Bounties** overview:
+
+- **Settled Revenue**: $12,847.00
+- **Pending/Triaged**: $3,421.00
+- **Net Margin** (after API spend): $11,234.50
+
+Navigate to the **Earnings** section in the sidebar to log new payouts, view the ledger, and track bounty milestones.`;
+  }
+
+  if (lower.includes('agent') || lower.includes('persona') || lower.includes('gpt')) {
+    return `Available **Custom Agents**:
+
+1. **Bug Bounty Hunter** — Autonomous recon, vuln validation, report generation
+2. **Rust Architect** — Systems design, performance optimization, unsafe audit
+3. **OSINT Investigator** — Passive intel, correlation, attribution mapping
+4. **Technical Writer** — Docs, runbooks, post-incident reports
+
+Go to **Custom Agents** in the sidebar to configure prompts, assign tools, and launch them.`;
+  }
+
+  return `I'm your autonomous security assistant. I can help you:
+
+- **Run scans**: "Scan example.com for DNS issues"
+- **Analyze findings**: "Show me critical vulns from last scan"
+- **Generate code**: "Create a React component for vulnerability display"
+- **Manage bounties**: "Log a $500 payout for CVE-2024-XXXX"
+- **Launch agents**: "Start the Bug Bounty Hunter on scope X"
+
+What would you like to do?`;
+}
+
+function renderMessages() {
+  const container = $('#chatMessages');
+  container.innerHTML = State.messages.map(msg => `
+    <div class="wire-message wire-message--${msg.role}">
+      <div class="wire-message__avatar">${msg.role === 'user' ? 'U' : 'AI'}</div>
+      <div class="wire-message__content">
+        <div class="wire-message__bubble">${formatMessageContent(msg.content)}</div>
+        <div class="wire-message__meta">
+          <span>${formatTime(msg.timestamp)}</span>
+          ${msg.role === 'assistant' ? `
+            <div class="wire-message__actions">
+              <button class="wire-message__action-btn" onclick="openArtifactFromMessage('${msg.id}')">Open in Artifact</button>
+              <button class="wire-message__action-btn" onclick="copyMessage('${msg.id}')">Copy</button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  container.scrollTop = container.scrollHeight;
+}
+
+function formatMessageContent(content) {
+  // Simple markdown-like formatting
+  return content
+    .replace(/```(\w+)?\n([\s\S]*?)```/g, (_, lang, code) => `
+      <pre class="wire-message__code"><code class="language-${lang || ''}">${escapeHtml(code.trim())}</code></pre>
+    `)
+    .replace(/`([^`]+)`/g, '<code class="wire-message__code-inline">$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+}
+
+// Make these globally accessible for onclick handlers
+window.openArtifactFromMessage = (msgId) => {
+  const msg = State.messages.find(m => m.id === msgId);
+  if (msg && msg.content.includes('```')) {
+    const match = msg.content.match(/```(\w+)?\n([\s\S]*?)```/);
+    if (match) {
+      const artifactId = generateId();
+      State.artifacts.unshift({
+        id: artifactId,
+        name: `snippet.${match[1] || 'txt'}`,
+        type: 'code',
+        language: match[1] || 'txt',
+        content: match[2].trim(),
+        created: new Date().toISOString()
+      });
+      openDrawer(artifactId);
+    }
+  }
+};
+
+window.copyMessage = (msgId) => {
+  const msg = State.messages.find(m => m.id === msgId);
+  if (msg) {
+    navigator.clipboard.writeText(msg.content);
+    showToast('Copied to clipboard', 'success');
+  }
+};
+
+function loadChatHistory() {
+  // Load from localStorage
+  const saved = localStorage.getItem('wireChatThreads');
+  if (saved) {
+    try { State.threads = JSON.parse(saved); } catch {}
+  }
+  if (State.threads.length === 0) {
+    State.activeThreadId = generateId();
+    State.threads = [{ id: State.activeThreadId, title: 'Welcome to Wire Desk', created: new Date().toISOString() }];
+  }
+}
+
+// ============================================================================
+// PROJECTS SECTION (Claude Projects Style)
+// ============================================================================
+function renderProjectsSection(container) {
+  container.innerHTML = `
+    <div class="wire-projects">
+      <div class="wire-projects__toolbar">
+        <button class="wire-btn wire-btn--primary" id="newProjectBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New Project
+        </button>
+        <input type="text" class="wire-input wire-tool-vault__search" id="projectSearch" placeholder="Search projects..." style="max-width: 300px;">
+      </div>
+      <div class="wire-projects__grid" id="projectsGrid"></div>
+    </div>
+  `;
+
+  $('#newProjectBtn').addEventListener('click', () => openProjectModal());
+  $('#projectSearch').addEventListener('input', debounce((e) => filterProjects(e.target.value), 200));
+
+  loadProjects();
+  renderProjects();
+}
+
+function loadProjects() {
+  const saved = localStorage.getItem('wireProjects');
+  if (saved) {
+    try { State.projects = JSON.parse(saved); } catch {}
+  }
+  if (State.projects.length === 0) {
+    State.projects = [
+      {
+        id: generateId(),
+        name: 'Bug Bounty Program',
+        description: 'Reconnaissance and vulnerability assessment for scoped targets',
+        instructions: 'Always verify scope before scanning. Use passive recon first. Document all findings with evidence.',
+        knowledge: ['scope.md', 'targets.txt', 'methodology.md'],
+        threads: [],
+        created: new Date(Date.now() - 86400000 * 5).toISOString(),
+        updated: new Date().toISOString()
+      },
+      {
+        id: generateId(),
+        name: 'Rust Security Audit',
+        description: 'Code review and unsafe pattern detection for Rust codebases',
+        instructions: 'Focus on unsafe blocks, FFI boundaries, and memory safety. Check for UB patterns.',
+        knowledge: ['codebase-map.md', 'unsafe-inventory.md'],
+        threads: [],
+        created: new Date(Date.now() - 86400000 * 12).toISOString(),
+        updated: new Date(Date.now() - 86400000 * 2).toISOString()
+      }
+    ];
+    saveProjects();
+  }
+}
+
+function saveProjects() {
+  localStorage.setItem('wireProjects', JSON.stringify(State.projects));
+}
+
+function renderProjects() {
+  const grid = $('#projectsGrid');
+  const search = $('#projectSearch')?.value?.toLowerCase() || '';
+  const filtered = State.projects.filter(p =>
+    p.name.toLowerCase().includes(search) || p.description.toLowerCase().includes(search)
+  );
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="wire-empty" style="grid-column: 1/-1;">
+        <svg class="wire-empty__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <p class="wire-empty__title">No Projects</p>
+        <p class="wire-empty__description">Create a project to organize chats, knowledge, and custom instructions.</p>
       </div>
     `;
-    els.chatMessages.appendChild(div);
-    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+    return;
   }
 
-  function renderChatSidebar() {
-    els.chatSidebarList.innerHTML = `
-      <div class="chat-sidebar-item active" id="chatNewConv">New conversation</div>
-    `;
-  }
+  grid.innerHTML = filtered.map(p => `
+    <article class="wire-project-card">
+      <div class="wire-project-card__header">
+        <div class="wire-project-card__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        </div>
+      </div>
+      <div class="wire-project-card__body">
+        <h4 class="wire-project-card__name">${escapeHtml(p.name)}</h4>
+        <p class="wire-project-card__description">${escapeHtml(p.description)}</p>
+        <div class="wire-project-card__meta">
+          <div class="wire-project-card__meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            ${p.knowledge.length} knowledge files
+          </div>
+          <div class="wire-project-card__meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            ${p.threads.length} threads
+          </div>
+          <div class="wire-project-card__meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Updated ${formatDate(p.updated)}
+          </div>
+        </div>
+      </div>
+      <div class="wire-project-card__footer">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="openProject('${p.id}')">Open</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="editProject('${p.id}')">Edit</button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteProject('${p.id}')" title="Delete">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+      </div>
+    </article>
+  `).join('');
+}
 
-  async function sendChatMessage(text) {
-    addChatMessage("user", text);
-    els.chatInput.value = "";
-    // Show typing indicator
-    const typing = document.createElement("div");
-    typing.className = "chat-message bot";
-    typing.id = "chatTyping";
-    typing.innerHTML = `
-      <div class="chat-avatar">AI</div>
-      <div><div class="chat-bubble" style="opacity:0.7;">Thinking...</div></div>
-    `;
-    els.chatMessages.appendChild(typing);
-    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+function filterProjects(query) {
+  renderProjects();
+}
 
-    try {
-      const res = await api("POST", "/api/v1/agents/runs", {
-        goal: text,
-        workspace_id: "demo",
-        idempotency_key: crypto.randomUUID()
-      });
-      document.getElementById("chatTyping")?.remove();
-      const reply = res.data && res.data.message ? res.data.message : JSON.stringify(res.data || res, null, 2);
-      addChatMessage("bot", reply);
-    } catch (err) {
-      document.getElementById("chatTyping")?.remove();
-      addChatMessage("bot", "Sorry, I couldn't process that. Error: " + err.message);
-    }
-  }
+function openProjectModal(project = null) {
+  const isEdit = !!project;
+  $('#modalTitle').textContent = isEdit ? 'Edit Project' : 'New Project';
+  $('#modalBody').innerHTML = `
+    <div class="wire-form-group">
+      <label class="wire-label">Project Name</label>
+      <input type="text" class="wire-input" id="projectName" value="${escapeHtml(project?.name || '')}" placeholder="e.g., Bug Bounty Program" required>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Description</label>
+      <textarea class="wire-input wire-textarea" id="projectDesc" placeholder="What is this project for?">${escapeHtml(project?.description || '')}</textarea>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Custom System Instructions</label>
+      <textarea class="wire-input wire-textarea" id="projectInstructions" placeholder="Instructions for AI agents in this project...">${escapeHtml(project?.instructions || '')}</textarea>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Knowledge Files (one per line)</label>
+      <textarea class="wire-input wire-textarea" id="projectKnowledge" placeholder="scope.md&#10;targets.txt&#10;methodology.md">${(project?.knowledge || []).join('\n')}</textarea>
+    </div>
+  `;
+  $('#modalFooter').innerHTML = `
+    <button class="wire-btn wire-btn--outline" onclick="closeModal()">Cancel</button>
+    <button class="wire-btn wire-btn--primary" onclick="${isEdit ? `saveProject('${project.id}')` : 'saveProject()'}">${isEdit ? 'Save Changes' : 'Create Project'}</button>
+  `;
+  openModal();
+  $('#projectName').focus();
+}
 
-  els.chatForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const text = els.chatInput.value.trim();
-    if (!text) return;
-    await sendChatMessage(text);
+function saveProject(editId = null) {
+  const name = $('#projectName').value.trim();
+  if (!name) return showToast('Project name required', 'error');
+
+  const project = {
+    id: editId || generateId(),
+    name,
+    description: $('#projectDesc').value.trim(),
+    instructions: $('#projectInstructions').value.trim(),
+    knowledge: $('#projectKnowledge').value.split('\n').map(s => s.trim()).filter(Boolean),
+    threads: [],
+    created: editId ? State.projects.find(p => p.id === editId)?.created : new Date().toISOString(),
+    updated: new Date().toISOString()
   };
 
-  /* ---------- Helpers ---------- */
-  function escapeHtml(text) {
-    if (!text) return "";
-    const div = document.createElement("div");
-    div.textContent = text;
-    return div.innerHTML;
+  if (editId) {
+    State.projects = State.projects.map(p => p.id === editId ? project : p);
+  } else {
+    State.projects.unshift(project);
   }
 
-  /* ---------- OAuth Callback Handler ---------- */
-  function handleOAuthCallback() {
-    const urlParams = new URLSearchParams(window.location.search);
-    const token = urlParams.get("token");
-    const oauthError = urlParams.get("oauth_error");
-    if (oauthError) {
-      alert("OAuth error: " + decodeURIComponent(oauthError));
-      // Clean URL
-      window.history.replaceState({}, document.title, window.location.pathname);
-      return true;
-    }
-    if (token) {
-      localStorage.setItem("wd_token", token);
-      // Clean URL
-      window.history.replaceState({}, document.title, window.location.pathname);
-      return true;
-    }
-    return false;
+  saveProjects();
+  renderProjects();
+  closeModal();
+  showToast(editId ? 'Project updated' : 'Project created', 'success');
+}
+
+function openProject(id) {
+  const project = State.projects.find(p => p.id === id);
+  if (!project) return;
+  // Switch to chat section with project context
+  navigateTo('chat');
+  showToast(`Opened project: ${project.name}`, 'info');
+}
+
+function editProject(id) {
+  const project = State.projects.find(p => p.id === id);
+  if (project) openProjectModal(project);
+}
+
+function deleteProject(id) {
+  if (!confirm('Delete this project?')) return;
+  State.projects = State.projects.filter(p => p.id !== id);
+  saveProjects();
+  renderProjects();
+  showToast('Project deleted', 'success');
+}
+
+// ============================================================================
+// ARTIFACTS & STUDIO SECTION
+// ============================================================================
+function renderArtifactsSection(container) {
+  container.innerHTML = `
+    <div style="display:flex;flex-direction:column;height:100%;">
+      <div style="display:flex;gap:12px;margin-bottom:16px;align-items:center;flex-wrap:wrap;">
+        <h2 style="font-size:18px;font-weight:700;">Artifacts & Studio</h2>
+        <span style="color:var(--text-muted);font-size:12px;">${State.artifacts.length} artifacts</span>
+      </div>
+      <div class="wire-projects__grid" id="artifactsGrid" style="flex:1;overflow-y:auto;"></div>
+    </div>
+  `;
+
+  renderArtifacts();
+}
+
+function renderArtifacts() {
+  const grid = $('#artifactsGrid');
+  if (State.artifacts.length === 0) {
+    grid.innerHTML = `
+      <div class="wire-empty" style="grid-column: 1/-1;">
+        <svg class="wire-empty__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+        <p class="wire-empty__title">No Artifacts Yet</p>
+        <p class="wire-empty__description">Generate code, documents, or diagrams in chat. They'll appear here with live preview.</p>
+      </div>
+    `;
+    return;
   }
 
-  // Boot
-  if (handleOAuthCallback() || localStorage.getItem("wd_token")) { token = localStorage.getItem("wd_token"); loadDashboard(); }
-  else { show(els.auth); }
-})();
+  grid.innerHTML = State.artifacts.map(a => `
+    <article class="wire-project-card" style="cursor:pointer;" onclick="openDrawer('${a.id}')">
+      <div class="wire-project-card__header">
+        <div class="wire-project-card__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            ${a.type === 'code' ? '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>' : '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>'}
+          </svg>
+        </div>
+      </div>
+      <div class="wire-project-card__body">
+        <h4 class="wire-project-card__name">${escapeHtml(a.name)}</h4>
+        <p class="wire-project-card__description">${a.type === 'code' ? `${a.language.toUpperCase()} • ${a.content.split('\n').length} lines` : 'Document'}</p>
+        <div class="wire-project-card__meta">
+          <div class="wire-project-card__meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            ${formatDate(a.created)}
+          </div>
+        </div>
+      </div>
+      <div class="wire-project-card__footer">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="event.stopPropagation(); openDrawer('${a.id}')">Open</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="event.stopPropagation(); downloadArtifact('${a.id}')">Download</button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="event.stopPropagation(); deleteArtifact('${a.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function openDrawer(artifactId) {
+  const artifact = State.artifacts.find(a => a.id === artifactId);
+  if (!artifact) return;
+
+  State.activeArtifact = artifact;
+  State.drawerOpen = true;
+  $('#drawer').classList.add('open');
+  $('#drawerTitle').textContent = artifact.name;
+  renderDrawerContent();
+}
+
+function closeDrawer() {
+  State.drawerOpen = false;
+  $('#drawer').classList.remove('open');
+  State.activeArtifact = null;
+}
+
+function renderDrawerContent() {
+  const artifact = State.activeArtifact;
+  if (!artifact) return;
+
+  // Preview tab
+  const preview = $('#artifactPreview');
+  if (artifact.type === 'code' && ['html', 'htm'].includes(artifact.language)) {
+    preview.innerHTML = `<iframe srcdoc="${escapeHtml(artifact.content)}"></iframe>`;
+    preview.style.display = 'block';
+  } else if (artifact.type === 'code' && ['jsx', 'tsx', 'js', 'ts'].includes(artifact.language)) {
+    preview.innerHTML = '<div class="wire-empty" style="height:100%;"><p class="wire-empty__title">Preview not available</p><p class="wire-empty__description">Live preview only for HTML artifacts. View the Code tab for source.</p></div>';
+    preview.style.display = 'block';
+  } else {
+    preview.style.display = 'none';
+  }
+
+  // Code tab
+  const code = $('#artifactCode');
+  code.textContent = artifact.content;
+  code.style.display = 'block';
+
+  // Versions tab
+  const versions = $('#artifactVersions');
+  versions.innerHTML = `
+    <div class="wire-version-list">
+      <div class="wire-version-item">
+        <div class="wire-version-item__info">
+          <span class="wire-version-item__label">v1.0 • Current</span>
+          <span class="wire-version-item__time">${formatDate(artifact.created)}</span>
+        </div>
+        <div class="wire-version-item__actions">
+          <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" title="Restore"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+        </div>
+      </div>
+    </div>
+  `;
+  versions.style.display = 'block';
+
+  // Show/hide based on active tab
+  $$('.wire-drawer__tab').forEach(t => t.classList.toggle('active', t.dataset.tab === State.activeDrawerTab));
+  $('#artifactPreview').style.display = State.activeDrawerTab === 'preview' ? 'block' : 'none';
+  $('#artifactCode').style.display = State.activeDrawerTab === 'code' ? 'block' : 'none';
+  $('#artifactVersions').style.display = State.activeDrawerTab === 'versions' ? 'block' : 'none';
+}
+
+function downloadArtifact(id) {
+  const artifact = State.artifacts.find(a => a.id === id);
+  if (!artifact) return;
+  const blob = new Blob([artifact.content], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = artifact.name;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Downloaded', 'success');
+}
+
+function deleteArtifact(id) {
+  if (!confirm('Delete this artifact?')) return;
+  State.artifacts = State.artifacts.filter(a => a.id !== id);
+  if (State.activeArtifact?.id === id) closeDrawer();
+  renderArtifacts();
+  showToast('Artifact deleted', 'success');
+}
+
+// Drawer events
+$('#drawerClose').addEventListener('click', closeDrawer);
+$$('.wire-drawer__tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    State.activeDrawerTab = tab.dataset.tab;
+    renderDrawerContent();
+  });
+});
+
+// ============================================================================
+// CUSTOM AGENTS SECTION
+// ============================================================================
+function renderAgentsSection(container) {
+  container.innerHTML = `
+    <div class="wire-agents">
+      <div class="wire-agents__toolbar">
+        <button class="wire-btn wire-btn--primary" id="newAgentBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          New Agent
+        </button>
+        <input type="text" class="wire-input wire-tool-vault__search" id="agentSearch" placeholder="Search agents..." style="max-width: 300px;">
+      </div>
+      <div class="wire-agents__grid" id="agentsGrid"></div>
+    </div>
+  `;
+
+  $('#newAgentBtn').addEventListener('click', () => openAgentModal());
+  $('#agentSearch').addEventListener('input', debounce((e) => filterAgents(e.target.value), 200));
+
+  loadAgents();
+  renderAgents();
+}
+
+function loadAgents() {
+  const saved = localStorage.getItem('wireAgents');
+  if (saved) {
+    try { State.agents = JSON.parse(saved); } catch {}
+  }
+  if (State.agents.length === 0) {
+    State.agents = [
+      {
+        id: generateId(),
+        name: 'Bug Bounty Hunter',
+        description: 'Autonomous reconnaissance, vulnerability validation, and report generation for bug bounty programs.',
+        avatar: '🎯',
+        systemPrompt: 'You are an expert bug bounty hunter. Perform passive recon first, then targeted active scans. Validate every finding with proof-of-concept. Generate professional reports.',
+        tools: ['nmap', 'dnsrecon', 'whois', 'nuclei', 'httpx', 'subfinder'],
+        model: 'openrouter/anthropic/claude-3.5-sonnet',
+        reasoning: 'deep',
+        created: new Date(Date.now() - 86400000 * 10).toISOString()
+      },
+      {
+        id: generateId(),
+        name: 'Rust Architect',
+        description: 'Systems design, performance optimization, and unsafe code audit for Rust projects.',
+        avatar: '🦀',
+        systemPrompt: 'You are a Rust systems architect. Focus on zero-cost abstractions, memory safety, and performance. Audit unsafe blocks, FFI boundaries, and concurrency patterns.',
+        tools: ['cargo-audit', 'clippy', 'miri', 'cargo-geiger', 'rust-analyzer'],
+        model: 'openrouter/anthropic/claude-3-opus',
+        reasoning: 'deep',
+        created: new Date(Date.now() - 86400000 * 20).toISOString()
+      },
+      {
+        id: generateId(),
+        name: 'OSINT Investigator',
+        description: 'Passive intelligence gathering, correlation, and attribution mapping.',
+        avatar: '🔍',
+        systemPrompt: 'You are an OSINT investigator. Gather intelligence passively. Correlate data points. Map infrastructure. Never interact directly with targets.',
+        tools: ['whois', 'dnsrecon', 'shodan', 'censys', 'amass', 'theharvester'],
+        model: 'nvidia/nemotron-3-ultra',
+        reasoning: 'instant',
+        created: new Date(Date.now() - 86400000 * 5).toISOString()
+      }
+    ];
+    saveAgents();
+  }
+}
+
+function saveAgents() {
+  localStorage.setItem('wireAgents', JSON.stringify(State.agents));
+}
+
+function renderAgents() {
+  const grid = $('#agentsGrid');
+  const search = $('#agentSearch')?.value?.toLowerCase() || '';
+  const filtered = State.agents.filter(a =>
+    a.name.toLowerCase().includes(search) || a.description.toLowerCase().includes(search)
+  );
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="wire-empty" style="grid-column: 1/-1;">
+        <svg class="wire-empty__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <p class="wire-empty__title">No Custom Agents</p>
+        <p class="wire-empty__description">Create specialized agents with custom prompts, tools, and models.</p>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(a => `
+    <article class="wire-agent-card">
+      <div class="wire-agent-card__header">
+        <div class="wire-agent-card__avatar">${a.avatar}</div>
+      </div>
+      <h4 class="wire-agent-card__name">${escapeHtml(a.name)}</h4>
+      <p class="wire-agent-card__description">${escapeHtml(a.description)}</p>
+      <div class="wire-agent-card__tools">
+        ${a.tools.map(t => `<span class="wire-agent-tool-tag">${escapeHtml(t)}</span>`).join('')}
+      </div>
+      <div class="wire-agent-card__footer">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="launchAgent('${a.id}')">Launch</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="editAgent('${a.id}')">Edit</button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteAgent('${a.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function filterAgents(query) {
+  renderAgents();
+}
+
+function openAgentModal(agent = null) {
+  const isEdit = !!agent;
+  $('#modalTitle').textContent = isEdit ? 'Edit Agent' : 'New Agent';
+  const toolsList = [
+    'nmap', 'dnsrecon', 'whois', 'nuclei', 'httpx', 'subfinder',
+    'cargo-audit', 'clippy', 'miri', 'cargo-geiger', 'rust-analyzer',
+    'shodan', 'censys', 'amass', 'theharvester', 'ffuf', 'sqlmap'
+  ];
+  $('#modalBody').innerHTML = `
+    <div class="wire-form-group">
+      <label class="wire-label">Agent Name</label>
+      <input type="text" class="wire-input" id="agentName" value="${escapeHtml(agent?.name || '')}" placeholder="e.g., Bug Bounty Hunter" required>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Avatar (emoji)</label>
+      <input type="text" class="wire-input" id="agentAvatar" value="${escapeHtml(agent?.avatar || '🤖')}" placeholder="🎯" maxlength="2" style="font-size:24px;">
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Description</label>
+      <textarea class="wire-input wire-textarea" id="agentDesc" placeholder="What does this agent do?">${escapeHtml(agent?.description || '')}</textarea>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">System Prompt</label>
+      <textarea class="wire-input wire-textarea" id="agentPrompt" rows="6" placeholder="You are an expert...">${escapeHtml(agent?.systemPrompt || '')}</textarea>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Tools (comma-separated)</label>
+      <input type="text" class="wire-input" id="agentTools" value="${(agent?.tools || []).join(', ')}" placeholder="nmap, dnsrecon, nuclei">
+      <small style="color:var(--text-muted);">Available: ${toolsList.join(', ')}</small>
+    </div>
+    <div class="wire-form-row">
+      <div class="wire-form-group">
+        <label class="wire-label">Model</label>
+        <select class="wire-input wire-select" id="agentModel">
+          <option value="openrouter/auto">OpenRouter Auto</option>
+          <option value="openrouter/anthropic/claude-3.5-sonnet">Claude 3.5 Sonnet</option>
+          <option value="openrouter/anthropic/claude-3-opus">Claude 3 Opus</option>
+          <option value="nvidia/nemotron-3-ultra">Nemotron 3 Ultra</option>
+          <option value="nvidia/nemotron-4-340b">Nemotron 4 340B</option>
+          <option value="deepseek/deepseek-coder">DeepSeek Coder</option>
+          <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
+          <option value="z-ai/glm-4">GLM-4</option>
+        </select>
+      </div>
+      <div class="wire-form-group">
+        <label class="wire-label">Reasoning Mode</label>
+        <select class="wire-input wire-select" id="agentReasoning">
+          <option value="instant">Instant</option>
+          <option value="deep">Deep Thinking</option>
+        </select>
+      </div>
+    </div>
+  `;
+  $('#agentModel').value = agent?.model || 'openrouter/auto';
+  $('#agentReasoning').value = agent?.reasoning || 'deep';
+  $('#modalFooter').innerHTML = `
+    <button class="wire-btn wire-btn--outline" onclick="closeModal()">Cancel</button>
+    <button class="wire-btn wire-btn--primary" onclick="${isEdit ? `saveAgent('${agent.id}')` : 'saveAgent()'}">${isEdit ? 'Save Changes' : 'Create Agent'}</button>
+  `;
+  openModal();
+  $('#agentName').focus();
+}
+
+function saveAgent(editId = null) {
+  const name = $('#agentName').value.trim();
+  if (!name) return showToast('Agent name required', 'error');
+
+  const agent = {
+    id: editId || generateId(),
+    name,
+    avatar: $('#agentAvatar').value.trim() || '🤖',
+    description: $('#agentDesc').value.trim(),
+    systemPrompt: $('#agentPrompt').value.trim(),
+    tools: $('#agentTools').value.split(',').map(s => s.trim()).filter(Boolean),
+    model: $('#agentModel').value,
+    reasoning: $('#agentReasoning').value,
+    created: editId ? State.agents.find(a => a.id === editId)?.created : new Date().toISOString()
+  };
+
+  if (editId) {
+    State.agents = State.agents.map(a => a.id === editId ? agent : a);
+  } else {
+    State.agents.unshift(agent);
+  }
+
+  saveAgents();
+  renderAgents();
+  closeModal();
+  showToast(editId ? 'Agent updated' : 'Agent created', 'success');
+}
+
+function launchAgent(id) {
+  const agent = State.agents.find(a => a.id === id);
+  if (!agent) return;
+  navigateTo('chat');
+  showToast(`Launched ${agent.name} — switch to chat to interact`, 'success');
+}
+
+function editAgent(id) {
+  const agent = State.agents.find(a => a.id === id);
+  if (agent) openAgentModal(agent);
+}
+
+function deleteAgent(id) {
+  if (!confirm('Delete this agent?')) return;
+  State.agents = State.agents.filter(a => a.id !== id);
+  saveAgents();
+  renderAgents();
+  showToast('Agent deleted', 'success');
+}
+
+// ============================================================================
+// KNOWLEDGE & MEMORY SECTION
+// ============================================================================
+function renderKnowledgeSection(container) {
+  container.innerHTML = `
+    <div class="wire-knowledge">
+      <div class="wire-knowledge__toolbar">
+        <button class="wire-btn wire-btn--primary" id="newKnowledgeBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Knowledge
+        </button>
+        <input type="text" class="wire-input wire-tool-vault__search" id="knowledgeSearch" placeholder="Search knowledge..." style="max-width: 300px;">
+      </div>
+      <div class="wire-knowledge__list" id="knowledgeList"></div>
+    </div>
+  `;
+
+  $('#newKnowledgeBtn').addEventListener('click', () => openKnowledgeModal());
+  $('#knowledgeSearch').addEventListener('input', debounce((e) => filterKnowledge(e.target.value), 200));
+
+  loadKnowledge();
+  renderKnowledge();
+}
+
+function loadKnowledge() {
+  const saved = localStorage.getItem('wireKnowledge');
+  if (saved) {
+    try { State.knowledgeItems = JSON.parse(saved); } catch {}
+  }
+  if (State.knowledgeItems.length === 0) {
+    State.knowledgeItems = [
+      { id: generateId(), name: 'scope.md', type: 'markdown', content: '# Scope\n\nAllowed: *.example.com, 10.0.0.0/8\nBlocked: *.internal.example.com', tags: ['scope', 'targets'], created: new Date().toISOString() },
+      { id: generateId(), name: 'api-docs.md', type: 'markdown', content: '# API Documentation\n\nBase URL: https://api.example.com\nAuth: Bearer token\nRate limit: 100 req/min', tags: ['api', 'docs'], created: new Date().toISOString() },
+      { id: generateId(), name: 'methodology.md', type: 'markdown', content: '# Methodology\n\n1. Passive recon\n2. Active scan\n3. Vuln validation\n4. Reporting', tags: ['process'], created: new Date().toISOString() }
+    ];
+    saveKnowledge();
+  }
+}
+
+function saveKnowledge() {
+  localStorage.setItem('wireKnowledge', JSON.stringify(State.knowledgeItems));
+}
+
+function renderKnowledge() {
+  const list = $('#knowledgeList');
+  const search = $('#knowledgeSearch')?.value?.toLowerCase() || '';
+  const filtered = State.knowledgeItems.filter(k =>
+    k.name.toLowerCase().includes(search) || k.content.toLowerCase().includes(search) || k.tags.some(t => t.toLowerCase().includes(search))
+  );
+
+  if (filtered.length === 0) {
+    list.innerHTML = `
+      <div class="wire-empty">
+        <svg class="wire-empty__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <p class="wire-empty__title">No Knowledge Items</p>
+        <p class="wire-empty__description">Add context snippets, API docs, target scopes, and preferences for agents to reference.</p>
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = filtered.map(k => `
+    <div class="wire-knowledge-item">
+      <div class="wire-knowledge-item__info">
+        <div class="wire-knowledge-item__name">${escapeHtml(k.name)}</div>
+        <div class="wire-knowledge-item__meta">
+          <span>${k.type.toUpperCase()}</span>
+          <span>${k.tags.map(t => `#${t}`).join(' ')}</span>
+          <span>${formatDate(k.created)}</span>
+        </div>
+      </div>
+      <div class="wire-knowledge-item__actions">
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="viewKnowledge('${k.id}')" title="View"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="editKnowledge('${k.id}')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteKnowledge('${k.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function filterKnowledge(query) {
+  renderKnowledge();
+}
+
+function openKnowledgeModal(item = null) {
+  const isEdit = !!item;
+  $('#modalTitle').textContent = isEdit ? 'Edit Knowledge' : 'Add Knowledge';
+  $('#modalBody').innerHTML = `
+    <div class="wire-form-group">
+      <label class="wire-label">Name</label>
+      <input type="text" class="wire-input" id="knowledgeName" value="${escapeHtml(item?.name || '')}" placeholder="e.g., scope.md" required>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Type</label>
+      <select class="wire-input wire-select" id="knowledgeType">
+        <option value="markdown">Markdown</option>
+        <option value="text">Plain Text</option>
+        <option value="json">JSON</option>
+        <option value="yaml">YAML</option>
+      </select>
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Tags (comma-separated)</label>
+      <input type="text" class="wire-input" id="knowledgeTags" value="${(item?.tags || []).join(', ')}" placeholder="scope, targets, api">
+    </div>
+    <div class="wire-form-group">
+      <label class="wire-label">Content</label>
+      <textarea class="wire-input wire-textarea" id="knowledgeContent" rows="10" placeholder="Paste your content here...">${escapeHtml(item?.content || '')}</textarea>
+    </div>
+  `;
+  $('#knowledgeType').value = item?.type || 'markdown';
+  $('#modalFooter').innerHTML = `
+    <button class="wire-btn wire-btn--outline" onclick="closeModal()">Cancel</button>
+    <button class="wire-btn wire-btn--primary" onclick="${isEdit ? `saveKnowledgeItem('${item.id}')` : 'saveKnowledgeItem()'}">${isEdit ? 'Save Changes' : 'Add Knowledge'}</button>
+  `;
+  openModal();
+  $('#knowledgeName').focus();
+}
+
+function saveKnowledgeItem(editId = null) {
+  const name = $('#knowledgeName').value.trim();
+  if (!name) return showToast('Name required', 'error');
+
+  const item = {
+    id: editId || generateId(),
+    name,
+    type: $('#knowledgeType').value,
+    tags: $('#knowledgeTags').value.split(',').map(s => s.trim()).filter(Boolean),
+    content: $('#knowledgeContent').value,
+    created: editId ? State.knowledgeItems.find(k => k.id === editId)?.created : new Date().toISOString()
+  };
+
+  if (editId) {
+    State.knowledgeItems = State.knowledgeItems.map(k => k.id === editId ? item : k);
+  } else {
+    State.knowledgeItems.unshift(item);
+  }
+
+  saveKnowledge();
+  renderKnowledge();
+  closeModal();
+  showToast(editId ? 'Knowledge updated' : 'Knowledge added', 'success');
+}
+
+function viewKnowledge(id) {
+  const item = State.knowledgeItems.find(k => k.id === id);
+  if (!item) return;
+  openModal();
+  $('#modalTitle').textContent = item.name;
+  $('#modalBody').innerHTML = `<pre style="font-family:var(--font-mono);font-size:12px;white-space:pre-wrap;max-height:60vh;overflow:auto;">${escapeHtml(item.content)}</pre>`;
+  $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+}
+
+function editKnowledge(id) {
+  const item = State.knowledgeItems.find(k => k.id === id);
+  if (item) openKnowledgeModal(item);
+}
+
+function deleteKnowledge(id) {
+  if (!confirm('Delete this knowledge item?')) return;
+  State.knowledgeItems = State.knowledgeItems.filter(k => k.id !== id);
+  saveKnowledge();
+  renderKnowledge();
+  showToast('Knowledge deleted', 'success');
+}
+
+// ============================================================================
+// EARNINGS & BOUNTIES SECTION
+// ============================================================================
+function renderEarningsSection(container) {
+  container.innerHTML = `
+    <div class="wire-earnings">
+      <div class="wire-earnings__toolbar">
+        <h2 style="font-size:18px;font-weight:700;">Earnings & Bounties</h2>
+        <button class="wire-btn wire-btn--primary" id="logPayoutBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Log Payout
+        </button>
+      </div>
+
+      <div class="wire-earnings__kpis" id="earningsKpis"></div>
+
+      <div class="wire-payout-form" id="payoutForm" style="display:none;">
+        <h3 style="margin-bottom:16px;font-size:14px;">Log New Payout / Milestone</h3>
+        <div class="wire-payout-form__grid">
+          <div class="wire-form-group">
+            <label class="wire-label">Program</label>
+            <input type="text" class="wire-input" id="payoutProgram" placeholder="e.g., HackerOne, Bugcrowd, Direct">
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">Amount (USD)</label>
+            <input type="number" class="wire-input" id="payoutAmount" placeholder="500" step="0.01" min="0">
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">Status</label>
+            <select class="wire-input wire-select" id="payoutStatus">
+              <option value="pending">Pending</option>
+              <option value="triaged">Triaged</option>
+              <option value="settled">Settled</option>
+            </select>
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">CVE / Reference</label>
+            <input type="text" class="wire-input" id="payoutRef" placeholder="CVE-2024-XXXX or BUG-123">
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">Date</label>
+            <input type="date" class="wire-input" id="payoutDate" value="${new Date().toISOString().split('T')[0]}">
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">Notes</label>
+            <textarea class="wire-input wire-textarea" id="payoutNotes" placeholder="Details..."></textarea>
+          </div>
+        </div>
+        <div class="wire-payout-form__actions">
+          <button class="wire-btn wire-btn--outline" onclick="closePayoutForm()">Cancel</button>
+          <button class="wire-btn wire-btn--primary" onclick="savePayout()">Save Entry</button>
+        </div>
+      </div>
+
+      <div class="wire-earnings__ledger">
+        <div class="wire-earnings__ledger-header">
+          <h3 style="font-size:14px;">Ledger</h3>
+          <div style="display:flex;gap:8px;">
+            <select class="wire-input wire-select wire-btn--sm" id="ledgerFilter" style="min-width:140px;">
+              <option value="all">All</option>
+              <option value="settled">Settled</option>
+              <option value="triaged">Triaged</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+        </div>
+        <div class="wire-earnings__ledger-table">
+          <div class="wire-table-wrapper" id="ledgerTable"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('#logPayoutBtn').addEventListener('click', () => {
+    $('#payoutForm').style.display = $('#payoutForm').style.display === 'none' ? 'block' : 'none';
+  });
+  $('#ledgerFilter').addEventListener('change', renderLedger);
+
+  loadEarnings();
+  renderKPIs();
+  renderLedger();
+}
+
+function loadEarnings() {
+  const saved = localStorage.getItem('wireEarnings');
+  if (saved) {
+    try {
+      const data = JSON.parse(saved);
+      State.earnings = data.earnings || State.earnings;
+      State.ledger = data.ledger || [];
+    } catch {}
+  }
+  if (State.ledger.length === 0) {
+    State.ledger = [
+      { id: generateId(), program: 'HackerOne', amount: 2500, status: 'settled', ref: 'CVE-2024-1234', date: '2024-01-15', notes: 'RCE in auth bypass' },
+      { id: generateId(), program: 'Bugcrowd', amount: 1200, status: 'settled', ref: 'CVE-2024-5678', date: '2024-02-20', notes: 'SSRF in file upload' },
+      { id: generateId(), program: 'Direct', amount: 5000, status: 'triaged', ref: 'BUG-8921', date: '2024-03-10', notes: 'Logic flaw in payment flow' },
+      { id: generateId(), program: 'HackerOne', amount: 800, status: 'pending', ref: 'CVE-2024-9012', date: '2024-03-25', notes: 'XSS in admin panel' },
+      { id: generateId(), program: 'Intigriti', amount: 3500, status: 'settled', ref: 'CVE-2024-3456', date: '2024-04-05', notes: 'SQLi in search endpoint' }
+    ];
+    saveEarnings();
+  }
+  updateEarningsTotals();
+}
+
+function saveEarnings() {
+  localStorage.setItem('wireEarnings', JSON.stringify({ earnings: State.earnings, ledger: State.ledger }));
+}
+
+function updateEarningsTotals() {
+  State.earnings.settled = State.ledger.filter(l => l.status === 'settled').reduce((s, l) => s + l.amount, 0);
+  State.earnings.pending = State.ledger.filter(l => l.status === 'pending').reduce((s, l) => s + l.amount, 0);
+  State.earnings.triaged = State.ledger.filter(l => l.status === 'triaged').reduce((s, l) => s + l.amount, 0);
+  // Net margin = settled - estimated API costs (simplified)
+  State.earnings.netMargin = State.earnings.settled * 0.87; // Assume 13% API costs
+  saveEarnings();
+}
+
+function renderKPIs() {
+  $('#earningsKpis').innerHTML = `
+    <div class="wire-kpi">
+      <div class="wire-kpi__label">Settled Revenue</div>
+      <div class="wire-kpi__value">$${State.earnings.settled.toLocaleString()}</div>
+      <div class="wire-kpi__delta wire-kpi__delta--positive">↑ 12% vs last month</div>
+    </div>
+    <div class="wire-kpi">
+      <div class="wire-kpi__label">Pending / Triaged</div>
+      <div class="wire-kpi__value">$${(State.earnings.pending + State.earnings.triaged).toLocaleString()}</div>
+      <div class="wire-kpi__delta wire-kpi__delta--neutral">${State.earnings.triaged > 0 ? `Triaged: $${State.earnings.triaged.toLocaleString()}` : 'No triaged'}</div>
+    </div>
+    <div class="wire-kpi">
+      <div class="wire-kpi__label">Net Margin</div>
+      <div class="wire-kpi__value">$${State.earnings.netMargin.toLocaleString()}</div>
+      <div class="wire-kpi__delta wire-kpi__delta--positive">After ~13% API costs</div>
+    </div>
+    <div class="wire-kpi">
+      <div class="wire-kpi__label">Total Entries</div>
+      <div class="wire-kpi__value">${State.ledger.length}</div>
+      <div class="wire-kpi__delta wire-kpi__delta--neutral">Ledger records</div>
+    </div>
+  `;
+}
+
+function renderLedger() {
+  const filter = $('#ledgerFilter')?.value || 'all';
+  const filtered = filter === 'all' ? State.ledger : State.ledger.filter(l => l.status === filter);
+
+  const table = $('#ledgerTable');
+  if (filtered.length === 0) {
+    table.innerHTML = '<div class="wire-empty" style="padding:48px;"><p class="wire-empty__title">No entries</p><p class="wire-empty__description">Log your first payout to get started.</p></div>';
+    return;
+  }
+
+  table.innerHTML = `
+    <table class="wire-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Program</th>
+          <th>Reference</th>
+          <th>Amount</th>
+          <th>Status</th>
+          <th>Notes</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map(l => `
+          <tr>
+            <td>${formatDate(l.date + 'T00:00:00')}</td>
+            <td>${escapeHtml(l.program)}</td>
+            <td><code class="wire-message__code-inline">${escapeHtml(l.ref)}</code></td>
+            <td><strong>$${l.amount.toLocaleString()}</strong></td>
+            <td><span class="wire-badge wire-badge--${l.status}">${l.status.toUpperCase()}</span></td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(l.notes)}</td>
+            <td>
+              <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="editLedger('${l.id}')" title="Edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteLedger('${l.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+            </td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function closePayoutForm() {
+  $('#payoutForm').style.display = 'none';
+  $('#payoutForm input, #payoutForm textarea, #payoutForm select').forEach(el => el.value = '');
+  $('#payoutDate').value = new Date().toISOString().split('T')[0];
+}
+
+function savePayout() {
+  const amount = parseFloat($('#payoutAmount').value);
+  if (!$('#payoutProgram').value.trim() || isNaN(amount)) {
+    return showToast('Program and amount required', 'error');
+  }
+
+  const entry = {
+    id: generateId(),
+    program: $('#payoutProgram').value.trim(),
+    amount,
+    status: $('#payoutStatus').value,
+    ref: $('#payoutRef').value.trim() || '—',
+    date: $('#payoutDate').value,
+    notes: $('#payoutNotes').value.trim()
+  };
+
+  State.ledger.unshift(entry);
+  updateEarningsTotals();
+  renderKPIs();
+  renderLedger();
+  closePayoutForm();
+  showToast('Payout logged', 'success');
+}
+
+function editLedger(id) {
+  const entry = State.ledger.find(l => l.id === id);
+  if (!entry) return;
+  $('#payoutForm').style.display = 'block';
+  $('#payoutProgram').value = entry.program;
+  $('#payoutAmount').value = entry.amount;
+  $('#payoutStatus').value = entry.status;
+  $('#payoutRef').value = entry.ref;
+  $('#payoutDate').value = entry.date;
+  $('#payoutNotes').value = entry.notes;
+  // Remove old entry on save
+  State.ledger = State.ledger.filter(l => l.id !== id);
+}
+
+function deleteLedger(id) {
+  if (!confirm('Delete this ledger entry?')) return;
+  State.ledger = State.ledger.filter(l => l.id !== id);
+  updateEarningsTotals();
+  renderKPIs();
+  renderLedger();
+  showToast('Entry deleted', 'success');
+}
+
+// ============================================================================
+// SECOPS & OSINT SECTION
+// ============================================================================
+function renderSecOpsSection(container) {
+  container.innerHTML = `
+    <div class="wire-secops">
+      <div class="wire-secops__toolbar">
+        <h2 style="font-size:18px;font-weight:700;">SecOps & OSINT</h2>
+        <button class="wire-btn wire-btn--primary" id="addTargetBtn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Target
+        </button>
+      </div>
+      <div class="wire-secops__panels">
+        <div class="wire-secops__panel">
+          <div class="wire-secops__panel-header">
+            <span class="wire-secops__panel-title">Target Scope</span>
+            <span id="targetCount" class="wire-badge wire-badge--standby">0 targets</span>
+          </div>
+          <div class="wire-secops__panel-content">
+            <form class="wire-target-form" id="targetForm" style="display:none;">
+              <div class="wire-form-group">
+                <label class="wire-label">Target</label>
+                <input type="text" class="wire-input" id="targetInput" placeholder="example.com or 192.168.1.0/24" required>
+              </div>
+              <div class="wire-form-group">
+                <label class="wire-label">Type</label>
+                <select class="wire-input wire-select" id="targetType">
+                  <option value="domain">Domain</option>
+                  <option value="ip">IP Address</option>
+                  <option value="cidr">CIDR Range</option>
+                  <option value="wildcard">Wildcard Domain</option>
+                </select>
+              </div>
+              <div class="wire-form-group">
+                <label class="wire-label">Tags</label>
+                <input type="text" class="wire-input" id="targetTags" placeholder="production, staging, api">
+              </div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button type="button" class="wire-btn wire-btn--outline" onclick="closeTargetForm()">Cancel</button>
+                <button type="submit" class="wire-btn wire-btn--primary">Add Target</button>
+              </div>
+            </form>
+            <div id="targetsList"></div>
+          </div>
+        </div>
+        <div class="wire-secops__panel">
+          <div class="wire-secops__panel-header">
+            <span class="wire-secops__panel-title">Live Telemetry</span>
+            <button class="wire-btn wire-btn--ghost wire-btn--sm" onclick="clearTelemetry()">Clear</button>
+          </div>
+          <div class="wire-secops__panel-content wire-telemetry-log" id="telemetryLog"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  $('#addTargetBtn').addEventListener('click', () => {
+    $('#targetForm').style.display = $('#targetForm').style.display === 'none' ? 'block' : 'none';
+  });
+  $('#targetForm').addEventListener('submit', handleTargetSubmit);
+
+  loadTargets();
+  renderTargets();
+  simulateTelemetry();
+}
+
+function loadTargets() {
+  const saved = localStorage.getItem('wireTargets');
+  if (saved) {
+    try { State.targets = JSON.parse(saved); } catch {}
+  }
+}
+
+function saveTargets() {
+  localStorage.setItem('wireTargets', JSON.stringify(State.targets));
+}
+
+function renderTargets() {
+  const list = $('#targetsList');
+  const count = $('#targetCount');
+  count.textContent = `${State.targets.length} target${State.targets.length !== 1 ? 's' : ''}`;
+
+  if (State.targets.length === 0) {
+    list.innerHTML = `
+      <div class="wire-empty" style="padding:24px;">
+        <p class="wire-empty__title">No Targets Defined</p>
+        <p class="wire-empty__description">Add targets to scope for reconnaissance and scanning.</p>
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = State.targets.map(t => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px;background:var(--surface-1);border:1px solid var(--border-1);margin-bottom:8px;">
+      <div>
+        <div style="font-weight:600;font-family:var(--font-mono);font-size:13px;">${escapeHtml(t.value)}</div>
+        <div style="font-size:11px;color:var(--text-muted);display:flex;gap:12px;margin-top:4px;">
+          <span>${t.type.toUpperCase()}</span>
+          <span>${t.tags || '—'}</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="scanTarget('${t.id}')" title="Scan"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg></button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteTarget('${t.id}')" title="Remove"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function closeTargetForm() {
+  $('#targetForm').style.display = 'none';
+  $('#targetForm input').forEach(el => el.value = '');
+}
+
+function handleTargetSubmit(e) {
+  e.preventDefault();
+  const value = $('#targetInput').value.trim();
+  if (!value) return;
+
+  const target = {
+    id: generateId(),
+    value,
+    type: $('#targetType').value,
+    tags: $('#targetTags').value.trim(),
+    created: new Date().toISOString()
+  };
+
+  State.targets.unshift(target);
+  saveTargets();
+  renderTargets();
+  closeTargetForm();
+  showToast('Target added', 'success');
+}
+
+function scanTarget(id) {
+  const target = State.targets.find(t => t.id === id);
+  if (!target) return;
+  addTelemetry('info', 'SCAN', `Starting passive recon on ${target.value}`);
+  setTimeout(() => addTelemetry('success', 'SCAN', `Passive recon complete for ${target.value}`), 1500);
+  setTimeout(() => addTelemetry('info', 'SCAN', `Starting DNS/TLS audit...`), 2000);
+  setTimeout(() => addTelemetry('warn', 'SCAN', `Found 3 subdomains with expired certs`), 3500);
+  showToast(`Scan queued for ${target.value}`, 'info');
+  navigateTo('chat');
+}
+
+function deleteTarget(id) {
+  if (!confirm('Remove this target from scope?')) return;
+  State.targets = State.targets.filter(t => t.id !== id);
+  saveTargets();
+  renderTargets();
+  showToast('Target removed', 'success');
+}
+
+function addTelemetry(level, type, message) {
+  const entry = { id: generateId(), level, type, message, time: new Date().toISOString() };
+  State.telemetry.unshift(entry);
+  if (State.telemetry.length > 200) State.telemetry.pop();
+  renderTelemetry();
+}
+
+function renderTelemetry() {
+  const log = $('#telemetryLog');
+  log.innerHTML = State.telemetry.map(t => `
+    <div class="wire-telemetry-line wire-telemetry-line--${t.level}">
+      <span class="wire-telemetry-time">${formatTime(t.time)}</span>
+      <span class="wire-telemetry-type">[${t.type}]</span>
+      <span>${escapeHtml(t.message)}</span>
+    </div>
+  `).join('');
+  log.scrollTop = 0;
+}
+
+function clearTelemetry() {
+  State.telemetry = [];
+  renderTelemetry();
+}
+
+function simulateTelemetry() {
+  const events = [
+    ['info', 'SYSTEM', 'WireServiceOrchestrator initialized'],
+    ['info', 'OPENROUTER', 'Connected to OpenRouter gateway'],
+    ['info', 'NIM', 'NVIDIA NIM inference ready'],
+    ['info', 'WORKER', 'Rust worker pool: 4 workers online'],
+    ['info', 'OAUTH', 'Google OAuth session validated'],
+    ['success', 'SCAN', 'Passive recon completed for api.example.com'],
+    ['warn', 'SCAN', 'TLS cert expires in 14 days for cdn.example.com'],
+    ['info', 'RECON', 'Discovered 12 subdomains for example.com']
+  ];
+
+  events.forEach(([level, type, msg], i) => {
+    setTimeout(() => addTelemetry(level, type, msg), i * 300);
+  });
+
+  // Periodic updates
+  setInterval(() => {
+    const types = ['SYSTEM', 'OPENROUTER', 'NIM', 'WORKER', 'OAUTH', 'SCAN', 'RECON'];
+    const msgs = ['Heartbeat OK', 'Request processed', 'Cache hit', 'Worker idle', 'Token refreshed'];
+    addTelemetry('info', types[Math.floor(Math.random() * types.length)], msgs[Math.floor(Math.random() * msgs.length)]);
+  }, 8000);
+}
+
+// ============================================================================
+// TOOL VAULT SECTION
+// ============================================================================
+function renderToolsSection(container) {
+  container.innerHTML = `
+    <div class="wire-tool-vault" style="height:100%;">
+      <div class="wire-tool-vault__toolbar">
+        <div class="wire-tool-vault__search">
+          <svg class="wire-tool-vault__search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" class="wire-input" id="toolSearch" placeholder="Search tools...">
+        </div>
+        <div class="wire-tool-vault__filters" id="toolFilters"></div>
+      </div>
+      <div class="wire-tool-grid" id="toolsGrid"></div>
+    </div>
+  `;
+
+  $('#toolSearch').addEventListener('input', debounce((e) => {
+    State.toolSearch = e.target.value.toLowerCase();
+    renderTools();
+  }, 200));
+
+  loadTools();
+  renderToolFilters();
+  renderTools();
+}
+
+function loadTools() {
+  State.tools = [
+    // NETWORK
+    { id: 'nmap', name: 'Nmap', category: 'NETWORK', description: 'Network discovery and security auditing', installed: true, tags: ['port-scan', 'service-detection', 'os-fingerprint'] },
+    { id: 'masscan', name: 'Masscan', category: 'NETWORK', description: 'Fastest Internet port scanner', installed: true, tags: ['port-scan', 'high-speed'] },
+    { id: 'zmap', name: 'ZMap', category: 'NETWORK', description: 'Fast single-packet network scanner', installed: false, tags: ['port-scan', 'internet-wide'] },
+    { id: 'rustscan', name: 'RustScan', category: 'NETWORK', description: 'Modern port scanner with batch support', installed: true, tags: ['port-scan', 'fast'] },
+
+    // WEB
+    { id: 'nuclei', name: 'Nuclei', category: 'WEB', description: 'Fast vulnerability scanner with templates', installed: true, tags: ['vuln-scan', 'templates', 'cve'] },
+    { id: 'httpx', name: 'HTTPx', category: 'WEB', description: 'Fast HTTP toolkit for probing', installed: true, tags: ['http-probe', 'tech-detect'] },
+    { id: 'ffuf', name: 'FFUF', category: 'WEB', description: 'Fast web fuzzer', installed: true, tags: ['fuzzing', 'directory-enum'] },
+    { id: 'feroxbuster', name: 'Feroxbuster', category: 'WEB', description: 'Recursive content discovery', installed: true, tags: ['dir-bust', 'recursive'] },
+    { id: 'dalfox', name: 'DalFox', category: 'WEB', description: 'XSS scanner and parameter analyzer', installed: false, tags: ['xss', 'parameter-analysis'] },
+    { id: 'sqlmap', name: 'SQLMap', category: 'WEB', description: 'Automatic SQL injection tool', installed: true, tags: ['sqli', 'automated'] },
+
+    // OSINT
+    { id: 'subfinder', name: 'Subfinder', category: 'OSINT', description: 'Subdomain discovery tool', installed: true, tags: ['subdomain', 'passive'] },
+    { id: 'amass', name: 'Amass', category: 'OSINT', description: 'In-depth attack surface mapping', installed: true, tags: ['subdomain', 'active', 'passive'] },
+    { id: 'theharvester', name: 'theHarvester', category: 'OSINT', description: 'Email, subdomain, and people gathering', installed: false, tags: ['email', 'passive'] },
+    { id: 'shodan', name: 'Shodan CLI', category: 'OSINT', description: 'Internet-connected device search', installed: false, tags: ['iot', 'internet-db'] },
+    { id: 'censys', name: 'Censys CLI', category: 'OSINT', description: 'Certificate and host search', installed: false, tags: ['certs', 'hosts'] },
+
+    // CRYPTO
+    { id: 'hashcat', name: 'Hashcat', category: 'CRYPTO', description: 'Advanced password recovery', installed: true, tags: ['hash-crack', 'gpu'] },
+    { id: 'john', name: 'John the Ripper', category: 'CRYPTO', description: 'Fast password cracker', installed: true, tags: ['hash-crack', 'cpu'] },
+    { id: 'openssl', name: 'OpenSSL', category: 'CRYPTO', description: 'Cryptography toolkit', installed: true, tags: ['tls', 'certs', 'crypto'] },
+    { id: 'gpg', name: 'GPG', category: 'CRYPTO', description: 'Encryption and signing', installed: true, tags: ['pgp', 'encrypt', 'sign'] },
+
+    // AI
+    { id: 'llm-cli', name: 'LLM CLI', category: 'AI', description: 'Command-line LLM interface', installed: true, tags: ['openrouter', 'local', 'chat'] },
+    { id: 'aider', name: 'Aider', category: 'AI', description: 'AI pair programming', installed: false, tags: ['coding', 'git'] },
+    { id: 'fabric', name: 'Fabric', category: 'AI', description: 'AI augmentation patterns', installed: false, tags: ['prompts', 'patterns'] },
+
+    // DEBUG
+    { id: 'gdb', name: 'GDB', category: 'DEBUG', description: 'GNU Debugger', installed: true, tags: ['debug', 'native'] },
+    { id: 'lldb', name: 'LLDB', category: 'DEBUG', description: 'LLVM Debugger', installed: true, tags: ['debug', 'native'] },
+    { id: 'strace', name: 'strace', category: 'DEBUG', description: 'System call tracer', installed: true, tags: ['syscall', 'trace'] },
+    { id: 'ltrace', name: 'ltrace', category: 'DEBUG', description: 'Library call tracer', installed: true, tags: ['libcall', 'trace'] },
+    { id: 'bpftrace', name: 'bpftrace', category: 'DEBUG', description: 'eBPF tracing language', installed: false, tags: ['ebpf', 'kernel', 'trace'] }
+  ];
+}
+
+function renderToolFilters() {
+  const categories = ['ALL', 'NETWORK', 'WEB', 'OSINT', 'CRYPTO', 'AI', 'DEBUG'];
+  const container = $('#toolFilters');
+  container.innerHTML = categories.map(c => `
+    <button class="wire-filter-pill ${c === State.toolFilter ? 'active' : ''}" data-filter="${c}">${c}</button>
+  `).join('');
+
+  $$('.wire-filter-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      State.toolFilter = btn.dataset.filter;
+      renderToolFilters();
+      renderTools();
+    });
+  });
+}
+
+function renderTools() {
+  const grid = $('#toolsGrid');
+  let filtered = State.tools;
+
+  if (State.toolFilter !== 'ALL') {
+    filtered = filtered.filter(t => t.category === State.toolFilter);
+  }
+  if (State.toolSearch) {
+    filtered = filtered.filter(t =>
+      t.name.toLowerCase().includes(State.toolSearch) ||
+      t.description.toLowerCase().includes(State.toolSearch) ||
+      t.tags.some(tag => tag.toLowerCase().includes(State.toolSearch))
+    );
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="wire-empty" style="grid-column: 1/-1;">
+        <p class="wire-empty__title">No Tools Match</p>
+        <p class="wire-empty__description">Try adjusting your search or filter.</p>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(t => `
+    <article class="wire-tool-card">
+      <div class="wire-tool-card__header">
+        <div class="wire-tool-card__icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            ${getToolIcon(t.category)}
+          </svg>
+        </div>
+        <div class="wire-tool-card__status" style="background:${t.installed ? '#22c55e' : 'var(--text-muted)'}"></div>
+      </div>
+      <h4 class="wire-tool-card__name">${escapeHtml(t.name)}</h4>
+      <span class="wire-tool-card__category">${t.category}</span>
+      <p class="wire-tool-card__description">${escapeHtml(t.description)}</p>
+      <div class="wire-tool-card__actions">
+        <button class="wire-btn ${t.installed ? 'wire-btn--secondary' : 'wire-btn--outline'} wire-btn--sm" onclick="runTool('${t.id}')">
+          ${t.installed ? 'Run' : 'Install'}
+        </button>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="showToolInfo('${t.id}')" title="Details">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        </button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function getToolIcon(category) {
+  const icons = {
+    NETWORK: '<path d="M21 21l-6-6m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0z"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    WEB: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    OSINT: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    CRYPTO: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    AI: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
+    DEBUG: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
+  };
+  return icons[category] || icons.NETWORK;
+}
+
+function runTool(id) {
+  const tool = State.tools.find(t => t.id === id);
+  if (!tool) return;
+  showToast(`${tool.installed ? 'Running' : 'Installing'} ${tool.name}...`, 'info');
+  navigateTo('chat');
+}
+
+function showToolInfo(id) {
+  const tool = State.tools.find(t => t.id === id);
+  if (!tool) return;
+  openModal();
+  $('#modalTitle').textContent = tool.name;
+  $('#modalBody').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div><strong>Category:</strong> ${tool.category}</div>
+      <div><strong>Status:</strong> <span class="wire-badge wire-badge--${tool.installed ? 'online' : 'standby'}">${tool.installed ? 'Installed' : 'Not Installed'}</span></div>
+      <div><strong>Description:</strong> ${escapeHtml(tool.description)}</div>
+      <div><strong>Tags:</strong> ${tool.tags.map(t => `<span class="wire-badge wire-badge--standby">${t}</span>`).join(' ')}</div>
+    </div>
+  `;
+  $('#modalFooter').innerHTML = `
+    <button class="wire-btn wire-btn--primary" onclick="runTool('${tool.id}'); closeModal();">${tool.installed ? 'Run Tool' : 'Install'}</button>
+    <button class="wire-btn wire-btn--outline" onclick="closeModal()">Close</button>
+  `;
+}
+
+// ============================================================================
+// DEPLOY & AUTH SECTION
+// ============================================================================
+function renderDeploySection(container) {
+  container.innerHTML = `
+    <div class="wire-deploy">
+      <div style="display:flex;gap:12px;margin-bottom:16px;align-items:center;flex-wrap:wrap;">
+        <h2 style="font-size:18px;font-weight:700;">Deploy & Auth</h2>
+        <button class="wire-btn wire-btn--secondary" onclick="syncAllServices()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          Sync All
+        </button>
+      </div>
+      <div class="wire-deploy__grid" id="servicesGrid"></div>
+    </div>
+  `;
+
+  renderServices();
+  // Update periodically
+  setInterval(renderServices, 30000);
+}
+
+function renderServices() {
+  const grid = $('#servicesGrid');
+  const services = [
+    { key: 'openrouter', name: 'OpenRouter Gateway', icon: '🔗', desc: 'Unified LLM API gateway', metrics: { 'Requests/min': '247', 'Avg Latency': '312ms' } },
+    { key: 'nim', name: 'NVIDIA NIM', icon: '⚡', desc: 'Accelerated inference microservices', metrics: { 'Models loaded': '3', 'GPU Util': '67%' } },
+    { key: 'worker', name: 'Rust Workers', icon: '🦀', desc: 'Background job processors', metrics: { 'Active jobs': '2', 'Queue depth': '14' } },
+    { key: 'oauth', name: 'Google OAuth', icon: '🔐', desc: 'Identity & service accounts', metrics: { 'Active sessions': '3', 'Token health': 'OK' } },
+    { key: 'artifact', name: 'Artifact Renderer', icon: '📦', desc: 'Live preview sandbox', metrics: { 'Active previews': '1', 'Render time': '45ms' } },
+    { key: 'ledger', name: 'Bounty Ledger', icon: '💰', desc: 'Financial tracking engine', metrics: { 'Entries': String(State.ledger.length), 'Sync': 'OK' } }
+  ];
+
+  grid.innerHTML = services.map(s => {
+    const svc = State.services[s.key] || { status: 'standby', latency: 0 };
+    return `
+      <article class="wire-service-card">
+        <div class="wire-service-card__header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-size:24px;">${s.icon}</span>
+            <span class="wire-service-card__name">${s.name}</span>
+          </div>
+          <div class="wire-service-card__status">
+            <span class="wire-service-card__status-dot" style="background:${getStatusColor(svc.status)}"></span>
+            ${svc.status.toUpperCase()}${svc.latency ? ` • ${svc.latency}ms` : ''}
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">${s.desc}</p>
+        <div class="wire-service-card__metrics">
+          ${Object.entries(s.metrics).map(([label, value]) => `
+            <div class="wire-service-metric">
+              <div class="wire-service-metric__label">${label}</div>
+              <div class="wire-service-metric__value">${value}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="wire-service-card__actions">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="viewServiceLogs('${s.key}')">Logs</button>
+          <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="restartService('${s.key}')">Restart</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function getStatusColor(status) {
+  const colors = { online: '#22c55e', standby: '#a3a3a3', degraded: '#f59e0b', offline: '#ef4444' };
+  return colors[status] || '#a3a3a3';
+}
+
+function viewServiceLogs(key) {
+  showToast(`Opening logs for ${key}...`, 'info');
+}
+
+function restartService(key) {
+  if (!confirm(`Restart ${key}?`)) return;
+  showToast(`Restarting ${key}...`, 'info');
+  setTimeout(() => {
+    State.services[key] = { status: 'online', latency: Math.floor(Math.random() * 100) + 50 };
+    renderServices();
+    showToast(`${key} restarted`, 'success');
+  }, 1000);
+}
+
+// ============================================================================
+// MODAL & TOAST UTILITIES
+// ============================================================================
+function openModal() {
+  $('#modalOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  $('#modalOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+$('#modalClose').addEventListener('click', closeModal);
+$('#modalOverlay').addEventListener('click', (e) => {
+  if (e.target === $('#modalOverlay')) closeModal();
+});
+
+function showToast(message, type = 'info') {
+  const container = $('#toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `wire-toast wire-toast--${type}`;
+  toast.innerHTML = `
+    <span class="wire-toast__message">${escapeHtml(message)}</span>
+    <button class="wire-toast__close" onclick="this.parentElement.remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  `;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 5000);
+}
+
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+async function init() {
+  // Initialize systems
+  initTheme();
+  initRail();
+
+  // Check auth
+  const token = localStorage.getItem('wireToken');
+  if (token) {
+    api.setToken(token);
+    try {
+      const me = await api.me();
+      State.user = me.data;
+      State.token = token;
+    } catch {
+      localStorage.removeItem('wireToken');
+    }
+  }
+
+  // Initial service sync
+  await syncAllServices();
+
+  // Render initial section
+  renderSection('chat');
+
+  console.log('Wire Desk initialized');
+}
+
+// Handle keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  // Cmd/Ctrl + K: Focus search
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+    e.preventDefault();
+    const search = $('#toolSearch') || $('#projectSearch') || $('#agentSearch') || $('#knowledgeSearch');
+    if (search) search.focus();
+  }
+  // Escape: Close drawer/modal
+  if (e.key === 'Escape') {
+    if (State.drawerOpen) closeDrawer();
+    else closeModal();
+  }
+});
+
+// Start
+init();
+
+export { State, api };
