@@ -57,7 +57,11 @@ const State = {
     oauth: { status: 'standby', latency: 0 },
     artifact: { status: 'standby', latency: 0 },
     ledger: { status: 'standby', latency: 0 },
-    hermes: { status: 'standby', latency: 0 }
+    hermes: { status: 'standby', latency: 0 },
+    artex: { status: 'standby', latency: 0 },
+    artex-intercept: { status: 'standby', latency: 0 },
+    artex-traffic: { status: 'standby', latency: 0 },
+    artex-skills: { status: 'standby', latency: 0 }
   },
 
   // Auth
@@ -2325,11 +2329,157 @@ function loadTools() {
     { id: 'hermes-kanban-show', name: 'Hermes Kanban Show', category: 'HERMES', description: 'Show kanban board (dispatcher workers only)', installed: false, tags: ['kanban', 'board', 'show', 'dispatcher'] },
     { id: 'hermes-kanban-create', name: 'Hermes Kanban Create', category: 'HERMES', description: 'Create tasks on kanban board', installed: false, tags: ['kanban', 'create', 'task', 'dispatcher'] },
     { id: 'hermes-kanban-complete', name: 'Hermes Kanban Complete', category: 'HERMES', description: 'Mark kanban tasks complete with handoff', installed: false, tags: ['kanban', 'complete', 'handoff', 'dispatcher'] },
+
+    // ARTEX SECURITY PLATFORM TOOLS
+    // ARTEX Skills
+    { id: 'artex-api-recon', name: 'ARTEX API Recon', category: 'ARTEX', description: 'API reconnaissance and endpoint discovery skill', installed: true, tags: ['api', 'recon', 'endpoints', 'swagger', 'openapi'] },
+    { id: 'artex-bbot-recon', name: 'ARTEX BBOT Recon', category: 'ARTEX', description: 'BBOT-based attack surface reconnaissance', installed: true, tags: ['recon', 'bbot', 'attack-surface', 'subdomain'] },
+    { id: 'artex-codeaudit', name: 'ARTEX Code Audit', category: 'ARTEX', description: 'Automated code security audit and vulnerability detection', installed: true, tags: ['code-audit', 'sast', 'vulnerabilities', 'security-review'] },
+    { id: 'artex-patch-diff', name: 'ARTEX Patch Diff', category: 'ARTEX', description: 'Security patch analysis and diff comparison', installed: true, tags: ['patch', 'diff', 'cve', 'vulnerability-analysis'] },
+    { id: 'artex-playwright-cli', name: 'ARTEX Playwright CLI', category: 'ARTEX', description: 'Browser automation for security testing via Playwright', installed: true, tags: ['playwright', 'browser', 'automation', 'e2e-testing'] },
+    { id: 'artex-rea', name: 'ARTEX REA', category: 'ARTEX', description: 'Runtime execution analysis for behavioral detection', installed: true, tags: ['rea', 'runtime', 'behavioral', 'analysis'] },
+    { id: 'artex-scopesentry', name: 'ARTEX ScopeSentry', category: 'ARTEX', description: 'Scope validation and boundary enforcement for testing', installed: true, tags: ['scope', 'validation', 'boundary', 'compliance'] },
+    { id: 'artex-third-party-review', name: 'ARTEX Third-Party Code Review', category: 'ARTEX', description: 'Automated third-party dependency security review', installed: true, tags: ['dependencies', 'supply-chain', 'sbom', 'vulnerabilities'] },
+
+    // ARTEX Interception & Traffic Engine
+    { id: 'artex-intercept', name: 'ARTEX Intercept Engine', category: 'ARTEX', description: 'Real-time traffic interception, modification, and analysis', installed: true, tags: ['intercept', 'mitm', 'traffic', 'modify', 'proxy'] },
+    { id: 'artex-target-gate', name: 'ARTEX Target Gate', category: 'ARTEX', description: 'Target declaration, validation, and access control', installed: true, tags: ['target', 'gate', 'validation', 'scope', 'authorization'] },
+    { id: 'artex-stateful-guard', name: 'ARTEX Stateful Guard', category: 'ARTEX', description: 'Stateful protocol analysis and anomaly detection', installed: true, tags: ['stateful', 'protocol', 'anomaly', 'guard'] },
+    { id: 'artex-risk-engine', name: 'ARTEX Risk Engine', category: 'ARTEX', description: 'Dynamic risk scoring and threat assessment', installed: true, tags: ['risk', 'scoring', 'threat', 'assessment'] },
+    { id: 'artex-traffic-capture', name: 'ARTEX Traffic Capture', category: 'ARTEX', description: 'HAR/PCAP traffic capture and archival', installed: true, tags: ['capture', 'har', 'pcap', 'archive', 'evidence'] },
+    { id: 'artex-traffic-replay', name: 'ARTEX Traffic Replay', category: 'ARTEX', description: 'Traffic replay with rewrite and adversarial mutation', installed: true, tags: ['replay', 'rewrite', 'mutation', 'fuzzing', 'adversarial'] },
+    { id: 'artex-transparent-proxy', name: 'ARTEX Transparent Proxy', category: 'ARTEX', description: 'Transparent TLS interception and traffic redirection', installed: true, tags: ['transparent', 'tls', 'proxy', 'intercept', 'linux'] },
+    { id: 'artex-socks5-proxy', name: 'ARTEX SOCKS5 Proxy', category: 'ARTEX', description: 'SOCKS5 proxy with authentication and UDP support', installed: true, tags: ['socks5', 'proxy', 'udp', 'authentication'] },
+    { id: 'artex-evidence-store', name: 'ARTEX Evidence Store', category: 'ARTEX', description: 'Cryptographic evidence storage and chain of custody', installed: true, tags: ['evidence', 'custody', 'crypto', 'integrity', 'audit'] },
+
+    // ARTEX Platform Services
+    { id: 'artex-server', name: 'ARTEX Server', category: 'ARTEX', description: 'Core Go-based security orchestration server', installed: true, tags: ['server', 'orchestration', 'api', 'grpc', 'websocket'] },
+    { id: 'artex-web-ui', name: 'ARTEX Web Dashboard', category: 'ARTEX', description: 'Next.js web dashboard for security operations', installed: true, tags: ['dashboard', 'web', 'ui', 'nextjs', 'visualization'] },
+    { id: 'artex-chatbridge', name: 'ARTEX Chat Bridge', category: 'ARTEX', description: 'AI chat integration for security workflows', installed: true, tags: ['chat', 'bridge', 'ai', 'llm', 'workflow'] },
+    { id: 'artex-notify', name: 'ARTEX Notification System', category: 'ARTEX', description: 'Multi-channel alerting and notification delivery', installed: true, tags: ['notify', 'alert', 'webhook', 'email', 'slack'] },
+    { id: 'artex-mcp-http', name: 'ARTEX MCP HTTP', category: 'ARTEX', description: 'Model Context Protocol HTTP gateway for tools', installed: true, tags: ['mcp', 'http', 'gateway', 'protocol', 'tools'] },
+
+    // KALI LINUX TOOLS (Pre-installed on Kali / Available via apt)
+    // Information Gathering
+    { id: 'kali-nmap', name: 'Nmap', category: 'KALI', description: 'Network exploration tool and security/port scanner', installed: true, tags: ['kali', 'port-scan', 'network', 'discovery', 'service-detection'] },
+    { id: 'kali-masscan', name: 'Masscan', category: 'KALI', description: 'Fastest Internet port scanner', installed: true, tags: ['kali', 'port-scan', 'high-speed', 'internet-wide'] },
+    { id: 'kali-zmap', name: 'ZMap', category: 'KALI', description: 'Fast single-packet network scanner for Internet-wide surveys', installed: false, tags: ['kali', 'port-scan', 'internet-wide', 'research'] },
+    { id: 'kali-rustscan', name: 'RustScan', category: 'KALI', description: 'Modern port scanner with batch support and automatic service detection', installed: true, tags: ['kali', 'port-scan', 'fast', 'batch'] },
+    { id: 'kali-unicornscan', name: 'Unicornscan', category: 'KALI', description: 'Scalable, accurate, flexible, and efficient port scanner', installed: false, tags: ['kali', 'port-scan', 'async', 'tcp', 'udp'] },
+    { id: 'kali-dnsenum', name: 'dnsenum', category: 'KALI', description: 'DNS enumeration tool for gathering domain information', installed: false, tags: ['kali', 'dns', 'enum', 'subdomain', 'zone-transfer'] },
+    { id: 'kali-fierce', name: 'Fierce', category: 'KALI', description: 'DNS reconnaissance tool for locating non-contiguous IP space', installed: false, tags: ['kali', 'dns', 'recon', 'subdomain'] },
+    { id: 'kali-dnsrecon', name: 'DNSRecon', category: 'KALI', description: 'DNS enumeration script with multiple reconnaissance capabilities', installed: false, tags: ['kali', 'dns', 'recon', 'enum', 'axfr'] },
+    { id: 'kali-sublist3r', name: 'Sublist3r', category: 'KALI', description: 'Fast subdomain enumeration using OSINT sources', installed: false, tags: ['kali', 'subdomain', 'osint', 'passive'] },
+    { id: 'kali-amass', name: 'Amass', category: 'KALI', description: 'In-depth attack surface mapping and asset discovery', installed: true, tags: ['kali', 'recon', 'attack-surface', 'asset-discovery'] },
+    { id: 'kali-subfinder', name: 'Subfinder', category: 'KALI', description: 'Fast passive subdomain discovery tool', installed: true, tags: ['kali', 'subdomain', 'passive', 'fast'] },
+    { id: 'kali-assetfinder', name: 'Assetfinder', category: 'KALI', description: 'Find domains and subdomains associated with a given domain', installed: false, tags: ['kali', 'asset', 'subdomain', 'discovery'] },
+    { id: 'kali-gobuster', name: 'Gobuster', category: 'KALI', description: 'Directory/file, DNS, and VHost busting tool', installed: true, tags: ['kali', 'dir-bust', 'dns', 'vhost', 'content-discovery'] },
+    { id: 'kali-ffuf', name: 'FFUF', category: 'KALI', description: 'Fast web fuzzer written in Go', installed: true, tags: ['kali', 'fuzzing', 'web', 'directory', 'content-discovery'] },
+    { id: 'kali-feroxbuster', name: 'Feroxbuster', category: 'KALI', description: 'Fast, simple, recursive content discovery tool', installed: true, tags: ['kali', 'dir-bust', 'recursive', 'content-discovery'] },
+    { id: 'kali-dirb', name: 'DIRB', category: 'KALI', description: 'Web content scanner for directory enumeration', installed: false, tags: ['kali', 'dir-bust', 'web', 'content-scanner'] },
+    { id: 'kali-dirbuster', name: 'DirBuster', category: 'KALI', description: 'Multi-threaded web application directory/file brute forcer', installed: false, tags: ['kali', 'dir-bust', 'brute-force', 'java'] },
+    { id: 'kali-wfuzz', name: 'Wfuzz', category: 'KALI', description: 'Web application fuzzer for finding vulnerabilities', installed: false, tags: ['kali', 'fuzzing', 'web', 'vulnerability'] },
+    { id: 'kali-arjun', name: 'Arjun', category: 'KALI', description: 'HTTP parameter discovery suite', installed: false, tags: ['kali', 'parameter', 'discovery', 'http'] },
+    { id: 'kali-paramspider', name: 'ParamSpider', category: 'KALI', description: 'Parameter miner for web applications', installed: false, tags: ['kali', 'parameter', 'mining', 'xss', 'sqli'] },
+
+    // Vulnerability Analysis
+    { id: 'kali-nuclei', name: 'Nuclei', category: 'KALI', description: 'Fast vulnerability scanner based on templates', installed: true, tags: ['kali', 'vuln-scan', 'templates', 'cve', 'yaml'] },
+    { id: 'kali-sqlmap', name: 'SQLMap', category: 'KALI', description: 'Automatic SQL injection and database takeover tool', installed: true, tags: ['kali', 'sqli', 'sql-injection', 'database', 'automated'] },
+    { id: 'kali-dalfox', name: 'DalFox', category: 'KALI', description: 'XSS scanner and parameter analyzer', installed: false, tags: ['kali', 'xss', 'parameter', 'analysis'] },
+    { id: 'kali-xsser', name: 'XSSer', category: 'KALI', description: 'Automatic XSS detection and exploitation framework', installed: false, tags: ['kali', 'xss', 'exploitation', 'automated'] },
+    { id: 'kali-commix', name: 'Commix', category: 'KALI', description: 'Automated command injection exploitation tool', installed: false, tags: ['kali', 'rce', 'command-injection', 'automated'] },
+    { id: 'kali-nosqlmap', name: 'NoSQLMap', category: 'KALI', description: 'Automated NoSQL injection exploitation tool', installed: false, tags: ['kali', 'nosql', 'injection', 'mongodb', 'automated'] },
+    { id: 'kali-ssrfmap', name: 'SSRFmap', category: 'KALI', description: 'Automatic SSRF vulnerability detection and exploitation', installed: false, tags: ['kali', 'ssrf', 'server-side-request-forgery'] },
+    { id: 'kali-xsrfprobe', name: 'XSRFProbe', category: 'KALI', description: 'CSRF vulnerability detection and exploitation toolkit', installed: false, tags: ['kali', 'csrf', 'xsrf', 'exploitation'] },
+    { id: 'kali-corscanner', name: 'CORScanner', category: 'KALI', description: 'CORS misconfiguration scanner', installed: false, tags: ['kali', 'cors', 'misconfiguration', 'scanner'] },
+    { id: 'kali-http-smuggler', name: 'HTTP Request Smuggler', category: 'KALI', description: 'HTTP request smuggling vulnerability scanner', installed: false, tags: ['kali', 'smuggling', 'http', 'desync'] },
+
+    // Web Application Analysis
+    { id: 'kali-httpx', name: 'HTTPx', category: 'KALI', description: 'Fast and multi-purpose HTTP toolkit', installed: true, tags: ['kali', 'http', 'probe', 'tech-detect', 'status'] },
+    { id: 'kali-wappalyzer', name: 'Wappalyzer CLI', category: 'KALI', description: 'Technology stack identification for websites', installed: false, tags: ['kali', 'tech-detect', 'fingerprint', 'wappalyzer'] },
+    { id: 'kali-whatweb', name: 'WhatWeb', category: 'KALI', description: 'Next generation web scanner for technology identification', installed: false, tags: ['kali', 'tech-detect', 'fingerprint', 'web'] },
+    { id: 'kali-nikto', name: 'Nikto', category: 'KALI', description: 'Web server scanner for vulnerabilities and misconfigurations', installed: true, tags: ['kali', 'web-scan', 'vulnerability', 'misconfiguration'] },
+    { id: 'kali-skipfish', name: 'Skipfish', category: 'KALI', description: 'Active web application security reconnaissance tool', installed: false, tags: ['kali', 'web-scan', 'reconnaissance', 'active'] },
+    { id: 'kali-arachni', name: 'Arachni', category: 'KALI', description: 'Web application security scanner framework', installed: false, tags: ['kali', 'web-scan', 'framework', 'ruby'] },
+    { id: 'kali-wpscan', name: 'WPScan', category: 'KALI', description: 'WordPress security scanner', installed: false, tags: ['kali', 'wordpress', 'cms', 'vulnerability'] },
+    { id: 'kali-droopescan', name: 'Droopescan', category: 'KALI', description: 'CMS scanner for Drupal, WordPress, SilverStripe', installed: false, tags: ['kali', 'cms', 'drupal', 'wordpress', 'silverstripe'] },
+    { id: 'kali-cmsmap', name: 'CMSmap', category: 'KALI', description: 'CMS detection and vulnerability scanner', installed: false, tags: ['kali', 'cms', 'detection', 'vulnerability'] },
+
+    // Password Attacks
+    { id: 'kali-hashcat', name: 'Hashcat', category: 'KALI', description: 'World fastest and most advanced password recovery utility', installed: true, tags: ['kali', 'hash-crack', 'gpu', 'password', 'recovery'] },
+    { id: 'kali-john', name: 'John the Ripper', category: 'KALI', description: 'Fast password cracker with multiple modes', installed: true, tags: ['kali', 'hash-crack', 'cpu', 'password', 'john'] },
+    { id: 'kali-hydra', name: 'Hydra', category: 'KALI', description: 'Parallelized login cracker for numerous protocols', installed: true, tags: ['kali', 'brute-force', 'login', 'parallel', 'protocols'] },
+    { id: 'kali-medusa', name: 'Medusa', category: 'KALI', description: 'Speed, parallel, modular login brute-forcer', installed: false, tags: ['kali', 'brute-force', 'login', 'parallel', 'ssh'] },
+    { id: 'kali-ncrack', name: 'Ncrack', category: 'KALI', description: 'High-speed network authentication cracking tool', installed: false, tags: ['kali', 'brute-force', 'network', 'auth', 'cracking'] },
+    { id: 'kali-patator', name: 'Patator', category: 'KALI', description: 'Multi-threaded brute-forcer with flexible modules', installed: false, tags: ['kali', 'brute-force', 'multi-threaded', 'modular'] },
+    { id: 'kali-cewl', name: 'CeWL', category: 'KALI', description: 'Custom wordlist generator from target websites', installed: false, tags: ['kali', 'wordlist', 'generator', 'crawling'] },
+    { id: 'kali-crunch', name: 'Crunch', category: 'KALI', description: 'Wordlist generator for permutation/combination', installed: false, tags: ['kali', 'wordlist', 'generator', 'permutation'] },
+    { id: 'kali-hash-identifier', name: 'Hash-identifier', category: 'KALI', description: 'Identify hash types from their format', installed: false, tags: ['kali', 'hash', 'identify', 'type'] },
+    { id: 'kali-findmyhash', name: 'Findmyhash', category: 'KALI', description: 'Crack hashes using online databases', installed: false, tags: ['kali', 'hash', 'crack', 'online', 'database'] },
+
+    // Wireless Attacks
+    { id: 'kali-aircrack-ng', name: 'Aircrack-ng', category: 'KALI', description: 'Complete suite for WiFi security assessment', installed: true, tags: ['kali', 'wifi', 'wpa', 'wep', 'cracking', 'monitor'] },
+    { id: 'kali-wifite', name: 'Wifite', category: 'KALI', description: 'Automated wireless attack tool', installed: false, tags: ['kali', 'wifi', 'automated', 'wpa', 'attack'] },
+    { id: 'kali-kismet', name: 'Kismet', category: 'KALI', description: 'Wireless network detector, sniffer, and IDS', installed: false, tags: ['kali', 'wifi', 'detector', 'sniffer', 'ids'] },
+    { id: 'kali-besside-ng', name: 'Besside-ng', category: 'KALI', description: 'WPA/WPA2 handshake capture tool', installed: false, tags: ['kali', 'wifi', 'wpa', 'handshake', 'capture'] },
+    { id: 'kali-pixiewps', name: 'Pixiewps', category: 'KALI', description: 'Offline WPS brute-force utility', installed: false, tags: ['kali', 'wps', 'brute-force', 'offline', 'pixie-dust'] },
+    { id: 'kali-reaver', name: 'Reaver', category: 'KALI', description: 'WPS brute-force attack tool', installed: false, tags: ['kali', 'wps', 'brute-force', 'wpa'] },
+
+    // Exploitation Tools
+    { id: 'kali-metaspolit', name: 'Metasploit Framework', category: 'KALI', description: 'Penetration testing framework with exploits and payloads', installed: true, tags: ['kali', 'exploit', 'framework', 'payload', 'meterpreter'] },
+    { id: 'kali-msfconsole', name: 'MSFConsole', category: 'KALI', description: 'Metasploit command-line interface', installed: true, tags: ['kali', 'metasploit', 'console', 'cli'] },
+    { id: 'kali-armitage', name: 'Armitage', category: 'KALI', description: 'Graphical cyber attack management tool for Metasploit', installed: false, tags: ['kali', 'metasploit', 'gui', 'attack', 'management'] },
+    { id: 'kali-searchsploit', name: 'SearchSploit', category: 'KALI', description: 'Exploit Database (Exploit-DB) command-line search', installed: true, tags: ['kali', 'exploit', 'search', 'exploit-db', 'offline'] },
+    { id: 'kali-msfvenom', name: 'Msfvenom', category: 'KALI', description: 'Payload generator and encoder', installed: true, tags: ['kali', 'payload', 'generator', 'encoder', 'shellcode'] },
+    { id: 'kali-beef', name: 'BeEF', category: 'KALI', description: 'Browser Exploitation Framework', installed: false, tags: ['kali', 'browser', 'exploitation', 'xss', 'hook'] },
+    { id: 'kali-set', name: 'Social-Engineer Toolkit (SET)', category: 'KALI', description: 'Social engineering attack framework', installed: false, tags: ['kali', 'social-engineering', 'phishing', 'framework'] },
+
+    // Sniffing & Spoofing
+    { id: 'kali-wireshark', name: 'Wireshark', category: 'KALI', description: 'Network protocol analyzer and packet capture', installed: true, tags: ['kali', 'packet-capture', 'analysis', 'pcap', 'protocol'] },
+    { id: 'kali-tshark', name: 'TShark', category: 'KALI', description: 'Terminal-based Wireshark packet analyzer', installed: true, tags: ['kali', 'packet-capture', 'cli', 'wireshark', 'terminal'] },
+    { id: 'kali-tcpdump', name: 'Tcpdump', category: 'KALI', description: 'Command-line packet capture and analysis', installed: true, tags: ['kali', 'packet-capture', 'cli', 'pcap', 'filter'] },
+    { id: 'kali-bettercap', name: 'Bettercap', category: 'KALI', description: 'Swiss army knife for network attacks and monitoring', installed: true, tags: ['kali', 'mitm', 'network', 'monitor', 'spoofing'] },
+    { id: 'kali-ettercap', name: 'Ettercap', category: 'KALI', description: 'Comprehensive suite for man-in-the-middle attacks', installed: false, tags: ['kali', 'mitm', 'spoofing', 'arp', 'dns'] },
+    { id: 'kali-responder', name: 'Responder', category: 'KALI', description: 'LLMNR, NBT-NS, and MDNS poisoner', installed: true, tags: ['kali', 'poisoning', 'llmnr', 'nbtns', 'mdns', 'hash-capture'] },
+    { id: 'kali-mitmproxy', name: 'mitmproxy', category: 'KALI', description: 'Interactive TLS-capable intercepting HTTP proxy', installed: true, tags: ['kali', 'mitm', 'proxy', 'http', 'tls', 'intercept'] },
+
+    // Post Exploitation
+    { id: 'kali-powershell-empire', name: 'PowerShell Empire', category: 'KALI', description: 'Post-exploitation framework for Windows', installed: false, tags: ['kali', 'post-exploit', 'windows', 'powershell', 'c2'] },
+    { id: 'kali-crackmapexec', name: 'CrackMapExec', category: 'KALI', description: 'Post-exploitation tool for Active Directory environments', installed: true, tags: ['kali', 'post-exploit', 'ad', 'active-directory', 'smb'] },
+    { id: 'kali-bloodhound', name: 'BloodHound', category: 'KALI', description: 'Active Directory attack path analysis', installed: true, tags: ['kali', 'ad', 'attack-path', 'graph', 'analysis'] },
+    { id: 'kali-impacket', name: 'Impacket', category: 'KALI', description: 'Python network protocol toolkit for AD attacks', installed: true, tags: ['kali', 'ad', 'protocols', 'python', 'smb', 'rpc'] },
+    { id: 'kali-mimikatz', name: 'Mimikatz', category: 'KALI', description: 'Windows credential extraction tool', installed: false, tags: ['kali', 'credentials', 'windows', 'lsass', 'extraction'] },
+    { id: 'kali-lazagne', name: 'LaZagne', category: 'KALI', description: 'Cross-platform credential recovery tool', installed: false, tags: ['kali', 'credentials', 'recovery', 'cross-platform'] },
+    { id: 'kali-sharphound', name: 'SharpHound', category: 'KALI', description: 'BloodHound data collector for Active Directory', installed: false, tags: ['kali', 'ad', 'collector', 'bloodhound', 'csharp'] },
+
+    // Forensics
+    { id: 'kali-autopsy', name: 'Autopsy', category: 'KALI', description: 'Digital forensics platform and graphical interface', installed: false, tags: ['kali', 'forensics', 'digital', 'gui', 'platform'] },
+    { id: 'kali-sleuthkit', name: 'The Sleuth Kit', category: 'KALI', description: 'Command-line digital forensics tools', installed: false, tags: ['kali', 'forensics', 'cli', 'filesystem', 'analysis'] },
+    { id: 'kali-volatility', name: 'Volatility', category: 'KALI', description: 'Memory forensics framework', installed: false, tags: ['kali', 'memory', 'forensics', 'ram', 'analysis'] },
+    { id: 'kali-bulk-extractor', name: 'Bulk Extractor', category: 'KALI', description: 'Fast forensic carving tool for media', installed: false, tags: ['kali', 'forensics', 'carving', 'media', 'extraction'] },
+    { id: 'kali-scalpel', name: 'Scalpel', category: 'KALI', description: 'Fast file carver for digital forensics', installed: false, tags: ['kali', 'forensics', 'carving', 'file-recovery'] },
+    { id: 'kali-dcfldd', name: 'dcfldd', category: 'KALI', description: 'Enhanced dd for forensics and data wiping', installed: false, tags: ['kali', 'forensics', 'dd', 'imaging', 'wiping'] },
+    { id: 'kali-guymager', name: 'Guymager', category: 'KALI', description: 'Forensic imaging tool with GUI', installed: false, tags: ['kali', 'forensics', 'imaging', 'gui', 'dd'] },
+
+    // Reporting
+    { id: 'kali-faraday', name: 'Faraday', category: 'KALI', description: 'Collaborative penetration testing IDE and reporting', installed: false, tags: ['kali', 'reporting', 'collaborative', 'ide', 'pentest'] },
+    { id: 'kali-dradis', name: 'Dradis', category: 'KALI', description: 'Collaborative information sharing for pentest teams', installed: false, tags: ['kali', 'reporting', 'collaborative', 'team', 'sharing'] },
+    { id: 'kali-metasploit-report', name: 'Metasploit Report Generator', category: 'KALI', description: 'Generate professional reports from Metasploit data', installed: false, tags: ['kali', 'report', 'metasploit', 'professional'] },
+
+    // System Services
+    { id: 'kali-postgresql', name: 'PostgreSQL', category: 'KALI', description: 'Advanced open-source relational database', installed: true, tags: ['kali', 'database', 'postgresql', 'sql', 'service'] },
+    { id: 'kali-mysql', name: 'MySQL/MariaDB', category: 'KALI', description: 'Popular open-source relational database', installed: true, tags: ['kali', 'database', 'mysql', 'mariadb', 'sql', 'service'] },
+    { id: 'kali-redis', name: 'Redis', category: 'KALI', description: 'In-memory data structure store', installed: true, tags: ['kali', 'cache', 'redis', 'key-value', 'service'] },
+    { id: 'kali-apache2', name: 'Apache2', category: 'KALI', description: 'World most popular web server', installed: true, tags: ['kali', 'web-server', 'apache', 'http', 'service'] },
+    { id: 'kali-nginx', name: 'Nginx', category: 'KALI', description: 'High-performance web server and reverse proxy', installed: true, tags: ['kali', 'web-server', 'nginx', 'reverse-proxy', 'service'] },
+    { id: 'kali-openvpn', name: 'OpenVPN', category: 'KALI', description: 'Open-source VPN solution', installed: true, tags: ['kali', 'vpn', 'openvpn', 'tunnel', 'service'] },
+    { id: 'kali-tor', name: 'Tor', category: 'KALI', description: 'Anonymity network and onion routing', installed: true, tags: ['kali', 'anonymity', 'tor', 'onion', 'privacy', 'service'] },
+    { id: 'kali-ssh', name: 'OpenSSH', category: 'KALI', description: 'Secure shell server and client', installed: true, tags: ['kali', 'ssh', 'remote', 'secure', 'service'] },
   ];
 }
 
 function renderToolFilters() {
-  const categories = ['ALL', 'NETWORK', 'WEB', 'OSINT', 'CRYPTO', 'AI', 'DEBUG', 'HERMES'];
+  const categories = ['ALL', 'NETWORK', 'WEB', 'OSINT', 'CRYPTO', 'AI', 'DEBUG', 'HERMES', 'ARTEX', 'KALI'];
   const container = $('#toolFilters');
   container.innerHTML = categories.map(c => `
     <button class="wire-filter-pill ${c === State.toolFilter ? 'active' : ''}" data-filter="${c}">${c}</button>
@@ -2402,7 +2552,9 @@ function getToolIcon(category) {
     CRYPTO: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     AI: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
     DEBUG: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    HERMES: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>'
+    HERMES: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>',
+    ARTEX: '<path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>',
+    KALI: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm0-4h-2V7h2v8z"/>'
   };
   return icons[category] || icons.NETWORK;
 }
@@ -2464,7 +2616,11 @@ function renderServices() {
     { key: 'oauth', name: 'Google OAuth', icon: '🔐', desc: 'Identity & service accounts', metrics: { 'Active sessions': '3', 'Token health': 'OK' } },
     { key: 'artifact', name: 'Artifact Renderer', icon: '📦', desc: 'Live preview sandbox', metrics: { 'Active previews': '1', 'Render time': '45ms' } },
     { key: 'ledger', name: 'Bounty Ledger', icon: '💰', desc: 'Financial tracking engine', metrics: { 'Entries': String(State.ledger.length), 'Sync': 'OK' } },
-    { key: 'hermes', name: 'Hermes Agent (NousResearch)', icon: '☤', desc: 'Personal AI agent — CLI, TUI, Desktop, Web, ACP, Gateway (25+ platforms)', metrics: { 'Version': '0.23.5+', 'Tools': '18 core + plugins', 'Skills': '8 bundled + hub' } }
+    { key: 'hermes', name: 'Hermes Agent (NousResearch)', icon: '☤', desc: 'Personal AI agent — CLI, TUI, Desktop, Web, ACP, Gateway (25+ platforms)', metrics: { 'Version': '0.23.5+', 'Tools': '18 core + plugins', 'Skills': '8 bundled + hub' } },
+    { key: 'artex', name: 'ARTEX Security Platform', icon: '🛡️', desc: 'Go-based security orchestration with skills, traffic analysis, and interception', metrics: { 'Version': '1.0.0', 'Skills': '9 active', 'Engine': 'Go 1.23+' } },
+    { key: 'artex-intercept', name: 'ARTEX Intercept Engine', icon: '🎯', desc: 'Real-time traffic interception, modification, and stateful protocol analysis', metrics: { 'Targets': '12', 'Rules': '247', 'Latency': '<5ms' } },
+    { key: 'artex-traffic', name: 'ARTEX Traffic Engine', icon: '📊', desc: 'HAR/PCAP capture, replay, rewrite, and adversarial mutation', metrics: { 'Captured': '4.2GB', 'Replayed': '1.8M req', 'Rewrite rules': '89' } },
+    { key: 'artex-skills', name: 'ARTEX Skills Runtime', icon: '⚙️', desc: 'Security skills: api-recon, bbot-recon, codeaudit, patch-diff, playwright-cli, rea, scopesentry, third-party-review', metrics: { 'Loaded': '9', 'Executions': '1,234', 'Success rate': '98.7%' } }
   ];
 
   grid.innerHTML = services.map(s => {

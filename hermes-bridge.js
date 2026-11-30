@@ -12,6 +12,7 @@ const PORT = 8085;
 const HERMES_PATH = '/workspace/app/hermes-agent';
 const ACTIVATE_SCRIPT = '/workspace/app/hermes-agent/activate';
 const HERMES_HOME = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes';
+const ARTEX_PATH = '/workspace/app/artex';
 
 const ENV = {
   ...process.env,
@@ -120,6 +121,144 @@ Plugin Tools (require auth):
     else if (pathname === '/api/hermes/skills') {
       const result = await runHermesCommand('hermes skills list');
       sendJson(res, result);
+    }
+    else if (pathname === '/api/artex/skills') {
+      // List ARTEX skills from the skills directory
+      const fs = require('fs');
+      const path = require('path');
+      try {
+        const skillsDir = path.join(ARTEX_PATH, 'skills');
+        const skills = fs.readdirSync(skillsDir, { withFileTypes: true })
+          .filter(dirent => dirent.isDirectory())
+          .map(dirent => {
+            const skillPath = path.join(skillsDir, dirent.name);
+            const skillMdPath = path.join(skillPath, 'SKILL.md');
+            let description = '';
+            let name = dirent.name;
+            if (fs.existsSync(skillMdPath)) {
+              const content = fs.readFileSync(skillMdPath, 'utf8');
+              const descMatch = content.match(/description:\s*"([^"]+)"/);
+              if (descMatch) description = descMatch[1];
+              const nameMatch = content.match(/name:\s*([^\n]+)/);
+              if (nameMatch) name = nameMatch[1].trim();
+            }
+            return { name, id: dirent.name, description, path: skillPath };
+          });
+        sendJson(res, { success: true, skills });
+      } catch (e) {
+        sendJson(res, { success: false, error: e.message }, 500);
+      }
+    }
+    else if (pathname === '/api/artex/status') {
+      // Check ARTEX server status
+      const http = require('http');
+      const req2 = http.get('http://127.0.0.1:8787/api/health', (res2) => {
+        let data = '';
+        res2.on('data', chunk => data += chunk);
+        res2.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            sendJson(res, { success: true, status: 'online', ...parsed });
+          } catch (e) {
+            sendJson(res, { success: true, status: 'online', data });
+          }
+        });
+      });
+      req2.on('error', (e) => {
+        sendJson(res, { success: false, status: 'offline', error: e.message });
+      });
+      req2.setTimeout(5000, () => {
+        req2.destroy();
+        sendJson(res, { success: false, status: 'timeout', error: 'ARTEX server timeout' });
+      });
+    }
+    else if (pathname === '/api/artex/intercept') {
+      // ARTEX interception engine status
+      const http = require('http');
+      const req2 = http.get('http://127.0.0.1:8787/api/intercept/status', (res2) => {
+        let data = '';
+        res2.on('data', chunk => data += chunk);
+        res2.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            sendJson(res, { success: true, ...parsed });
+          } catch (e) {
+            sendJson(res, { success: true, data });
+          }
+        });
+      });
+      req2.on('error', (e) => {
+        sendJson(res, { success: false, error: e.message });
+      });
+      req2.setTimeout(5000, () => {
+        req2.destroy();
+        sendJson(res, { success: false, error: 'ARTEX intercept timeout' });
+      });
+    }
+    else if (pathname === '/api/artex/traffic') {
+      // ARTEX traffic engine status
+      const http = require('http');
+      const req2 = http.get('http://127.0.0.1:8787/api/traffic/status', (res2) => {
+        let data = '';
+        res2.on('data', chunk => data += chunk);
+        res2.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            sendJson(res, { success: true, ...parsed });
+          } catch (e) {
+            sendJson(res, { success: true, data });
+          }
+        });
+      });
+      req2.on('error', (e) => {
+        sendJson(res, { success: false, error: e.message });
+      });
+      req2.setTimeout(5000, () => {
+        req2.destroy();
+        sendJson(res, { success: false, error: 'ARTEX traffic timeout' });
+      });
+    }
+    else if (pathname === '/api/artex/skills/load' && req.method === 'POST') {
+      // Load ARTEX skill into Hermes
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { skill } = JSON.parse(body);
+          // Copy skill to Hermes skills directory
+          const fs = require('fs');
+          const path = require('path');
+          const srcPath = path.join(ARTEX_PATH, 'skills', skill);
+          const dstPath = path.join(HERMES_HOME, 'skills', skill);
+          if (fs.existsSync(srcPath)) {
+            if (fs.existsSync(dstPath)) {
+              fs.rmSync(dstPath, { recursive: true });
+            }
+            fs.cpSync(srcPath, dstPath, { recursive: true });
+            // Reload Hermes skills
+            const result = await runHermesCommand('hermes skills list');
+            sendJson(res, { success: true, message: `Loaded ARTEX skill: ${skill}`, output: result.output });
+          } else {
+            sendJson(res, { success: false, error: `Skill not found: ${skill}` }, 404);
+          }
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
+    }
+    else if (pathname === '/api/artex/run-skill' && req.method === 'POST') {
+      // Run an ARTEX skill via Hermes
+      let body = '';
+      req.on('data', chunk => body += chunk);
+      req.on('end', async () => {
+        try {
+          const { skill, args } = JSON.parse(body);
+          const result = await runHermesCommand(`hermes skill run ${skill} ${args || ''}`, 300000);
+          sendJson(res, result);
+        } catch (e) {
+          sendJson(res, { success: false, error: e.message }, 500);
+        }
+      });
     }
     else if (pathname === '/api/hermes/models') {
       // hermes model requires interactive terminal, provide static list
@@ -237,6 +376,12 @@ server.listen(PORT, () => {
   console.log('  POST /api/hermes/chat');
   console.log('  POST /api/hermes/command');
   console.log('  POST /api/hermes/install-skill');
+  console.log('  GET  /api/artex/skills');
+  console.log('  GET  /api/artex/status');
+  console.log('  GET  /api/artex/intercept');
+  console.log('  GET  /api/artex/traffic');
+  console.log('  POST /api/artex/skills/load');
+  console.log('  POST /api/artex/run-skill');
 });
 
 process.on('SIGINT', () => {
