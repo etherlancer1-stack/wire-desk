@@ -1,0 +1,177 @@
+{
+  "project": "Wire Desk",
+  "version": "2.0.1",
+  "description": "AI & Cyber Workspace with unified AI API management, Hermes agent, ARTEX platform, Google OAuth/Client Agent, and Kali toolset",
+  "repository": "https://github.com/kilo/wire-desk",
+  "branch": "kilo/spectral-dew-ohy",
+  "lastUpdated": "2026-11-30",
+  "entryPoints": {
+    "frontend": "web/index.html",
+    "frontendApp": "web/app.js",
+    "frontendStyles": "web/styles.css",
+    "backend": "crates/wired/src/main.rs",
+    "aiManager": "web/ai-api-manager.js",
+    "agentIntegrations": "web/ai-agent-integrations.js",
+    "hermesBridge": "hermes-bridge.js",
+    "deploymentManifest": "deployment/manifest.yaml"
+  },
+  "directories": {
+    "web": "Frontend application (Vanilla JS, CSS, HTML)",
+    "crates/wired": "Rust backend (Actix-web, SQLx, BLA Shields)",
+    "deployment": "Infrastructure as Code & Automation",
+    "deployment/scripts": "Shell automation scripts",
+    "deployment/config": "Configuration templates",
+    "deployment/docs": "Documentation",
+    "src-ts": "Shared TypeScript types & API client",
+    "migrations": "Database migrations (PostgreSQL)",
+    "kali": "Kali Linux tool definitions",
+    "hermes-agent": "Hermes agent (cloned, git submodule)",
+    "artex": "ARTEX platform (Go backend + Next.js web)"
+  },
+  "aiSystem": {
+    "manager": "web/ai-api-manager.js",
+    "integrations": "web/ai-agent-integrations.js",
+    "providers": [
+      "openrouter",
+      "nim",
+      "google",
+      "anthropic",
+      "openai",
+      "deepseek",
+      "xai",
+      "zai",
+      "local",
+      "custom"
+    ],
+    "agents": {
+      "hermes": {
+        "integration": "web/ai-agent-integrations.js::HermesAIIntegration",
+        "tools": 58,
+        "bridge": "hermes-bridge.js",
+        "port": 8085,
+        "skills": "~/.hermes/skills/ (9 ARTEX skills)"
+      },
+      "artex": {
+        "integration": "web/ai-agent-integrations.js::ArtexAIIntegration",
+        "skills": 9,
+        "apiPort": 8787,
+        "webPort": 3000,
+        "proxyPort": 8788,
+        "skillNames": [
+          "api-recon",
+          "api-security",
+          "bbot-recon",
+          "codeaudit",
+          "patch-diff",
+          "playwright-cli",
+          "rea",
+          "scopesentry",
+          "third-party-code-review"
+        ]
+      },
+      "googleClient": {
+        "integration": "web/ai-agent-integrations.js::GoogleClientAIIntegration",
+        "services": 80,
+        "bridge": "hermes-bridge.js",
+        "browserTools": 46
+      },
+      "customAgents": {
+        "integration": "web/ai-agent-integrations.js::CustomAgentFramework",
+        "templates": 5,
+        "templateNames": [
+          "bug-bounty-hunter",
+          "rust-architect",
+          "osint-investigator",
+          "technical-writer",
+          "code-reviewer"
+        ]
+      }
+    }
+  },
+  "keyFiles": {
+    "config": [
+      "deployment/config/wire-desk-config.json",
+      "deployment/config/artex-config.json",
+      "deployment/config/hermes-config.yaml",
+      "deployment/config/gcp-oauth-client.json",
+      "deployment/config/gcp-service-account.json.template"
+    ],
+    "manifest": [
+      "deployment/manifest.yaml",
+      "FILE_INDEX.json"
+    ],
+    "ai": [
+      "web/ai-api-manager.js",
+      "web/ai-agent-integrations.js"
+    ],
+    "frontend": [
+      "web/index.html",
+      "web/app.js",
+      "web/styles.css",
+      "web/hermes-integration.js"
+    ],
+    "backend": [
+      "crates/wired/src/main.rs",
+      "crates/wired/src/routes.rs",
+      "crates/wired/src/models.rs",
+      "crates/wired/src/tools.rs",
+      "crates/wired/src/bla_shield.rs",
+      "crates/wired/src/auth.rs",
+      "crates/wired/src/llm.rs",
+      "crates/wired/src/kali.rs"
+    ],
+    "hermes": [
+      "hermes-bridge.js",
+      "deployment/config/hermes-config.yaml"
+    ],
+    "artex": [
+      "deployment/config/artex-config.json"
+    ],
+    "google": [
+      "deployment/config/gcp-oauth-client.json"
+    ],
+    "deployment": [
+      "deployment/manifest.yaml",
+      "deployment/scripts/setup-hermes.sh",
+      "deployment/scripts/setup-artex.sh",
+      "deployment/scripts/setup-google-oauth.sh",
+      "deployment/scripts/start-services.sh",
+      "deployment/scripts/stop-services.sh",
+      "deployment/scripts/health-check.sh",
+      "deployment/scripts/load-artex-skills.sh",
+      "deployment/scripts/backup.sh",
+      "deployment/scripts/restore.sh"
+    ],
+    "docs": [
+      "deployment/docs/DEPLOYMENT.md",
+      "deployment/docs/ARTEX_SKILLS.md",
+      "deployment/docs/GOOGLE_CLIENT_AGENT.md",
+      "README.md",
+      "SETUP.md",
+      "RUNBOOK.md",
+      "SECURITY.md",
+      "API.md"
+    ]
+  },
+  "services": {
+    "frontend": { "port": 8080, "cmd": "npx serve web -p 8080" },
+    "hermesBridge": { "port": 8085, "cmd": "node hermes-bridge.js" },
+    "artexBackend": { "port": 8787, "cmd": "./artex/artex-server" },
+    "artexWeb": { "port": 3000, "cmd": "cd artex/web && npm run dev" },
+    "artexProxy": { "port": 8788, "cmd": "./artex/traffic-proxy" },
+    "postgres": { "port": 5432, "db": "artex", "user": "artex" }
+  },
+  "deploymentArtifacts": {
+    "full": "wire-desk-full-deployment-v2.0.1-final.zip (144MB)",
+    "manifest": "deployment/manifest.yaml"
+  },
+  "aiDiscovery": {
+    "startHere": "FILE_INDEX.json",
+    "frontendEntry": "web/index.html",
+    "apiManager": "web/ai-api-manager.js",
+    "orchestrator": "web/ai-agent-integrations.js::AgentOrchestrator",
+    "getOrchestrator": "window.getOrchestrator() or import { getOrchestrator } from './ai-agent-integrations.js'",
+    "getAIManager": "window.getAIManager() or import { getAIManager } from './ai-api-manager.js'",
+    "quickTest": "Navigate to Deploy & Auth > AI API Manager > Quick Test panel"
+  }
+}
