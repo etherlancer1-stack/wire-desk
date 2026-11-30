@@ -55,3 +55,4 @@ hermes-agent/.pytest_cache/
 
 # Wire Desk
 web/node_modules/
+artex/artex-server
