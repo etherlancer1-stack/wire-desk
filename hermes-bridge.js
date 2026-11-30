@@ -9,20 +9,22 @@ const http = require('http');
 const url = require('url');
 
 const PORT = 8085;
-const HERMES_PATH = '/workspace/app/hermes-agent';
-const ACTIVATE_SCRIPT = '/workspace/app/hermes-agent/activate';
+const HERMES_PATH = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes/hermes-agent';
 const HERMES_HOME = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes';
 const ARTEX_PATH = '/workspace/app/artex';
 
 const ENV = {
   ...process.env,
   HERMES_HOME,
-  PATH: '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.local/bin:' + process.env.PATH
+  PATH: '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.local/bin:' + 
+        '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes/installs/12e282e0766da254/environments/8b864f6dbe2c4323a626d4daeabc3147/venv/bin:' + 
+        process.env.PATH
 };
 
 function runHermesCommand(command, timeout = 60000) {
   return new Promise((resolve) => {
-    const fullCommand = `source ${ACTIVATE_SCRIPT} && ${command}`;
+    // Use the installed hermes command directly
+    const fullCommand = `${command}`;
     
     const child = spawn('bash', ['-c', fullCommand], {
       env: ENV,
@@ -524,31 +526,13 @@ Usage: hermes --model <provider/model> --provider <provider>`;
         try {
           const { message, model, provider, reasoning } = JSON.parse(body);
           
-          // Build the Hermes command for chat
-          let cmd = 'hermes';
+          // Build the Hermes command for chat using -z flag
+          let cmd = `hermes -z "${message.replace(/"/g, '\\"').replace(/'/g, "\\'")}"`;
           if (model) cmd += ` --model ${model}`;
           if (provider) cmd += ` --provider ${provider}`;
           if (reasoning === 'deep') cmd += ' --think';
           
-          // For non-interactive chat, we use a Python script approach
-          const pythonScript = `
-import asyncio
-import sys
-sys.path.insert(0, '${HERMES_PATH}')
-from run_agent import AIAgent
-import os
-
-os.environ['HERMES_HOME'] = '${HERMES_HOME}'
-
-async def main():
-    agent = AIAgent()
-    response = await agent.run('${message.replace(/'/g, "\\'").replace(/\n/g, '\\n')}')
-    print(response)
-
-asyncio.run(main())
-`;
-          
-          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 120000);
+          const result = await runHermesCommand(cmd, 120000);
           sendJson(res, result);
         } catch (e) {
           sendJson(res, { success: false, error: e.message }, 400);
