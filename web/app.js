@@ -1478,6 +1478,26 @@ const ThemeManager = {
 // Initialize theme on load
 document.addEventListener('DOMContentLoaded', () => {
   ThemeManager.init();
+  
+  // Initialize AI API Manager
+  if (typeof AIAPIManager !== 'undefined') {
+    window.aiManager = new AIAPIManager();
+    window.aiManager.initialize().then(() => {
+      console.log('[App] AI Manager initialized');
+    }).catch(e => {
+      console.error('[App] AI Manager init failed:', e);
+    });
+  }
+  
+  // Initialize Agent Orchestrator
+  if (typeof getOrchestrator !== 'undefined') {
+    getOrchestrator().then(orchestrator => {
+      window.agentOrchestrator = orchestrator;
+      console.log('[App] Agent Orchestrator initialized');
+    }).catch(e => {
+      console.error('[App] Orchestrator init failed:', e);
+    });
+  }
 });
 
 // Legacy function for backward compatibility
@@ -5238,6 +5258,15 @@ function renderDeploySection(container) {
         <div class="wire-deploy__grid" id="themeSettingsGrid"></div>
       </section>
 
+      <!-- AI API Manager Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 3 15 15 8 3 15 9"/><path d="M5.5 19.5a3.5 3.5 0 0 1 0-7"/><path d="M18.5 19.5a3.5 3.5 0 0 0 0-7"/></svg>
+          AI API Manager (Universal)
+        </h3>
+        <div class="wire-deploy__grid" id="aiApiManagerGrid"></div>
+      </section>
+
       <!-- Service Status Grid -->
       <section class="wire-deploy__section">
         <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">Service Orchestrator</h3>
@@ -5249,6 +5278,7 @@ function renderDeploySection(container) {
   renderGoogleOAuthPanel();
   renderGoogleClientAgentPanel();
   renderThemeSettingsPanel();
+  renderAIApiManagerPanel();
   renderServices();
   // Update periodically
   setInterval(() => {
@@ -5754,7 +5784,530 @@ console.log(greeting);</pre>
   `;
 }
 
+function renderAIApiManagerPanel() {
+  const grid = $('#aiApiManagerGrid');
+  if (!grid) return;
+
+  // Initialize AI Manager if not already
+  if (!window.aiManager) {
+    window.aiManager = new AIAPIManager();
+    window.aiManager.initialize().then(() => {
+      renderAIApiManagerPanel(); // Re-render after init
+    }).catch(e => {
+      console.error('[AI Manager] Init failed:', e);
+      grid.innerHTML = `<div class="wire-empty" style="padding:24px;"><p class="wire-empty__title">AI Manager Initialization Failed</p><p class="wire-empty__description">${e.message}</p></div>`;
+    });
+    grid.innerHTML = `<div class="wire-empty" style="padding:24px;"><div class="wire-spinner" style="margin:0 auto 16px;"></div><p class="wire-empty__title">Initializing AI Manager...</p><p class="wire-empty__description">Discovering providers and loading keys...</p></div>`;
+    return;
+  }
+
+  const manager = window.aiManager;
+  const status = manager.getProviderStatus();
+  const providers = Object.entries(status);
+
+  grid.innerHTML = `
+    <!-- Provider Status Overview -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 3 15 15 8 3 15 9"/><path d="M5.5 19.5a3.5 3.5 0 0 1 0-7"/><path d="M18.5 19.5a3.5 3.5 0 0 0 0-7"/></svg>
+          <span class="wire-service-card__name">Provider Status</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="window.aiManager.checkAllHealth(); showToast('Health check started', 'info'); setTimeout(renderAIApiManagerPanel, 3000);">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh
+          </button>
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="window.aiManager.saveKeysToStorage(); showToast('Keys saved to localStorage', 'success');">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Save Keys
+          </button>
+          <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="showAIKeyModal()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            Add Key
+          </button>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table class="wire-table" style="min-width:800px;">
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Status</th>
+              <th>Models</th>
+              <th>Keys</th>
+              <th>Requests</th>
+              <th>Errors</th>
+              <th>Base URL</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${providers.map(([id, s]) => `
+              <tr style="${s.healthy ? '' : 'opacity:0.6;'}">
+                <td>
+                  <strong>${s.name}</strong>
+                  <span class="wire-badge wire-badge--${s.healthy ? 'online' : 'offline'}" style="font-size:9px;margin-left:8px;">${s.healthy ? 'HEALTHY' : 'DOWN'}</span>
+                  ${id === manager.activeProvider ? '<span class="wire-badge" style="font-size:9px;margin-left:8px;background:var(--accent-primary);color:var(--text-inverse);">ACTIVE</span>' : ''}
+                </td>
+                <td>${s.healthy ? '<span style="color:var(--status-online);">●</span> Online' : '<span style="color:var(--offline);">●</span> Offline'}</td>
+                <td>${s.models}</td>
+                <td>${s.keys} key${s.keys !== 1 ? 's' : ''}</td>
+                <td>${s.requestCount}</td>
+                <td>${s.errorCount}</td>
+                <td style="font-family:var(--font-mono);font-size:11px;">${s.baseUrl || 'default'}</td>
+                <td>
+                  <div style="display:flex;gap:4px;">
+                    ${s.keys === 0 ? `
+                      <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="showAIKeyModal('${id}')">Add Key</button>
+                    ` : ''}
+                    ${id !== manager.activeProvider ? `
+                      <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="setActiveAIProvider('${id}')">Activate</button>
+                    ` : ''}
+                    <button class="wire-btn wire-btn--ghost wire-btn--sm" onclick="testAIProvider('${id}')">Test</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- Available Models -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span class="wire-service-card__name">Available Models</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" class="wire-input" id="modelSearch" placeholder="Filter models..." style="max-width:200px;font-size:11px;" oninput="filterAIModels(this.value)">
+          <select class="wire-select wire-input" id="modelProviderFilter" style="max-width:150px;font-size:11px;" onchange="filterAIModels()">
+            <option value="">All Providers</option>
+            ${providers.map(([id]) => `<option value="${id}">${id}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div id="modelList" style="max-height:400px;overflow-y:auto;">
+        ${renderModelList(manager.getAllModels())}
+      </div>
+    </article>
+
+    <!-- Agent Integrations -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="wire-service-card__name">Agent Integrations</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;">
+        <!-- Hermes -->
+        <div style="padding:16px;border:1px solid var(--border-1);background:var(--surface-1);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/></svg>
+            <strong>Hermes Agent</strong>
+            <span class="wire-badge wire-badge--online">58 Tools</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Autonomous security agent with shell, code analysis, web search, and OSINT capabilities.</p>
+          <div style="display:flex;gap:8px;">
+            <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testHermesAI()">Test Chat</button>
+            <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="navigateTo('chat'); showToast('Use Hermes in Chat section', 'info');">Open in Chat</button>
+          </div>
+        </div>
+
+        <!-- ARTEX -->
+        <div style="padding:16px;border:1px solid var(--border-1);background:var(--surface-1);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/></svg>
+            <strong>ARTEX Platform</strong>
+            <span class="wire-badge wire-badge--online">9 Skills</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Security orchestration with API recon, traffic analysis, code audit, and interception.</p>
+          <div style="display:flex;gap:8px;">
+            <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testArtexAI()">Test Skills</button>
+            <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="window.open('http://localhost:3000','_blank')">Web Dashboard</button>
+          </div>
+        </div>
+
+        <!-- Google Client Agent -->
+        <div style="padding:16px;border:1px solid var(--border-1);background:var(--surface-1);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            <strong>Google Client Agent</strong>
+            <span class="wire-badge wire-badge--online">80+ Services</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Browser automation for Gmail, Drive, Cloud Console, and Google Workspace.</p>
+          <div style="display:flex;gap:8px;">
+            <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testGoogleClientAI()">Test Automation</button>
+            <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="navigateTo('deploy'); showToast('Configure in Google Client Agent panel', 'info');">Configure</button>
+          </div>
+        </div>
+
+        <!-- Custom Agents -->
+        <div style="padding:16px;border:1px solid var(--border-1);background:var(--surface-1);">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <strong>Custom Agents</strong>
+            <span class="wire-badge wire-badge--online">5 Templates</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Bug Bounty Hunter, Rust Architect, OSINT Investigator, Technical Writer, Code Reviewer.</p>
+          <div style="display:flex;gap:8px;">
+            <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="showCreateAgentModal()">Create Agent</button>
+            <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="listCustomAgents()">List Agents</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Quick Test -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 3 15 15 8 3 15 9"/></svg>
+          <span class="wire-service-card__name">Quick Test</span>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Test the unified AI system with a quick completion.</p>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="wire-label">Prompt</label>
+          <textarea class="wire-textarea" id="aiTestPrompt" rows="4" placeholder="Enter test prompt...">Write a Python function to check if a domain has valid DNS records and return the IP addresses.</textarea>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label class="wire-label" style="margin:0;">Model:</label>
+            <select class="wire-select wire-input" id="aiTestModel" style="min-width:200px;font-size:11px;">
+              ${manager.getAllModels().map(m => `<option value="${m.id}" ${m.provider === manager.activeProvider ? 'selected' : ''}>${m.id} (${m.provider})</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label class="wire-label" style="margin:0;">Temp:</label>
+            <input type="range" id="aiTestTemp" min="0" max="2" step="0.1" value="0.7" style="width:100px;">
+            <span id="aiTestTempVal" style="font-size:11px;color:var(--text-muted);min-width:30px;">0.7</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label class="wire-label" style="margin:0;">Stream:</label>
+            <input type="checkbox" id="aiTestStream" checked style="width:16px;height:16px;accent-color:var(--accent-primary);">
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="runAITest()">Run Test</button>
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="runAITestStream()">Stream Test</button>
+        </div>
+        <div id="aiTestResult" style="display:none;padding:12px;background:var(--surface-1);border:1px solid var(--border-1);font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;max-height:300px;overflow-y:auto;"></div>
+      </div>
+    </article>
+  `;
+
+  // Add event listeners
+  $('#aiTestTemp')?.addEventListener('input', (e) => {
+    $('#aiTestTempVal').textContent = e.target.value;
+  });
+}
+
+function renderModelList(models) {
+  if (!models.length) return '<div class="wire-empty" style="padding:24px;"><p>No models available</p></div>';
+
+  return models.map(m => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border-1);">
+      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
+        <span class="wire-badge" style="font-size:9px;background:var(--surface-2);border:1px solid var(--border-1);">${m.provider}</span>
+        <span style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.id}</span>
+        ${m.contextLength ? `<span style="font-size:10px;color:var(--text-muted);">${m.contextLength.toLocaleString()} ctx</span>` : ''}
+      </div>
+      <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="selectAIModel('${m.id}')" title="Select as default">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+
+function filterAIModels() {
+  const search = $('#modelSearch')?.value?.toLowerCase() || '';
+  const provider = $('#modelProviderFilter')?.value || '';
+  const models = window.aiManager?.getAllModels() || [];
+
+  const filtered = models.filter(m => {
+    const matchSearch = !search || m.id.toLowerCase().includes(search);
+    const matchProvider = !provider || m.provider === provider;
+    return matchSearch && matchProvider;
+  });
+
+  $('#modelList').innerHTML = renderModelList(filtered);
+}
+
+function setActiveAIProvider(id) {
+  if (window.aiManager) {
+    window.aiManager.setActiveProvider(id);
+    showToast(`Active provider: ${id}`, 'success');
+    renderAIApiManagerPanel();
+  }
+}
+
+async function testAIProvider(id) {
+  showToast(`Testing ${id}...`, 'info');
+  try {
+    await window.aiManager.checkProviderHealth(id);
+    showToast(`${id}: ${window.aiManager.providers.get(id)?.healthy ? 'Healthy' : 'Failed'}`, window.aiManager.providers.get(id)?.healthy ? 'success' : 'error');
+    renderAIApiManagerPanel();
+  } catch (e) {
+    showToast(`${id} test failed: ${e.message}`, 'error');
+  }
+}
+
+function selectAIModel(modelId) {
+  if (window.aiManager) {
+    const model = window.aiManager.findModel(modelId);
+    if (model) {
+      window.aiManager.setActiveProvider(model.provider);
+      State.model = modelId;
+      $('#modelSelect').value = modelId;
+      showToast(`Default model: ${modelId}`, 'success');
+    }
+  }
+}
+
+function showAIKeyModal(providerId = '') {
+  const providers = Object.entries(AI_PROVIDERS);
+  const modalHtml = `
+    <div class="wire-modal-overlay open" id="aiKeyModal" onclick="event.target===this && closeAIKeyModal()">
+      <div class="wire-modal" style="max-width:500px;">
+        <header class="wire-modal__header">
+          <h3 class="wire-modal__title">Add API Key</h3>
+          <button class="wire-modal__close" onclick="closeAIKeyModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </header>
+        <div class="wire-modal__body" style="display:flex;flex-direction:column;gap:16px;">
+          <div class="wire-form-group">
+            <label class="wire-label">Provider</label>
+            <select class="wire-select wire-input" id="keyProvider">${providers.map(([id, c]) => `<option value="${id}" ${id === providerId ? 'selected' : ''}>${c.name}</option>`).join('')}</select>
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">API Key</label>
+            <input type="password" class="wire-input" id="keyValue" placeholder="Enter API key...">
+          </div>
+          <div class="wire-form-group">
+            <label class="wire-label">
+              <input type="checkbox" id="keySaveLocal" checked style="margin-right:8px;width:16px;height:16px;accent-color:var(--accent-primary);">
+              Save to localStorage
+            </label>
+          </div>
+          <div class="wire-form-group" id="customUrlGroup" style="display:none;">
+            <label class="wire-label">Custom Base URL (optional)</label>
+            <input type="url" class="wire-input" id="customBaseUrl" placeholder="https://api.example.com/v1">
+          </div>
+        </div>
+        <footer class="wire-modal__footer">
+          <button class="wire-btn wire-btn--secondary" onclick="closeAIKeyModal()">Cancel</button>
+          <button class="wire-btn wire-btn--primary" onclick="saveAIKey()">Save Key</button>
+        </footer>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+  $('#keyProvider').addEventListener('change', (e) => {
+    const provider = AI_PROVIDERS[e.target.value];
+    $('#customUrlGroup').style.display = provider && provider.baseUrl ? 'block' : 'none';
+    if (provider && provider.baseUrl) {
+      $('#customBaseUrl').placeholder = provider.baseUrl;
+    }
+  });
+
+  // Trigger change for initial provider
+  if (providerId) {
+    $('#keyProvider').dispatchEvent(new Event('change'));
+  }
+}
+
+function closeAIKeyModal() {
+  const modal = $('#aiKeyModal');
+  if (modal) modal.remove();
+}
+
+function saveAIKey() {
+  const providerId = $('#keyProvider').value;
+  const key = $('#keyValue').value;
+  const saveLocal = $('#keySaveLocal').checked;
+  const customUrl = $('#customBaseUrl').value;
+
+  if (!providerId || !key) {
+    showToast('Provider and key required', 'error');
+    return;
+  }
+
+  window.aiManager.addKey(providerId, key, 'manual', { customUrl });
+  if (saveLocal) window.aiManager.saveKeysToStorage();
+  if (customUrl) window.aiManager.setProviderBaseUrl(providerId, customUrl);
+
+  closeAIKeyModal();
+  renderAIApiManagerPanel();
+  showToast(`Key added for ${providerId}`, 'success');
+}
+
+// Test functions
+async function testHermesAI() {
+  showToast('Testing Hermes...', 'info');
+  try {
+    const orchestrator = await getOrchestrator();
+    const result = await orchestrator.getHermes().chat('Hello, what tools do you have available?');
+    showToast('Hermes responded', 'success');
+    console.log('[Hermes Test]', result);
+  } catch (e) {
+    showToast(`Hermes test failed: ${e.message}`, 'error');
+  }
+}
+
+async function testArtexAI() {
+  showToast('Testing ARTEX...', 'info');
+  try {
+    const orchestrator = await getOrchestrator();
+    const result = await orchestrator.getArtex().chat('What skills do you have?');
+    showToast('ARTEX responded', 'success');
+    console.log('[ARTEX Test]', result);
+  } catch (e) {
+    showToast(`ARTEX test failed: ${e.message}`, 'error');
+  }
+}
+
+async function testGoogleClientAI() {
+  showToast('Testing Google Client Agent...', 'info');
+  try {
+    const orchestrator = await getOrchestrator();
+    const result = await orchestrator.getGoogleClient().chat('What Google services can you automate?');
+    showToast('Google Client responded', 'success');
+    console.log('[Google Client Test]', result);
+  } catch (e) {
+    showToast(`Google Client test failed: ${e.message}`, 'error');
+  }
+}
+
+function listCustomAgents() {
+  if (window.aiManager) {
+    const orchestrator = window.aiManager; // Would need orchestrator
+    // For now just show template list
+    const templates = [
+      { id: 'bug-bounty-hunter', name: 'Bug Bounty Hunter', desc: 'Autonomous recon, vuln validation, report generation' },
+      { id: 'rust-architect', name: 'Rust Architect', desc: 'Systems design, performance optimization, unsafe audit' },
+      { id: 'osint-investigator', name: 'OSINT Investigator', desc: 'Passive intel, correlation, attribution mapping' },
+      { id: 'technical-writer', name: 'Technical Writer', desc: 'Docs, runbooks, post-incident reports' },
+      { id: 'code-reviewer', name: 'Code Reviewer', desc: 'Security-focused code review, architecture analysis' }
+    ];
+
+    const modalHtml = `
+      <div class="wire-modal-overlay open" id="agentListModal" onclick="event.target===this && closeAgentListModal()">
+        <div class="wire-modal" style="max-width:600px;">
+          <header class="wire-modal__header">
+            <h3 class="wire-modal__title">Custom Agent Templates</h3>
+            <button class="wire-modal__close" onclick="closeAgentListModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          </header>
+          <div class="wire-modal__body">
+            ${templates.map(t => `
+              <div style="padding:16px;border:1px solid var(--border-1);margin-bottom:12px;background:var(--surface-1);">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                  <div>
+                    <strong>${t.name}</strong>
+                    <p style="font-size:12px;color:var(--text-secondary);margin:4px 0;">${t.desc}</p>
+                  </div>
+                  <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="createCustomAgent('${t.id}')">Create</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <footer class="wire-modal__footer">
+            <button class="wire-btn wire-btn--secondary" onclick="closeAgentListModal()">Close</button>
+          </footer>
+        </div>
+      </div>
+    `;
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+  }
+}
+
+function closeAgentListModal() {
+  const modal = $('#agentListModal');
+  if (modal) modal.remove();
+}
+
+function showCreateAgentModal() {
+  listCustomAgents(); // Reuse the list modal for now
+}
+
+async function createCustomAgent(templateId) {
+  closeAgentListModal();
+  showToast(`Creating ${templateId} agent...`, 'info');
+  try {
+    const orchestrator = await getOrchestrator();
+    const agent = await orchestrator.createAgent(templateId);
+    showToast(`Agent created: ${agent.id}`, 'success');
+    console.log('[Custom Agent]', agent);
+  } catch (e) {
+    showToast(`Agent creation failed: ${e.message}`, 'error');
+  }
+}
+
+async function runAITest() {
+  const prompt = $('#aiTestPrompt').value;
+  const model = $('#aiTestModel').value;
+  const temperature = parseFloat($('#aiTestTemp').value);
+  const stream = $('#aiTestStream').checked;
+
+  const resultDiv = $('#aiTestResult');
+  resultDiv.style.display = 'block';
+  resultDiv.textContent = 'Running...';
+
+  try {
+    const manager = window.aiManager;
+    const result = await manager.chatCompletion({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      temperature,
+      stream: false
+    });
+
+    resultDiv.textContent = JSON.stringify(result, null, 2);
+    showToast('Test completed', 'success');
+  } catch (e) {
+    resultDiv.textContent = `Error: ${e.message}`;
+    showToast(`Test failed: ${e.message}`, 'error');
+  }
+}
+
+async function runAITestStream() {
+  const prompt = $('#aiTestPrompt').value;
+  const model = $('#aiTestModel').value;
+  const temperature = parseFloat($('#aiTestTemp').value);
+
+  const resultDiv = $('#aiTestResult');
+  resultDiv.style.display = 'block';
+  resultDiv.textContent = 'Streaming...\n\n';
+
+  try {
+    const manager = window.aiManager;
+    let fullContent = '';
+
+    for await (const chunk of manager.chatCompletion({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      temperature,
+      stream: true
+    })) {
+      fullContent += chunk.content;
+      resultDiv.textContent = fullContent;
+      resultDiv.scrollTop = resultDiv.scrollHeight;
+    }
+
+    showToast('Stream completed', 'success');
+  } catch (e) {
+    resultDiv.textContent = `Error: ${e.message}`;
+    showToast(`Stream failed: ${e.message}`, 'error');
+  }
+}
+
 async function testGoogleAPI(service) {
+  showToast(`Testing ${service} API...`, 'info');
   showToast(`Testing ${service} API...`, 'info');
   try {
     let result;
