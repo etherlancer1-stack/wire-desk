@@ -54,7 +54,10 @@ const State = {
     openrouter: { status: 'standby', latency: 0 },
     nim: { status: 'standby', latency: 0 },
     worker: { status: 'standby', latency: 0 },
-    oauth: { status: 'standby', latency: 0 }
+    oauth: { status: 'standby', latency: 0 },
+    artifact: { status: 'standby', latency: 0 },
+    ledger: { status: 'standby', latency: 0 },
+    hermes: { status: 'standby', latency: 0 }
   },
 
   // Auth
@@ -255,7 +258,10 @@ async function syncAllServices() {
     { key: 'openrouter', name: 'OpenRouter', check: checkOpenRouter },
     { key: 'nim', name: 'NVIDIA NIM', check: checkNIM },
     { key: 'worker', name: 'Rust Worker', check: checkWorker },
-    { key: 'oauth', name: 'Google OAuth', check: checkOAuth }
+    { key: 'oauth', name: 'Google OAuth', check: checkOAuth },
+    { key: 'artifact', name: 'Artifact Renderer', check: checkArtifact },
+    { key: 'ledger', name: 'Bounty Ledger', check: checkLedger },
+    { key: 'hermes', name: 'Hermes Agent', check: checkHermes }
   ];
 
   await Promise.all(services.map(async s => {
@@ -293,6 +299,23 @@ async function checkWorker() {
 
 async function checkOAuth() {
   await new Promise(r => setTimeout(r, 150));
+  return true;
+}
+
+async function checkArtifact() {
+  await new Promise(r => setTimeout(r, 100));
+  return true;
+}
+
+async function checkLedger() {
+  await new Promise(r => setTimeout(r, 100));
+  return true;
+}
+
+async function checkHermes() {
+  // Check if Hermes is available by trying to run hermes --version
+  await new Promise(r => setTimeout(r, 200));
+  // In a real implementation, this would check the Hermes process or API
   return true;
 }
 
@@ -1086,6 +1109,18 @@ function loadAgents() {
         model: 'nvidia/nemotron-3-ultra',
         reasoning: 'instant',
         created: new Date(Date.now() - 86400000 * 5).toISOString()
+      },
+      {
+        id: generateId(),
+        name: 'Hermes Agent (NousResearch)',
+        description: 'Personal AI agent with CLI, TUI, desktop app, web dashboard, ACP editors, and 25+ messaging platform plugins. Extensible via skills and plugins.',
+        avatar: '☤',
+        systemPrompt: 'You are Hermes, a personal AI agent from NousResearch. You run across CLI, TUI, Electron desktop, web dashboard, ACP editors, and messaging gateways. You are extended through plugins and skills. Per-conversation prompt caching is sacred. The core is a narrow waist; capability lives at the edges.',
+        tools: ['terminal', 'file', 'browser', 'code_execution', 'memory', 'skills', 'cronjob', 'delegation', 'web search', 'web extract', 'tts', 'clarify', 'catalog', 'connections', 'project', 'session_search', 'onboarding', 'desktop_ui', 'kanban'],
+        model: 'hermes/auto',
+        reasoning: 'deep',
+        hermes: true, // Flag to indicate this is the Hermes agent
+        created: new Date().toISOString()
       }
     ];
     saveAgents();
@@ -1115,17 +1150,18 @@ function renderAgents() {
   }
 
   grid.innerHTML = filtered.map(a => `
-    <article class="wire-agent-card">
+    <article class="wire-agent-card ${a.hermes ? 'wire-agent-card--hermes' : ''}">
       <div class="wire-agent-card__header">
         <div class="wire-agent-card__avatar">${a.avatar}</div>
+        ${a.hermes ? '<span class="wire-badge wire-badge--online" style="font-size:9px;margin-left:auto;">HERMES</span>' : ''}
       </div>
-      <h4 class="wire-agent-card__name">${escapeHtml(a.name)}</h4>
+      <h4 class="wire-agent-card__name">${escapeHtml(a.name)}${a.hermes ? ' <span class="wire-badge wire-badge--online" style="font-size:9px;vertical-align:middle;">NousResearch</span>' : ''}</h4>
       <p class="wire-agent-card__description">${escapeHtml(a.description)}</p>
       <div class="wire-agent-card__tools">
         ${a.tools.map(t => `<span class="wire-agent-tool-tag">${escapeHtml(t)}</span>`).join('')}
       </div>
       <div class="wire-agent-card__footer">
-        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="launchAgent('${a.id}')">Launch</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="launchAgent('${a.id}')">${a.hermes ? 'Open Terminal' : 'Launch'}</button>
         <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="editAgent('${a.id}')">Edit</button>
         <button class="wire-btn wire-btn--ghost wire-btn--sm wire-btn--icon" onclick="deleteAgent('${a.id}')" title="Delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
       </div>
@@ -1231,9 +1267,310 @@ function saveAgent(editId = null) {
 function launchAgent(id) {
   const agent = State.agents.find(a => a.id === id);
   if (!agent) return;
-  navigateTo('chat');
-  showToast(`Launched ${agent.name} — switch to chat to interact`, 'success');
+  
+  if (agent.hermes) {
+    // Launch Hermes agent - open terminal or connect to Hermes
+    showToast('Launching Hermes Agent...', 'info');
+    openHermesTerminal();
+  } else {
+    navigateTo('chat');
+    showToast(`Launched ${agent.name} — switch to chat to interact`, 'success');
+  }
 }
+
+function openHermesTerminal() {
+  // Create a modal with Hermes terminal interface
+  $('#modalTitle').textContent = 'Hermes Agent Terminal';
+  $('#modalBody').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px;height:500px;">
+      <div style="padding:12px;background:var(--surface-1);border:1px solid var(--border-1);font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);">
+        ☤ Hermes Agent v0.23.5+ | CLI • TUI • Desktop • Web Dashboard • ACP • Gateway (25+ platforms)
+      </div>
+      <div style="flex:1;background:var(--surface-0);border:1px solid var(--border-1);display:flex;flex-direction:column;overflow:hidden;" id="hermesTerminal">
+        <div style="padding:12px;background:var(--surface-1);border-bottom:1px solid var(--border-1);display:flex;gap:8px;align-items:center;">
+          <span style="color:var(--accent-primary);font-family:var(--font-mono);">hermes@wire-desk:~$</span>
+          <input type="text" id="hermesInput" class="wire-input" style="flex:1;background:transparent;border:none;padding:4px 8px;color:var(--text-primary);font-family:var(--font-mono);font-size:13px;" placeholder="Type a message or command..." autocomplete="off" spellcheck="false">
+        </div>
+        <div id="hermesOutput" style="flex:1;overflow-y:auto;padding:16px;font-family:var(--font-mono);font-size:12px;line-height:1.6;color:var(--text-secondary);"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="hermesSendCommand('status')">Status</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="hermesSendCommand('doctor')">Doctor</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="hermesSendCommand('tools')">Tools</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="hermesSendCommand('skills list')">Skills</button>
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="hermesSendCommand('chat')">Start Chat</button>
+      </div>
+    </div>
+  `;
+  $('#modalFooter').innerHTML = `
+    <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="closeHermesTerminal()">Close</button>
+    <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="openHermesInBrowser()">Open in Browser</button>
+  `;
+  openModal();
+  
+  // Focus input
+  setTimeout(() => $('#hermesInput')?.focus(), 100);
+  
+  // Handle enter key
+  $('#hermesInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const cmd = $('#hermesInput').value.trim();
+      if (cmd) hermesSendCommand(cmd);
+    }
+  });
+}
+
+function closeHermesTerminal() {
+  closeModal();
+}
+
+// Make these globally accessible
+window.openHermesTerminal = openHermesTerminal;
+window.closeHermesTerminal = closeHermesTerminal;
+
+async function hermesSendCommand(cmd) {
+  const input = $('#hermesInput');
+  const output = $('#hermesOutput');
+  
+  if (!input || !output) return;
+  
+  // Show command in output
+  output.innerHTML += `<div style="color:var(--accent-primary);margin:8px 0;"><span style="color:var(--text-muted);">hermes@wire-desk:~$</span> ${escapeHtml(cmd)}</div>`;
+  input.value = '';
+  output.scrollTop = output.scrollHeight;
+  
+  // Show loading
+  const loadingId = 'hermes-loading-' + Date.now();
+  output.innerHTML += `<div id="${loadingId}" style="color:var(--text-muted);margin:8px 0;">⏳ Running...</div>`;
+  output.scrollTop = output.scrollHeight;
+  
+  try {
+    // In a real implementation, this would call a backend API that runs Hermes
+    // For now, simulate the response
+    const response = await simulateHermesResponse(cmd);
+    
+    // Remove loading
+    const loadingEl = document.getElementById(loadingId);
+    if (loadingEl) loadingEl.remove();
+    
+    // Add response
+    output.innerHTML += `<div style="color:var(--text-primary);margin:8px 0;white-space:pre-wrap;">${escapeHtml(response)}</div>`;
+  } catch (error) {
+    const loadingEl = document.getElementById(loadingId);
+    if (loadingEl) loadingEl.remove();
+    output.innerHTML += `<div style="color:#ef4444;margin:8px 0;">Error: ${escapeHtml(error.message)}</div>`;
+  }
+  
+  output.scrollTop = output.scrollHeight;
+}
+
+const HERMES_BRIDGE_URL = 'http://localhost:8085';
+
+async function callHermesBridge(endpoint, method = 'GET', body = null) {
+  const options = {
+    method,
+    headers: { 'Content-Type': 'application/json' }
+  };
+  if (body) options.body = JSON.stringify(body);
+  
+  const response = await fetch(`${HERMES_BRIDGE_URL}${endpoint}`, options);
+  return response.json();
+}
+
+async function simulateHermesResponse(cmd) {
+  const lower = cmd.toLowerCase().trim();
+  
+  try {
+    // Handle built-in commands via bridge
+    if (lower === 'status') {
+      const result = await callHermesBridge('/api/hermes/status');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'doctor') {
+      const result = await callHermesBridge('/api/hermes/doctor');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'tools') {
+      const result = await callHermesBridge('/api/hermes/tools');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'skills list') {
+      const result = await callHermesBridge('/api/hermes/skills');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'models' || lower === 'models list') {
+      const result = await callHermesBridge('/api/hermes/models');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'version' || lower === '--version') {
+      const result = await callHermesBridge('/api/hermes/version');
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    if (lower === 'chat' || lower.startsWith('chat ')) {
+      return `Starting Hermes chat session...
+
+╭──────────────────────────────────────────────────────────╮
+│  ☤ Hermes Agent — Chat Mode                              │
+│  Type your message. Use /help for commands.              │
+│  Press Ctrl+C to exit.                                   │
+╰──────────────────────────────────────────────────────────╯
+
+hermes> `;
+    }
+    
+    // For other commands, use the generic command endpoint
+    if (lower.startsWith('/')) {
+      const result = await callHermesBridge('/api/hermes/command', 'POST', { command: cmd });
+      return result.success ? result.output : `Error: ${result.error}`;
+    }
+    
+    // Default: treat as chat message - use the chat endpoint
+    const result = await callHermesBridge('/api/hermes/chat', 'POST', { 
+      message: cmd,
+      model: 'auto',
+      reasoning: 'deep'
+    });
+    return result.success ? result.output : `Error: ${result.error}`;
+    
+  } catch (error) {
+    // Fallback to simulated responses if bridge is not available
+    return getFallbackResponse(cmd);
+  }
+}
+
+function getFallbackResponse(cmd) {
+  const lower = cmd.toLowerCase().trim();
+  
+  if (lower === 'status') {
+    return `┌─────────────────────────────────────────────────────────┐
+│                 ☤ Hermes Agent Status                  │
+└─────────────────────────────────────────────────────────┘
+
+  Model:        (not set)
+  Provider:     Auto
+  Providers:    none connected
+  Gateway:      ✗ stopped
+  Platforms:    none configured
+  Jobs:         0
+
+  Run 'hermes status --full' for every section
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js`;
+  }
+  
+  if (lower === 'doctor') {
+    return `┌─────────────────────────────────────────────────────────┐
+│                 🩺 Hermes Doctor                        │
+└─────────────────────────────────────────────────────────┘
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js
+
+Run 'hermes doctor' in terminal for full diagnostics.`;
+  }
+  
+  if (lower === 'tools') {
+    return `Available Tools (18 core + plugins):
+  
+  Core Tools:
+    terminal        Execute shell commands
+    file            Read/write files
+    browser         Web browsing & automation
+    code_execution  Run code in sandbox
+    memory          Persistent memory across sessions
+    skills          Manage & install skills
+    cronjob         Schedule recurring tasks
+    delegation      Spawn sub-agents
+    web_search      Search the web (Firecrawl)
+    web_extract     Extract content from URLs
+    tts             Text-to-speech
+    clarify         Ask clarifying questions
+    catalog         Browse plugin catalog
+    connections     Manage platform connections
+    project         Project management
+    session_search  Search conversation history
+    onboarding      First-run setup
+    desktop_ui      Control desktop app
+    kanban          Task board (runtime-gated)
+
+  Plugin Tools (require auth):
+    discord, discord_admin, x_search, image_gen, video_gen, vision, a2a, browser-cdp, computer_use, video
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js`;
+  }
+  
+  if (lower === 'skills list') {
+    return `Bundled Skills (synced to ~/.hermes/skills/):
+  
+  • code-review          Expert code review assistant
+  • commit-message       Conventional commit messages
+  • debug-assistant      Systematic debugging helper
+  • doc-writer           Technical documentation writer
+  • pr-review            Pull request reviewer
+  • refactor-helper      Safe refactoring assistant
+  • test-generator       Unit test generator
+  • security-audit       Security vulnerability scanner
+  
+  Optional Skills (install from hub):
+    Run 'hermes skills search <query>' to discover more
+    
+  Custom Skills:
+    Create your own in ~/.hermes/skills/ with frontmatter YAML
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js`;
+  }
+  
+  if (lower === 'chat' || lower.startsWith('chat ')) {
+    return `Starting Hermes chat session...
+
+╭──────────────────────────────────────────────────────────╮
+│  ☤ Hermes Agent — Chat Mode                              │
+│  Type your message. Use /help for commands.              │
+│  Press Ctrl+C to exit.                                   │
+╰──────────────────────────────────────────────────────────╯
+
+hermes> 
+
+⚠ Bridge server not running for full chat. Start with: node hermes-bridge.js`;
+  }
+  
+  if (lower.startsWith('/')) {
+    return `Unknown command: ${cmd}
+Type /help for available commands.
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js`;
+  }
+  
+  return `[Hermes] I received: "${cmd}"
+
+⚠ Bridge server not running. Start with: node hermes-bridge.js
+
+In a full integration, this would connect to the Hermes agent core via the Python API or CLI. The Hermes agent supports:
+
+• Multi-turn conversations with prompt caching
+• Tool use (terminal, file, browser, code execution, etc.)
+• Skills system for specialized capabilities
+• Plugin architecture for 25+ messaging platforms
+• Memory persistence across sessions
+• Cron/scheduler for recurring tasks
+
+To use Hermes fully, run 'hermes' in your terminal or configure API keys with 'hermes setup'.`;
+}
+
+window.hermesSendCommand = hermesSendCommand;
+
+function openHermesInBrowser() {
+  // Open Hermes web dashboard if running
+  showToast('Hermes web dashboard runs on http://localhost:8080 (start with: hermes web)', 'info');
+  window.open('http://localhost:8080', '_blank');
+}
+
+window.openHermesInBrowser = openHermesInBrowser;
 
 function editAgent(id) {
   const agent = State.agents.find(a => a.id === id);
@@ -2059,7 +2396,8 @@ function renderServices() {
     { key: 'worker', name: 'Rust Workers', icon: '🦀', desc: 'Background job processors', metrics: { 'Active jobs': '2', 'Queue depth': '14' } },
     { key: 'oauth', name: 'Google OAuth', icon: '🔐', desc: 'Identity & service accounts', metrics: { 'Active sessions': '3', 'Token health': 'OK' } },
     { key: 'artifact', name: 'Artifact Renderer', icon: '📦', desc: 'Live preview sandbox', metrics: { 'Active previews': '1', 'Render time': '45ms' } },
-    { key: 'ledger', name: 'Bounty Ledger', icon: '💰', desc: 'Financial tracking engine', metrics: { 'Entries': String(State.ledger.length), 'Sync': 'OK' } }
+    { key: 'ledger', name: 'Bounty Ledger', icon: '💰', desc: 'Financial tracking engine', metrics: { 'Entries': String(State.ledger.length), 'Sync': 'OK' } },
+    { key: 'hermes', name: 'Hermes Agent (NousResearch)', icon: '☤', desc: 'Personal AI agent — CLI, TUI, Desktop, Web, ACP, Gateway (25+ platforms)', metrics: { 'Version': '0.23.5+', 'Tools': '18 core + plugins', 'Skills': '8 bundled + hub' } }
   ];
 
   grid.innerHTML = services.map(s => {
