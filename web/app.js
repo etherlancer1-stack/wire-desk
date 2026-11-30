@@ -2258,12 +2258,78 @@ function loadTools() {
     { id: 'lldb', name: 'LLDB', category: 'DEBUG', description: 'LLVM Debugger', installed: true, tags: ['debug', 'native'] },
     { id: 'strace', name: 'strace', category: 'DEBUG', description: 'System call tracer', installed: true, tags: ['syscall', 'trace'] },
     { id: 'ltrace', name: 'ltrace', category: 'DEBUG', description: 'Library call tracer', installed: true, tags: ['libcall', 'trace'] },
-    { id: 'bpftrace', name: 'bpftrace', category: 'DEBUG', description: 'eBPF tracing language', installed: false, tags: ['ebpf', 'kernel', 'trace'] }
+    { id: 'bpftrace', name: 'bpftrace', category: 'DEBUG', description: 'eBPF tracing language', installed: false, tags: ['ebpf', 'kernel', 'trace'] },
+
+    // HERMES AGENT TOOLS (NousResearch)
+    // Core System Tools
+    { id: 'hermes-terminal', name: 'Hermes Terminal', category: 'HERMES', description: 'Execute shell commands in isolated environment', installed: true, tags: ['shell', 'command', 'process', 'background'] },
+    { id: 'hermes-process-manage', name: 'Hermes Process Manager', category: 'HERMES', description: 'Manage background processes, list, kill, read output', installed: true, tags: ['process', 'daemon', 'manage', 'handoff'] },
+    { id: 'hermes-read-file', name: 'Hermes Read File', category: 'HERMES', description: 'Read files with change tracking and preview', installed: true, tags: ['file', 'read', 'preview', 'tracking'] },
+    { id: 'hermes-write-file', name: 'Hermes Write File', category: 'HERMES', description: 'Write files with fuzzy patching and guards', installed: true, tags: ['file', 'write', 'patch', 'fuzzy'] },
+    { id: 'hermes-patch', name: 'Hermes Patch', category: 'HERMES', description: 'Apply fuzzy-matched patches to files', installed: true, tags: ['patch', 'diff', 'fuzzy', 'edit'] },
+    { id: 'hermes-search-files', name: 'Hermes Search Files', category: 'HERMES', description: 'Search content and filenames across workspace', installed: true, tags: ['search', 'grep', 'find', 'content'] },
+
+    // Web Research Tools
+    { id: 'hermes-web-search', name: 'Hermes Web Search', category: 'HERMES', description: 'AI-native web search via Firecrawl/Exa/Parallel', installed: true, tags: ['search', 'web', 'firecrawl', 'exa', 'parallel'] },
+    { id: 'hermes-web-extract', name: 'Hermes Web Extract', category: 'HERMES', description: 'Extract full content from any URL', installed: true, tags: ['extract', 'scrape', 'content', 'url'] },
+
+    // Browser Automation
+    { id: 'hermes-browser-exec', name: 'Hermes Browser Exec', category: 'HERMES', description: 'Drive real browser over CDP (navigate, click, type, extract)', installed: true, tags: ['browser', 'cdp', 'automation', 'chromium', 'playwright'] },
+    { id: 'hermes-browser-cdp', name: 'Hermes Browser CDP', category: 'HERMES', description: 'Raw Chrome DevTools Protocol access', installed: true, tags: ['cdp', 'debug', 'protocol', 'raw'] },
+    { id: 'hermes-browser-dialog', name: 'Hermes Browser Dialog', category: 'HERMES', description: 'Handle browser dialogs (alerts, confirms, prompts)', installed: true, tags: ['dialog', 'alert', 'automation'] },
+    { id: 'hermes-browser-vault', name: 'Hermes Browser Vault', category: 'HERMES', description: 'Manage real-profile logins and cookies', installed: true, tags: ['vault', 'login', 'cookies', 'session'] },
+
+    // Vision & Creative
+    { id: 'hermes-vision-analyze', name: 'Hermes Vision Analyze', category: 'HERMES', description: 'Analyze images with multimodal models', installed: true, tags: ['vision', 'image', 'multimodal', 'analyze'] },
+    { id: 'hermes-image-generate', name: 'Hermes Image Generate', category: 'HERMES', description: 'Generate images via FAL/DALL-E/Midjourney', installed: true, tags: ['image', 'generate', 'fal', 'dalle', 'creative'] },
+    { id: 'hermes-video-analyze', name: 'Hermes Video Analyze', category: 'HERMES', description: 'Video analysis and understanding (opt-in)', installed: false, tags: ['video', 'analyze', 'multimodal'] },
+    { id: 'hermes-video-generate', name: 'Hermes Video Generate', category: 'HERMES', description: 'Text-to-video and image-to-video generation', installed: false, tags: ['video', 'generate', 'text-to-video'] },
+
+    // Code Execution & Delegation
+    { id: 'hermes-execute-code', name: 'Hermes Execute Code', category: 'HERMES', description: 'Run Python scripts that call tools programmatically', installed: true, tags: ['python', 'code', 'execution', 'sandbox', 'tools'] },
+    { id: 'hermes-delegate-task', name: 'Hermes Delegate Task', category: 'HERMES', description: 'Spawn sub-agents with isolated context for complex subtasks', installed: true, tags: ['delegation', 'subagent', 'parallel', 'orchestration'] },
+
+    // Memory & Knowledge
+    { id: 'hermes-memory', name: 'Hermes Memory', category: 'HERMES', description: 'Persistent memory across sessions (notes + user profile)', installed: true, tags: ['memory', 'persistent', 'notes', 'profile'] },
+    { id: 'hermes-session-search', name: 'Hermes Session Search', category: 'HERMES', description: 'Search and recall past conversations with summarization', installed: true, tags: ['search', 'history', 'conversation', 'summarize'] },
+
+    // Skills System
+    { id: 'hermes-skills-list', name: 'Hermes Skills List', category: 'HERMES', description: 'List installed skills with categories', installed: true, tags: ['skills', 'list', 'catalog', 'manage'] },
+    { id: 'hermes-skill-view', name: 'Hermes Skill View', category: 'HERMES', description: 'View skill details and instructions', installed: true, tags: ['skill', 'view', 'details', 'instructions'] },
+    { id: 'hermes-skill-manage', name: 'Hermes Skill Manage', category: 'HERMES', description: 'Create, edit, install, and publish skills', installed: true, tags: ['skill', 'create', 'edit', 'install', 'publish'] },
+
+    // Planning & Scheduling
+    { id: 'hermes-todo-list', name: 'Hermes Todo List', category: 'HERMES', description: 'Task planning and tracking for multi-step work', installed: true, tags: ['todo', 'planning', 'tracking', 'tasks'] },
+    { id: 'hermes-cronjob-manage', name: 'Hermes Cronjob Manager', category: 'HERMES', description: 'Create, list, update, pause, resume scheduled tasks', installed: true, tags: ['cron', 'schedule', 'recurring', 'automation'] },
+
+    // Audio & Interaction
+    { id: 'hermes-text-to-speech', name: 'Hermes Text-to-Speech', category: 'HERMES', description: 'Convert text to audio (Edge TTS, ElevenLabs, OpenAI, xAI)', installed: true, tags: ['tts', 'audio', 'speech', 'elevenlabs', 'openai'] },
+    { id: 'hermes-clarify', name: 'Hermes Clarify', category: 'HERMES', description: 'Ask clarifying questions (multiple-choice or open-ended)', installed: true, tags: ['clarify', 'questions', 'interaction', 'user'] },
+
+    // Desktop & Computer Use
+    { id: 'hermes-computer-use', name: 'Hermes Computer Use', category: 'HERMES', description: 'Background desktop control (screenshots, mouse, keyboard)', installed: false, tags: ['desktop', 'automation', 'cua', 'screenshot', 'mouse'] },
+    { id: 'hermes-desktop-ui', name: 'Hermes Desktop UI', category: 'HERMES', description: 'Desktop GUI affordances (terminal panes, browser, focus)', installed: false, tags: ['desktop', 'gui', 'pane', 'terminal', 'preview'] },
+
+    // Connections & Messaging
+    { id: 'hermes-manage-connections', name: 'Hermes Manage Connections', category: 'HERMES', description: 'Remote connector discovery, execution, and auth', installed: true, tags: ['connections', 'mcp', 'connectors', 'auth'] },
+    { id: 'hermes-discord', name: 'Hermes Discord', category: 'HERMES', description: 'Discord read/participate (messages, threads, members)', installed: false, tags: ['discord', 'chat', 'messages', 'threads'] },
+    { id: 'hermes-discord-admin', name: 'Hermes Discord Admin', category: 'HERMES', description: 'Discord server management (channels, roles, pins)', installed: false, tags: ['discord', 'admin', 'channels', 'roles'] },
+    { id: 'hermes-telegram', name: 'Hermes Telegram', category: 'HERMES', description: 'Telegram bot toolset (full access)', installed: false, tags: ['telegram', 'bot', 'chat', 'messages'] },
+    { id: 'hermes-slack', name: 'Hermes Slack', category: 'HERMES', description: 'Slack bot toolset (workspace messaging)', installed: false, tags: ['slack', 'bot', 'workspace', 'messages'] },
+    { id: 'hermes-signal', name: 'Hermes Signal', category: 'HERMES', description: 'Signal bot toolset (encrypted messaging)', installed: false, tags: ['signal', 'encrypted', 'messaging'] },
+    { id: 'hermes-whatsapp', name: 'Hermes WhatsApp', category: 'HERMES', description: 'WhatsApp bot toolset (personal messaging)', installed: false, tags: ['whatsapp', 'messaging', 'baileys'] },
+    { id: 'hermes-matrix', name: 'Hermes Matrix', category: 'HERMES', description: 'Matrix bot toolset (decentralized)', installed: false, tags: ['matrix', 'decentralized', 'encrypted'] },
+    { id: 'hermes-email', name: 'Hermes Email', category: 'HERMES', description: 'Email bot toolset (IMAP/SMTP)', installed: false, tags: ['email', 'imap', 'smtp', 'bot'] },
+
+    // Kanban Coordination (runtime-gated)
+    { id: 'hermes-kanban-show', name: 'Hermes Kanban Show', category: 'HERMES', description: 'Show kanban board (dispatcher workers only)', installed: false, tags: ['kanban', 'board', 'show', 'dispatcher'] },
+    { id: 'hermes-kanban-create', name: 'Hermes Kanban Create', category: 'HERMES', description: 'Create tasks on kanban board', installed: false, tags: ['kanban', 'create', 'task', 'dispatcher'] },
+    { id: 'hermes-kanban-complete', name: 'Hermes Kanban Complete', category: 'HERMES', description: 'Mark kanban tasks complete with handoff', installed: false, tags: ['kanban', 'complete', 'handoff', 'dispatcher'] },
   ];
 }
 
 function renderToolFilters() {
-  const categories = ['ALL', 'NETWORK', 'WEB', 'OSINT', 'CRYPTO', 'AI', 'DEBUG'];
+  const categories = ['ALL', 'NETWORK', 'WEB', 'OSINT', 'CRYPTO', 'AI', 'DEBUG', 'HERMES'];
   const container = $('#toolFilters');
   container.innerHTML = categories.map(c => `
     <button class="wire-filter-pill ${c === State.toolFilter ? 'active' : ''}" data-filter="${c}">${c}</button>
@@ -2335,7 +2401,8 @@ function getToolIcon(category) {
     OSINT: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     CRYPTO: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     AI: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>',
-    DEBUG: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'
+    DEBUG: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    HERMES: '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>'
   };
   return icons[category] || icons.NETWORK;
 }
