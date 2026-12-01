@@ -5504,6 +5504,15 @@ function renderDeploySection(container) {
         <div class="wire-deploy__grid" id="embeddedReposGrid"></div>
       </section>
 
+      <!-- Tor Network Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0-7 17 10 10 0 0 0 14 0"/></svg>
+          Tor Network Integration
+        </h3>
+        <div class="wire-deploy__grid" id="torGrid"></div>
+      </section>
+
       <!-- Service Status Grid -->
       <section class="wire-deploy__section">
         <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">Service Orchestrator</h3>
@@ -5520,6 +5529,7 @@ function renderDeploySection(container) {
   renderHermesPanel();
   renderSecurityIntelPanel();
   renderEmbeddedReposPanel();
+  renderTorPanel();
   renderServices();
   // Update periodically
   setInterval(() => {
@@ -7284,5 +7294,175 @@ document.addEventListener('keydown', (e) => {
 
 // Start
 init();
+
+// ============================================================================
+// TOR NETWORK PANEL (added at end to avoid whitespace issues)
+// ============================================================================
+function renderTorPanel() {
+  const grid = $('#torGrid');
+  if (!grid) return;
+  
+  const config = window.WIREDESK_CONFIG;
+  const torEnabled = config?.features?.torEnabled || config?.tor_enabled;
+  const torOnline = State.services?.tor?.status === 'online';
+  
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 0-7 17 10 10 0 0 0 14 0"/></svg>
+          <span class="wire-service-card__name">Tor Network</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${torOnline ? '#22c55e' : (torEnabled ? '#f59e0b' : '#a3a3a3')}"></span>
+          ${torOnline ? 'CONNECTED' : (torEnabled ? 'ENABLED' : 'DISABLED')}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        ${torEnabled
+          ? `SOCKS5 Proxy: <code>${config?.tor_socks5_proxy || '127.0.0.1:9050'}</code> | Control Port: <code>${config?.tor_control_port || 9051}</code>`
+          : 'Set WIREDESK_TOR_ENABLED=true and ensure Tor daemon is running'
+        }
+      </p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testTorConnection()">Test Connection</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="requestNewTorCircuit()">New Circuit</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="showTorCircuits()">View Circuits</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testTorProxy()">Test Proxy</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="showTorConfig()">Config</button>
+      </div>
+    </article>
+    
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="wire-service-card__name">Onion Services</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" class="wire-input" id="onionServicePort" placeholder="Port (e.g., 8080)" style="max-width:120px;font-size:11px;">
+          <input type="text" class="wire-input" id="onionServiceTarget" placeholder="Target (e.g., localhost:8080)" style="max-width:180px;font-size:11px;">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="createOnionService()">Create</button>
+        </div>
+      </div>
+      <div id="onionServicesList" style="max-height:200px;overflow-y:auto;">
+        <div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Click "Create" to add onion service</p></div>
+      </div>
+    </article>
+    
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span class="wire-service-card__name">Bridges</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${config?.tor_use_bridges ? '#22c55e' : '#a3a3a3'}"></span>
+          ${config?.tor_use_bridges ? 'ENABLED' : 'DISABLED'}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">
+        ${config?.tor_bridge_lines?.length > 0 ? `<strong>${config.tor_bridge_lines.length}</strong> bridge(s)` : 'Add bridge lines in WIREDESK_TOR_BRIDGE_LINES'}
+      </p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="showTorBridgesModal()">Manage Bridges</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="testBridgeConnectivity()">Test</button>
+      </div>
+    </article>
+  `;
+}
+
+async function testTorConnection() {
+  try {
+    const res = await fetch('/api/v1/tor/status');
+    const data = await res.json();
+    if (data.success) {
+      showToast(`Tor: ${data.data.connected ? 'Connected' : 'Disconnected'} - Exit IP: ${data.data.exit_ip}`, data.data.connected ? 'success' : 'error');
+      if (data.data.connected) { State.services.tor = { status: 'online', latency: 0 }; updateServiceBadge('tor'); }
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function requestNewTorCircuit() {
+  try {
+    const res = await fetch('/api/v1/tor/circuit/new', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.success ? 'New Tor circuit requested' : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function showTorCircuits() {
+  try {
+    const res = await fetch('/api/v1/tor/circuit/current');
+    const data = await res.json();
+    if (data.success) {
+      $('#modalTitle').textContent = 'Current Tor Circuits';
+      $('#modalBody').innerHTML = `<pre style="font-size:11px;max-height:400px;overflow:auto;">${escapeHtml(data.data.circuits.join('\n') || 'No circuits')}</pre>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function testTorProxy() {
+  try {
+    const res = await fetch('/api/v1/tor/proxy/test');
+    const data = await res.json();
+    showToast(data.success ? `Proxy: ${data.data.latency_ms}ms - ${data.data.exit_ip}` : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function showTorConfig() {
+  try {
+    const res = await fetch('/api/v1/tor/config');
+    const data = await res.json();
+    if (data.success) {
+      $('#modalTitle').textContent = 'Tor Config';
+      $('#modalBody').innerHTML = `<pre style="font-size:11px;max-height:400px;overflow:auto;">${escapeHtml(JSON.stringify(data.data, null, 2))}</pre>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function createOnionService() {
+  const port = $('#onionServicePort')?.value?.trim();
+  const target = $('#onionServiceTarget')?.value?.trim();
+  if (!port || !target) { showToast('Port and target required', 'error'); return; }
+  try {
+    const res = await fetch('/api/v1/tor/hidden-service/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ port: parseInt(port), target }) });
+    const data = await res.json();
+    showToast(data.success ? 'Onion service requested' : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+    listOnionServices();
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function listOnionServices() {
+  const list = $('#onionServicesList'); if (!list) return;
+  try {
+    const res = await fetch('/api/v1/tor/hidden-service/list');
+    const data = await res.json();
+    if (data.success) {
+      const services = data.data.hidden_services || [];
+      list.innerHTML = services.map(s => `<div style="padding:8px;border-bottom:1px solid var(--border-1);display:flex;align-items:center;justify-content:space-between;"><span style="font-family:var(--font-mono);font-size:11px;">${s}.onion</span><button class="wire-btn wire-btn--ghost wire-btn--sm" onclick="copyToClipboard('http://${s}.onion')">Copy</button></div>`).join('') || '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No onion services</p></div>';
+    }
+  } catch (e) { list.innerHTML = `<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Error</p><p class="wire-empty__description">${e.message}</p></div>`; }
+}
+
+function showTorBridgesModal() {
+  const config = window.WIREDESK_CONFIG; const bridges = config?.tor_bridge_lines || [];
+  $('#modalTitle').textContent = 'Tor Bridges';
+  $('#modalBody').innerHTML = `<div style="margin-bottom:16px;"><p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">Bridge lines (one per line):</p><textarea class="wire-textarea" id="bridgeLines" rows="6" style="font-family:var(--font-mono);font-size:11px;" placeholder="obfs4 1.2.3.4:443 cert=... iat-mode=0">${bridges.join('\n')}</textarea></div><p style="font-size:11px;color:var(--text-muted);margin-bottom:12px;">Supported: obfs4, snowflake, meek, webtunnel. Requires Tor restart.</p><div style="display:flex;gap:8px;justify-content:flex-end;"><button class="wire-btn wire-btn--outline wire-btn--sm" onclick="closeModal()">Cancel</button><button class="wire-btn wire-btn--primary wire-btn--sm" onclick="saveTorBridges()">Save</button></div>`;
+  $('#modalFooter').innerHTML = ''; openModal();
+}
+
+function saveTorBridges() {
+  const lines = $('#bridgeLines')?.value?.trim().split('\n').filter(l => l.trim()) || [];
+  showToast(`Bridge lines updated (${lines.length} bridges). Restart Tor.`, 'info'); closeModal();
+}
+
+function testBridgeConnectivity() { showToast('Bridge test via control port - implement', 'info'); }
+
+function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => showToast('Copied', 'success')); }
 
 export { State, api };

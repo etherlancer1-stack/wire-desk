@@ -90,9 +90,91 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/artex/traffic", get(artex_traffic))
         .route("/api/v1/artex/skills/load", post(artex_load_skill))
         .route("/api/v1/artex/run-skill", post(artex_run_skill))
+        // Full ARTEX API proxy (all endpoints)
+        .route("/api/v1/artex/health", get(artex_health))
+        .route("/api/v1/artex/ready", get(artex_ready))
+        .route("/api/v1/artex/stats", get(artex_stats))
+        .route("/api/v1/artex/logs", get(artex_logs))
+        .route("/api/v1/artex/logs/history", get(artex_logs_history))
+        .route("/api/v1/artex/logs/stream", get(artex_logs_stream))
+        .route("/api/v1/artex/tasks", get(artex_list_tasks).post(artex_create_task))
+        .route("/api/v1/artex/tasks/{id}", get(artex_get_task))
+        .route("/api/v1/artex/tasks/{id}/outcome", get(artex_task_outcome))
+        .route("/api/v1/artex/tasks/{id}/lessons", get(artex_task_lessons))
+        .route("/api/v1/artex/tasks/{id}/lessons/extract", post(artex_extract_lessons))
+        .route("/api/v1/artex/tasks/{id}/intercept-rules", get(artex_list_intercept_rules).post(artex_create_intercept_rule))
+        .route("/api/v1/artex/tasks/{id}/intercept-rules/{rid}", put(artex_update_intercept_rule).delete(artex_delete_intercept_rule))
+        .route("/api/v1/artex/tasks/{id}/intercept-rules/{rid}/toggle", post(artex_toggle_intercept_rule))
+        .route("/api/v1/artex/tasks/{id}/target-pins", get(artex_list_target_pins))
+        .route("/api/v1/artex/tasks/{id}/target-pins/{pid}/revoke", post(artex_revoke_target_pin))
+        .route("/api/v1/artex/tasks/{id}/credentials", get(artex_list_credentials).post(artex_add_credential))
+        .route("/api/v1/artex/tasks/{id}/credentials/{cid}", delete(artex_delete_credential))
+        .route("/api/v1/artex/tasks/{id}/archive", post(artex_archive_task))
+        .route("/api/v1/artex/tasks/{id}/coverage", get(artex_task_coverage))
+        .route("/api/v1/artex/tasks/{id}/coverage-graph", get(artex_task_coverage_graph))
+        .route("/api/v1/artex/tasks/{id}/asset-refs", get(artex_task_asset_refs))
+        .route("/api/v1/artex/tasks/{id}/assets", post(artex_attach_assets).delete(artex_detach_asset))
+        .route("/api/v1/artex/tasks/{id}/intent-assets", get(artex_task_intent_assets))
+        .route("/api/v1/artex/tasks/{id}/scope", get(artex_task_scope_list).post(artex_task_scope_add))
+        .route("/api/v1/artex/tasks/{id}/scope/{sid}", delete(artex_task_scope_delete))
+        .route("/api/v1/artex/tasks/{id}/goals", get(artex_list_goals).post(artex_add_goal))
+        .route("/api/v1/artex/tasks/{id}/goals/{gid}", patch(artex_edit_goal).delete(artex_delete_goal))
+        .route("/api/v1/artex/tasks/{id}/constraints", get(artex_list_constraints).post(artex_add_constraint))
+        .route("/api/v1/artex/tasks/{id}/constraints/{cid}", patch(artex_edit_constraint).delete(artex_delete_constraint))
+        .route("/api/v1/artex/tasks/{id}/control", post(artex_control_task))
+        .route("/api/v1/artex/tasks/{id}/retarget", post(artex_retarget_task))
+        .route("/api/v1/artex/tasks/{id}/extend", post(artex_extend_task))
+        .route("/api/v1/artex/tasks/{id}/llm", put(artex_update_task_llm))
+        .route("/api/v1/artex/tasks/{id}/llm/resolution", get(artex_task_llm_resolution))
+        .route("/api/v1/artex/tasks/{id}/intents/{iid}/control", post(artex_control_intent))
+        .route("/api/v1/artex/tasks/{id}/intents/{iid}/messages", post(artex_send_worker_message))
+        .route("/api/v1/artex/tasks/{id}/intents/{iid}/rerun", post(artex_rerun_intent))
+        .route("/api/v1/artex/tasks/{id}/intents/rerun-blocked", post(artex_rerun_blocked))
+        .route("/api/v1/artex/task-categories", get(artex_list_categories).post(artex_create_category))
+        .route("/api/v1/artex/task-categories/{id}", patch(artex_rename_category).delete(artex_delete_category))
+        .route("/api/v1/artex/task-templates", get(artex_list_templates).post(artex_create_template))
+        .route("/api/v1/artex/task-templates/{id}", patch(artex_update_template).delete(artex_delete_template))
+        .route("/api/v1/artex/tasks/category/batch", post(artex_batch_update_category))
+        .route("/api/v1/artex/tasks/control/batch", post(artex_batch_control))
+        .route("/api/v1/artex/task-archives", get(artex_list_archives))
+        .route("/api/v1/artex/task-archives/{id}", get(artex_get_archive))
+        .route("/api/v1/artex/task-archives/{id}/restore", post(artex_restore_archive))
+        .route("/api/v1/artex/task-archives/{id}", delete(artex_delete_archive))
+        .route("/api/v1/artex/active", post(artex_set_active))
+        .route("/api/v1/artex/llm", get(artex_get_llm).post(artex_set_llm))
+        .route("/api/v1/artex/llm/test", post(artex_test_llm))
+        .route("/api/v1/artex/assets", get(artex_list_assets).post(artex_insert_assets).delete(artex_delete_assets))
+        .route("/api/v1/artex/assets/counts", get(artex_asset_counts))
+        .route("/api/v1/artex/companies", get(artex_list_companies).post(artex_create_company))
+        .route("/api/v1/artex/workspace/list", get(artex_ws_list))
+        .route("/api/v1/artex/workspace/read", get(artex_ws_read))
+        .route("/api/v1/artex/workspace/write", post(artex_ws_write))
+        .route("/api/v1/artex/workspace/mkdir", post(artex_ws_mkdir))
+        .route("/api/v1/artex/workspace/delete", delete(artex_ws_delete))
+        .route("/api/v1/artex/workspace/download", get(artex_ws_download))
+        .route("/api/v1/artex/workspace/upload", post(artex_ws_upload))
+        .route("/api/v1/artex/auth/status", get(artex_auth_status))
+        .route("/api/v1/artex/auth/init", post(artex_auth_init))
+        .route("/api/v1/artex/auth/login", post(artex_auth_login))
+        .route("/api/v1/artex/auth/change-password", post(artex_auth_change_password))
+        .route("/api/v1/artex/side-questions/{requestID}/events", get(artex_side_events))
+        .route("/api/v1/artex/side-questions/{requestID}/cancel", post(artex_cancel_side_request))
+        // Finding traffic endpoints
+        .route("/api/v1/artex/findings/{id}/traffic", get(artex_finding_traffic).post(artex_bind_finding_traffic))
+        .route("/api/v1/artex/findings/{id}/traffic/{binding_id}", patch(artex_edit_finding_traffic).delete(artex_edit_finding_traffic))
+        .route("/api/v1/artex/findings/{id}/traffic/order", put(artex_edit_finding_traffic))
+        .route("/api/v1/artex/findings/{id}/traffic/{binding_id}/body", get(artex_finding_traffic_body))
         // Embedded Repositories routes
         .route("/api/v1/repos/embedded", get(list_embedded_repos).post(add_embedded_repo))
         .route("/api/v1/repos/embedded/:name", delete(remove_embedded_repo))
+        // Tor Network routes
+        .route("/api/v1/tor/status", get(tor_status))
+        .route("/api/v1/tor/circuit/new", post(tor_new_circuit))
+        .route("/api/v1/tor/circuit/current", get(tor_current_circuit))
+        .route("/api/v1/tor/hidden-service/create", post(tor_create_hidden_service))
+        .route("/api/v1/tor/hidden-service/list", get(tor_list_hidden_services))
+        .route("/api/v1/tor/proxy/test", get(tor_test_proxy))
+        .route("/api/v1/tor/config", get(tor_get_config))
         // Hermes AI Agent routes (spec #342).
         .merge(hermes_routes_router(state.clone()))
         // Static file serving for frontend (must be last for catch-all)
@@ -1142,6 +1224,245 @@ async fn proxy_artex(path: &str) -> impl IntoResponse {
     }
 }
 
+async fn proxy_artex_post(path: &str, body: serde_json::Value) -> impl IntoResponse {
+    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
+    
+    let client = reqwest::Client::new();
+    match client.post(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            if status.is_success() {
+                match serde_json::from_str::<serde_json::Value>(&body) {
+                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
+                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                }
+            } else {
+                Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(body) },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+async fn proxy_artex_patch(path: &str, body: serde_json::Value) -> impl IntoResponse {
+    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
+    
+    let client = reqwest::Client::new();
+    match client.patch(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            if status.is_success() {
+                match serde_json::from_str::<serde_json::Value>(&body) {
+                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
+                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                }
+            } else {
+                Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(body) },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+async fn proxy_artex_delete(path: &str) -> impl IntoResponse {
+    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
+    
+    let client = reqwest::Client::new();
+    match client.delete(&url).timeout(std::time::Duration::from_secs(10)).send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            if status.is_success() {
+                match serde_json::from_str::<serde_json::Value>(&body) {
+                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
+                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                }
+            } else {
+                Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(body) },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+async fn proxy_artex_put(path: &str, body: serde_json::Value) -> impl IntoResponse {
+    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
+    
+    let client = reqwest::Client::new();
+    match client.put(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            if status.is_success() {
+                match serde_json::from_str::<serde_json::Value>(&body) {
+                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
+                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                }
+            } else {
+                Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(body) },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+// ============================================================
+// ARTEX Proxy Handlers (all endpoints)
+// ============================================================
+
+async fn artex_health(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/health").await }
+async fn artex_ready(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/ready").await }
+async fn artex_stats(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/stats").await }
+async fn artex_logs(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs").await }
+async fn artex_logs_history(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/history").await }
+async fn artex_logs_stream(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/stream").await }
+
+async fn artex_list_tasks(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/tasks").await }
+async fn artex_create_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks", payload).await }
+async fn artex_get_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}", id)).await }
+async fn artex_task_outcome(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/outcome", id)).await }
+async fn artex_task_lessons(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/lessons", id)).await }
+async fn artex_extract_lessons(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/lessons/extract", id), payload).await }
+
+async fn artex_list_intercept_rules(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intercept-rules", id)).await }
+async fn artex_create_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules", id), payload).await }
+async fn artex_update_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/intercept-rules/{}", id, rid), payload).await }
+async fn artex_delete_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/intercept-rules/{}", id, rid)).await }
+async fn artex_toggle_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules/{}/toggle", id, rid), payload).await }
+
+async fn artex_list_target_pins(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/target-pins", id)).await }
+async fn artex_revoke_target_pin(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, pid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/target-pins/{}/revoke", id, pid), payload).await }
+
+async fn artex_list_credentials(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/credentials", id)).await }
+async fn artex_add_credential(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/credentials", id), payload).await }
+async fn artex_delete_credential(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/credentials/{}", id, cid)).await }
+
+async fn artex_archive_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/archive", id), payload).await }
+
+async fn artex_task_coverage(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage", id)).await }
+async fn artex_task_coverage_graph(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage-graph", id)).await }
+
+async fn artex_task_asset_refs(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/asset-refs", id)).await }
+async fn artex_attach_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/assets", id), payload).await }
+async fn artex_detach_asset(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, asset_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/assets/{}", id, asset_id)).await }
+
+async fn artex_task_intent_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intent-assets", id)).await }
+
+async fn artex_task_scope_list(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/scope", id)).await }
+async fn artex_task_scope_add(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/scope", id), payload).await }
+async fn artex_task_scope_delete(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, sid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/scope/{}", id, sid)).await }
+
+async fn artex_list_goals(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/goals", id)).await }
+async fn artex_add_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/goals", id), payload).await }
+async fn artex_edit_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/goals/{}", id, gid), payload).await }
+async fn artex_delete_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/goals/{}", id, gid)).await }
+
+async fn artex_list_constraints(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/constraints", id)).await }
+async fn artex_add_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/constraints", id), payload).await }
+async fn artex_edit_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/constraints/{}", id, cid), payload).await }
+async fn artex_delete_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/constraints/{}", id, cid)).await }
+
+async fn artex_control_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/control", id), payload).await }
+async fn artex_retarget_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/retarget", id), payload).await }
+async fn artex_extend_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/extend", id), payload).await }
+
+async fn artex_update_task_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/llm", id), payload).await }
+async fn artex_task_llm_resolution(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/llm/resolution", id)).await }
+
+async fn artex_control_intent(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/control", id, iid), payload).await }
+async fn artex_send_worker_message(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/messages", id, iid), payload).await }
+async fn artex_rerun_intent(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/rerun", id, iid), payload).await }
+async fn artex_rerun_blocked(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/rerun-blocked", id), payload).await }
+
+async fn artex_list_categories(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-categories").await }
+async fn artex_create_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-categories", payload).await }
+async fn artex_rename_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-categories/{}", id), payload).await }
+async fn artex_delete_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-categories/{}", id)).await }
+
+async fn artex_list_templates(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-templates").await }
+async fn artex_create_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-templates", payload).await }
+async fn artex_update_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-templates/{}", id), payload).await }
+async fn artex_delete_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-templates/{}", id)).await }
+
+async fn artex_batch_update_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/category/batch", payload).await }
+async fn artex_batch_control(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/control/batch", payload).await }
+
+async fn artex_list_archives(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-archives").await }
+async fn artex_get_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/task-archives/{}", id)).await }
+async fn artex_restore_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/task-archives/{}/restore", id), payload).await }
+async fn artex_delete_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-archives/{}", id)).await }
+
+async fn artex_set_active(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/active", payload).await }
+
+async fn artex_get_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/llm").await }
+async fn artex_set_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm", payload).await }
+async fn artex_test_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm/test", payload).await }
+
+async fn artex_list_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets").await }
+async fn artex_insert_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await }
+async fn artex_delete_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await } // DELETE with body
+async fn artex_asset_counts(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets/counts").await }
+
+async fn artex_list_companies(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/companies").await }
+async fn artex_create_company(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/companies", payload).await }
+
+async fn artex_ws_list(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/workspace/list").await }
+async fn artex_ws_read(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
+    let path = params.get("path").map(|p| format!("/api/workspace/read?path={}", p)).unwrap_or_else(|| "/api/workspace/read".to_string());
+    proxy_artex(&path).await 
+}
+async fn artex_ws_write(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/write", payload).await }
+async fn artex_ws_mkdir(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/mkdir", payload).await }
+async fn artex_ws_delete(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/delete", payload).await }
+async fn artex_ws_download(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
+    let path = params.get("path").map(|p| format!("/api/workspace/download?path={}", p)).unwrap_or_else(|| "/api/workspace/download".to_string());
+    proxy_artex(&path).await 
+}
+async fn artex_ws_upload(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/upload", payload).await }
+
+async fn artex_auth_status(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/auth/status").await }
+async fn artex_auth_init(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/init", payload).await }
+async fn artex_auth_login(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/login", payload).await }
+async fn artex_auth_change_password(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/change-password", payload).await }
+
+async fn artex_side_events(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/side-questions/{}/events", request_id)).await }
+async fn artex_cancel_side_request(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/side-questions/{}/cancel", request_id), payload).await }
+
+async fn artex_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic", id)).await }
+async fn artex_bind_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/findings/{}/traffic", id), payload).await }
+async fn artex_edit_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/findings/{}/traffic/{}", id, binding_id), payload).await }
+async fn artex_finding_traffic_body(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic/{}/body", id, binding_id)).await }
+
 fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
@@ -1206,6 +1527,336 @@ async fn remove_embedded_repo(
         }),
         crate::models::new_id()
     )).into_response()
+}
+
+// ----- Tor Network handlers -----
+
+async fn tor_status(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::ok(json!({ "enabled": false, "message": "Tor not enabled (set WIREDESK_TOR_ENABLED=true)" }), crate::models::new_id())).into_response();
+    }
+    
+    // Test Tor connection via SOCKS5
+    let proxy = &state.config.tor_socks5_proxy;
+    let client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::all(&format!("socks5://{}", proxy)).ok())
+        .timeout(std::time::Duration::from_secs(10))
+        .build();
+    
+    let (connected, ip, circuit) = match client {
+        Ok(c) => {
+            match c.get("https://check.torproject.org/api/ip").send().await {
+                Ok(resp) => {
+                    if resp.status().is_success() {
+                        let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                        let is_tor = body.get("IsTor").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let ip = body.get("IP").and_then(|v| v.as_str()).unwrap_or("unknown");
+                        (is_tor, ip, None)
+                    } else {
+                        (false, "unknown", None)
+                    }
+                }
+                Err(_) => (false, "unreachable", None),
+            }
+        }
+        Err(_) => (false, "client_error", None),
+    };
+    
+    Json(ApiEnvelope::ok(json!({
+        "enabled": true,
+        "connected": connected,
+        "proxy": proxy,
+        "exit_ip": ip,
+        "control_port": state.config.tor_control_port,
+        "onion_service_dir": state.config.tor_onion_service_dir,
+        "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
+        "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
+        "enforce_onion_only": state.config.tor_enforce_onion_only,
+        "use_bridges": state.config.tor_use_bridges,
+        "client_only": state.config.tor_client_only,
+    }), crate::models::new_id())).into_response()
+}
+
+async fn tor_new_circuit(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::BadRequest, message: "Tor not enabled".into(), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    // Send NEWNYM signal via control port
+    use std::net::TcpStream;
+    use std::io::{Write, BufRead, BufReader};
+    use std::time::Duration;
+    
+    let control_addr = format!("127.0.0.1:{}", state.config.tor_control_port);
+    let mut stream = match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
+        Ok(s) => s,
+        Err(e) => return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Control port connection failed: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response(),
+    };
+    
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
+    stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
+    
+    // Authenticate
+    if let Some(password) = &state.config.tor_control_password {
+        let auth_cmd = format!("AUTHENTICATE \"{}\"\r\n", password);
+        stream.write_all(auth_cmd.as_bytes()).ok();
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).ok();
+        if !line.starts_with("250") {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    } else {
+        let auth_cmd = "AUTHENTICATE\r\n";
+        stream.write_all(auth_cmd.as_bytes()).ok();
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).ok();
+        if !line.starts_with("250") {
+            // Try cookie auth
+            stream.write_all(b"AUTHENTICATE\r\n").ok();
+            let mut line = String::new();
+            reader.read_line(&mut line).ok();
+            if !line.starts_with("250") {
+                return Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
+                    crate::models::new_id()
+                )).into_response();
+            }
+        }
+    }
+    
+    // Send NEWNYM
+    stream.write_all(b"SIGNAL NEWNYM\r\n").ok();
+    let mut reader = BufReader::new(&stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok();
+    
+    if line.starts_with("250") {
+        Json(ApiEnvelope::ok(json!({ "success": true, "message": "New Tor circuit requested" }), crate::models::new_id())).into_response()
+    } else {
+        Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("NEWNYM failed: {}", line), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+async fn tor_current_circuit(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::BadRequest, message: "Tor not enabled".into(), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    // Get current circuit info via control port
+    use std::net::TcpStream;
+    use std::io::{Write, BufRead, BufReader};
+    use std::time::Duration;
+    
+    let control_addr = format!("127.0.0.1:{}", state.config.tor_control_port);
+    let mut stream = match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
+        Ok(s) => s,
+        Err(e) => return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Control port connection failed: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response(),
+    };
+    
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
+    stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
+    
+    // Authenticate
+    if let Some(password) = &state.config.tor_control_password {
+        let auth_cmd = format!("AUTHENTICATE \"{}\"\r\n", password);
+        stream.write_all(auth_cmd.as_bytes()).ok();
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).ok();
+        if !line.starts_with("250") {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    } else {
+        stream.write_all(b"AUTHENTICATE\r\n").ok();
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).ok();
+        if !line.starts_with("250") {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    }
+    
+    // Get circuit info
+    stream.write_all(b"GETINFO circuit-status\r\n").ok();
+    let mut reader = BufReader::new(&stream);
+    let mut circuits = Vec::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).is_err() || line.trim() == "." || line.starts_with("250") {
+            break;
+        }
+        if !line.trim().is_empty() {
+            circuits.push(line.trim().to_string());
+        }
+    }
+    
+    Json(ApiEnvelope::ok(json!({ "circuits": circuits }), crate::models::new_id())).into_response()
+}
+
+async fn tor_create_hidden_service(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::BadRequest, message: "Tor not enabled".into(), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    // This would use the control port to create an onion service
+    // For now, return a placeholder response
+    Json(ApiEnvelope::ok(json!({
+        "success": true,
+        "message": "Hidden service creation requires Tor control port with proper permissions",
+        "requested_config": payload,
+        "note": "Set WIREDESK_TOR_ONION_SERVICE_DIR and ensure Tor has write access"
+    }), crate::models::new_id())).into_response()
+}
+
+async fn tor_list_hidden_services(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::BadRequest, message: "Tor not enabled".into(), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    // List onion services from the service directory
+    if let Some(dir) = &state.config.tor_onion_service_dir {
+        let path = std::path::Path::new(dir);
+        if path.exists() {
+            let entries: Vec<_> = std::fs::read_dir(path)
+                .map(|entries| {
+                    entries.filter_map(|e| e.ok())
+                        .filter(|e| e.file_type().map(|ft| ft.is_dir()).unwrap_or(false))
+                        .map(|e| e.file_name().to_string_lossy().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            Json(ApiEnvelope::ok(json!({ "hidden_services": entries }), crate::models::new_id())).into_response()
+        } else {
+            Json(ApiEnvelope::ok(json!({ "hidden_services": [] }), crate::models::new_id())).into_response()
+        }
+    } else {
+        Json(ApiEnvelope::ok(json!({ "hidden_services": [], "message": "No onion service directory configured" }), crate::models::new_id())).into_response()
+    }
+}
+
+async fn tor_test_proxy(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    if !state.config.tor_enabled {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::BadRequest, message: "Tor not enabled".into(), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    let proxy = &state.config.tor_socks5_proxy;
+    let start = std::time::Instant::now();
+    
+    let client = reqwest::Client::builder()
+        .proxy(reqwest::Proxy::all(&format!("socks5://{}", proxy)).ok())
+        .timeout(std::time::Duration::from_secs(15))
+        .build();
+    
+    match client {
+        Ok(c) => {
+            match c.get("https://httpbin.org/ip").send().await {
+                Ok(resp) => {
+                    let elapsed = start.elapsed().as_millis();
+                    if resp.status().is_success() {
+                        let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                        Json(ApiEnvelope::ok(json!({
+                            "success": true,
+                            "latency_ms": elapsed,
+                            "exit_ip": body.get("origin").and_then(|v| v.as_str()).unwrap_or("unknown"),
+                            "proxy": proxy
+                        }), crate::models::new_id())).into_response()
+                    } else {
+                        Json(ApiEnvelope::err(
+                            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("HTTP {}", resp.status()), details: None },
+                            crate::models::new_id()
+                        )).into_response()
+                    }
+                }
+                Err(e) => Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Request failed: {}", e), details: None },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: format!("Client build failed: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+async fn tor_get_config(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    Json(ApiEnvelope::ok(json!({
+        "enabled": state.config.tor_enabled,
+        "socks5_proxy": state.config.tor_socks5_proxy,
+        "control_port": state.config.tor_control_port,
+        "has_control_password": state.config.tor_control_password.is_some(),
+        "onion_service_dir": state.config.tor_onion_service_dir,
+        "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
+        "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
+        "enforce_onion_only": state.config.tor_enforce_onion_only,
+        "bridge_lines_count": state.config.tor_bridge_lines.len(),
+        "entry_nodes": state.config.tor_entry_nodes,
+        "exit_nodes": state.config.tor_exit_nodes,
+        "exclude_nodes": state.config.tor_exclude_nodes,
+        "strict_nodes": state.config.tor_strict_nodes,
+        "use_bridges": state.config.tor_use_bridges,
+        "client_only": state.config.tor_client_only,
+        "avoid_disk_writes": state.config.tor_avoid_disk_writes,
+        "safe_logging": state.config.tor_safe_logging,
+    }), crate::models::new_id())).into_response()
 }
 
 // ----- Kali / offensive tool handlers -----

@@ -336,6 +336,25 @@ pub struct AppConfig {
     // --- Plugin System ---
     pub plugin_dir: PathBuf,
     pub plugin_hot_reload: bool,
+
+    // --- Tor Network Integration ---
+    pub tor_enabled: bool,
+    pub tor_socks5_proxy: String,
+    pub tor_control_port: u16,
+    pub tor_control_password: Option<String>,
+    pub tor_onion_service_dir: Option<String>,
+    pub tor_circuit_timeout_ms: u64,
+    pub tor_new_circuit_period_secs: u64,
+    pub tor_enforce_onion_only: bool,
+    pub tor_bridge_lines: Vec<String>,
+    pub tor_entry_nodes: Option<String>,
+    pub tor_exit_nodes: Option<String>,
+    pub tor_exclude_nodes: Option<String>,
+    pub tor_strict_nodes: bool,
+    pub tor_use_bridges: bool,
+    pub tor_client_only: bool,
+    pub tor_avoid_disk_writes: bool,
+    pub tor_safe_logging: bool,
 }
 
 impl AppConfig {
@@ -613,6 +632,23 @@ impl AppConfig {
             git_token: env_opt("WIREDESK_GIT_TOKEN"),
             plugin_dir: PathBuf::from(env_or("WIREDESK_PLUGIN_DIR", "./plugins")),
             plugin_hot_reload: env_bool("WIREDESK_PLUGIN_HOT_RELOAD", false),
+            tor_enabled: env_bool("WIREDESK_TOR_ENABLED", false),
+            tor_socks5_proxy: env_or("WIREDESK_TOR_SOCKS5_PROXY", "127.0.0.1:9050"),
+            tor_control_port: env_u16("WIREDESK_TOR_CONTROL_PORT", 9051),
+            tor_control_password: env_opt("WIREDESK_TOR_CONTROL_PASSWORD"),
+            tor_onion_service_dir: env_opt("WIREDESK_TOR_ONION_SERVICE_DIR"),
+            tor_circuit_timeout_ms: env_u64("WIREDESK_TOR_CIRCUIT_TIMEOUT_MS", 30000),
+            tor_new_circuit_period_secs: env_u64("WIREDESK_TOR_NEW_CIRCUIT_PERIOD_SECS", 300),
+            tor_enforce_onion_only: env_bool("WIREDESK_TOR_ENFORCE_ONION_ONLY", false),
+            tor_bridge_lines: env_list("WIREDESK_TOR_BRIDGE_LINES"),
+            tor_entry_nodes: env_opt("WIREDESK_TOR_ENTRY_NODES"),
+            tor_exit_nodes: env_opt("WIREDESK_TOR_EXIT_NODES"),
+            tor_exclude_nodes: env_opt("WIREDESK_TOR_EXCLUDE_NODES"),
+            tor_strict_nodes: env_bool("WIREDESK_TOR_STRICT_NODES", false),
+            tor_use_bridges: env_bool("WIREDESK_TOR_USE_BRIDGES", false),
+            tor_client_only: env_bool("WIREDESK_TOR_CLIENT_ONLY", true),
+            tor_avoid_disk_writes: env_bool("WIREDESK_TOR_AVOID_DISK_WRITES", true),
+            tor_safe_logging: env_bool("WIREDESK_TOR_SAFE_LOGGING", true),
         })
     }
 
@@ -850,6 +886,23 @@ impl Default for AppConfig {
             git_token: None,
             plugin_dir: PathBuf::from("./plugins"),
             plugin_hot_reload: false,
+            tor_enabled: false,
+            tor_socks5_proxy: "127.0.0.1:9050".into(),
+            tor_control_port: 9051,
+            tor_control_password: None,
+            tor_onion_service_dir: None,
+            tor_circuit_timeout_ms: 30000,
+            tor_new_circuit_period_secs: 300,
+            tor_enforce_onion_only: false,
+            tor_bridge_lines: vec![],
+            tor_entry_nodes: None,
+            tor_exit_nodes: None,
+            tor_exclude_nodes: None,
+            tor_strict_nodes: false,
+            tor_use_bridges: false,
+            tor_client_only: true,
+            tor_avoid_disk_writes: true,
+            tor_safe_logging: true,
         }
     }
 }
