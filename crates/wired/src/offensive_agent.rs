@@ -152,14 +152,20 @@ impl OffensiveAgent {
 
     /* ---------------------- tool execution ---------------------- */
 
-    /// Run a single tool: ensure installed, then execute with explicit args.
+    /// Run a single tool: verify it's available, then execute with explicit args.
     fn run_single_tool(&self, tool: &str, target: &str) -> WireResult<ToolRun> {
         let args = Self::tool_args(tool, target)?;
 
-        // Ensure the tool is installed (apt-get, explicit args, recorded).
-        let installed = self.kali.list_tools()?.iter().any(|t| t.name == tool);
-        if !installed {
-            let _ = self.kali.install_tool(tool);
+        // Verify the tool is available (pre-installed, binary in PATH).
+        let available = self.kali.verify_tool(tool)?;
+        if !available {
+            return Ok(ToolRun {
+                tool: tool.to_string(),
+                args,
+                ok: false,
+                output: format!("Tool '{}' not available (not installed or not in PATH)", tool),
+                exit_code: Some(127),
+            });
         }
 
         let output = (|| -> WireResult<(Option<i32>, String)> {

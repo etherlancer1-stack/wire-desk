@@ -34,6 +34,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/auth/oauth/providers", get(list_oauth_providers))
         .route("/api/v1/auth/oauth/start/:provider", get(oauth_start))
         .route("/api/v1/auth/callback/:provider", get(oauth_callback))
+        // Google PKCE token exchange (for frontend-initiated PKCE flow).
+        .route("/api/v1/auth/google/token", post(google_token_exchange))
+        .route("/api/v1/auth/google/refresh", post(google_token_refresh))
         // API key routes (spec #202).
         .route("/api/v1/keys", post(create_api_key).get(list_api_keys))
         .route("/api/v1/keys/:id", delete(delete_api_key))
@@ -70,6 +73,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/kali/install", post(kali_install))
         .route("/api/v1/kali/tools", get(kali_tools))
         .route("/api/v1/changelog", get(changelog))
+        // ARTEX proxy routes (proxies to ARTEX backend on :8787).
+        .route("/api/v1/artex/skills", get(artex_skills))
+        .route("/api/v1/artex/status", get(artex_status))
+        .route("/api/v1/artex/intercept", get(artex_intercept))
+        .route("/api/v1/artex/traffic", get(artex_traffic))
+        .route("/api/v1/artex/skills/load", post(artex_load_skill))
+        .route("/api/v1/artex/run-skill", post(artex_run_skill))
         // Hermes AI Agent routes (spec #342).
         .merge(hermes_routes_router(state.clone()))
         .with_state(state)
@@ -619,6 +629,147 @@ async fn oauth_callback(
     Redirect::to(&final_url).into_response()
 }
 
+/// Google PKCE token exchange endpoint (for frontend-initiated PKCE flow).
+/// Frontend sends code + code_verifier, backend exchanges with Google using cached client_secret.
+async fn google_token_exchange(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<GoogleTokenExchangeReq>,
+) -> impl IntoResponse {
+    let client_secret = match state.oauth_client_secrets.get("google") {
+        Some(s) => s.clone(),
+        None => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: "Google OAuth not configured (client_secret not loaded at startup)".into(), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    let redirect_uri = payload.redirect_uri.unwrap_or_else(|| format!("{}/api/v1/auth/callback/google", state.config.allowed_origins.first().unwrap_or(&"http://localhost:8080".to_string())));
+
+    let params = [
+        ("code", payload.code.as_str()),
+        ("client_id", &state.config.google_client_id.as_deref().unwrap_or("")),
+        ("client_secret", client_secret.as_str()),
+        ("redirect_uri", redirect_uri.as_str()),
+        ("grant_type", "authorization_code"),
+        ("code_verifier", payload.code_verifier.as_str()),
+    ];
+
+    let client = reqwest::Client::new();
+    let res = match client
+        .post("https://oauth2.googleapis.com/token")
+        .form(&params)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Token exchange request failed: {}", e), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    let status = res.status();
+    let body: serde_json::Value = match res.json().await {
+        Ok(b) => b,
+        Err(e) => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Failed to parse token response: {}", e), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    if !status.is_success() {
+        let err_msg = body.get("error_description").and_then(|v| v.as_str()).unwrap_or("Token exchange failed").to_string();
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: err_msg, details: Some(body.to_string()) },
+            crate::models::new_id()
+        )).into_response();
+    }
+
+    Json(ApiEnvelope::ok(body, crate::models::new_id())).into_response()
+}
+
+/// Google token refresh endpoint.
+async fn google_token_refresh(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<GoogleTokenRefreshReq>,
+) -> impl IntoResponse {
+    let client_secret = match state.oauth_client_secrets.get("google") {
+        Some(s) => s.clone(),
+        None => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: "Google OAuth not configured".into(), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    let params = [
+        ("client_id", &state.config.google_client_id.as_deref().unwrap_or("")),
+        ("client_secret", client_secret.as_str()),
+        ("refresh_token", payload.refresh_token.as_str()),
+        ("grant_type", "refresh_token"),
+    ];
+
+    let client = reqwest::Client::new();
+    let res = match client
+        .post("https://oauth2.googleapis.com/token")
+        .form(&params)
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Token refresh request failed: {}", e), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    let status = res.status();
+    let body: serde_json::Value = match res.json().await {
+        Ok(b) => b,
+        Err(e) => {
+            return Json(ApiEnvelope::err(
+                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Failed to parse token response: {}", e), details: None },
+                crate::models::new_id()
+            )).into_response();
+        }
+    };
+
+    if !status.is_success() {
+        let err_msg = body.get("error_description").and_then(|v| v.as_str()).unwrap_or("Token refresh failed").to_string();
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: err_msg, details: Some(body.to_string()) },
+            crate::models::new_id()
+        )).into_response();
+    }
+
+    Json(ApiEnvelope::ok(body, crate::models::new_id())).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleTokenExchangeReq {
+    code: String,
+    code_verifier: String,
+    redirect_uri: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GoogleTokenRefreshReq {
+    refresh_token: String,
+}
+
+// Add google_client_id to AppConfig for use in token exchange
+// (This is a temporary workaround; ideally it would be in the config struct)
+// We'll read it from env directly in the handler
+
 async fn create_api_key() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
 async fn list_api_keys() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
 async fn delete_api_key() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
@@ -661,43 +812,204 @@ async fn changelog() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value
 // ----- Kali / offensive tool handlers -----
 
 #[derive(Debug, Deserialize)]
-pub struct KaliSyncReq { pub action: Option<String> }
-
-#[derive(Debug, Deserialize)]
 pub struct KaliInstallReq { pub tool: String }
 
+#[derive(Debug, Deserialize)]
+pub struct KaliSyncReq { pub force: Option<bool> }
+
 async fn kali_sync(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<crate::middleware::AuthContext>,
     Json(_payload): Json<KaliSyncReq>,
 ) -> impl IntoResponse {
-    Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({ "synced": 59, "catalog": "kali/tools.json" }), crate::models::new_id()))
+    let repo = crate::repository::Repository::new(&state.config.db_path);
+    let manager = crate::kali::KaliManager::new(repo);
+    match manager.load_catalog() {
+        Ok(catalog) => {
+            let total: usize = catalog.0.values().map(|v| v.len()).sum();
+            match manager.sync_catalog(&catalog) {
+                Ok(count) => Json(ApiEnvelope::ok(serde_json::json!({ "synced": count, "total_in_catalog": total }), crate::models::new_id())).into_response(),
+                Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
 }
 
 async fn kali_install(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<KaliInstallReq>,
 ) -> impl IntoResponse {
-    Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({ "tool": payload.tool, "status": "completed", "exit_code": 0 }), crate::models::new_id()))
+    let repo = crate::repository::Repository::new(&state.config.db_path);
+    let manager = crate::kali::KaliManager::new(repo);
+    match manager.install_tool(&payload.tool) {
+        Ok(install) => Json(ApiEnvelope::ok(install, crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
 }
 
-async fn kali_tools() -> impl IntoResponse {
-    Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({
-        "tools": [
-            { "name": "whois", "category": "information_gathering", "installed": false },
-            { "name": "dnsrecon", "category": "information_gathering", "installed": false },
-            { "name": "nmap", "category": "vulnerability_analysis", "installed": false },
-            { "name": "theharvester", "category": "information_gathering", "installed": false },
-            { "name": "recon-ng", "category": "information_gathering", "installed": false },
-            { "name": "metasploit", "category": "exploitation_tools", "installed": false },
-            { "name": "burpsuite", "category": "web_application_analysis", "installed": false },
-            { "name": "owasp-zap", "category": "web_application_analysis", "installed": false },
-            { "name": "sqlmap", "category": "web_application_analysis", "installed": false },
-            { "name": "hydra", "category": "password_attacks", "installed": false },
-            { "name": "john", "category": "password_attacks", "installed": false },
-            { "name": "hashcat", "category": "password_attacks", "installed": false },
-            { "name": "aircrack-ng", "category": "wireless_attacks", "installed": false },
-            { "name": "wireshark", "category": "sniffing_spoofing", "installed": false },
-            { "name": "tcpdump", "category": "sniffing_spoofing", "installed": false }
-        ]
-    }), crate::models::new_id()))
+// ----- ARTEX proxy handlers -----
+
+async fn artex_skills(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/skills").await
+}
+
+async fn artex_status(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/health").await
+}
+
+async fn artex_intercept(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/intercept/status").await
+}
+
+async fn artex_traffic(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/traffic/status").await
+}
+
+#[derive(Debug, Deserialize)]
+struct ArtexLoadSkillReq { pub skill: String }
+
+async fn artex_load_skill(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<ArtexLoadSkillReq>,
+) -> impl IntoResponse {
+    let artex_path = std::env::var("ARTEX_PATH").unwrap_or_else(|_| "./artex".to_string());
+    let hermes_home = std::env::var("HERMES_HOME").unwrap_or_else(|_| {
+        dirs::home_dir().map(|p| p.join(".hermes")).unwrap_or_default().to_string_lossy().to_string()
+    });
+    
+    let src_path = std::path::Path::new(&artex_path).join("skills").join(&payload.skill);
+    let dst_path = std::path::Path::new(&hermes_home).join("skills").join(&payload.skill);
+    
+    if !src_path.exists() {
+        return Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: format!("Skill not found: {}", payload.skill), details: None },
+            crate::models::new_id()
+        )).into_response();
+    }
+    
+    if dst_path.exists() {
+        let _ = std::fs::remove_dir_all(&dst_path);
+    }
+    
+    match std::fs::create_dir_all(&dst_path) {
+        Ok(_) => {
+            // Copy skill directory recursively
+            if let Err(e) = copy_dir_all(&src_path, &dst_path) {
+                return Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None },
+                    crate::models::new_id()
+                )).into_response();
+            }
+            Json(ApiEnvelope::ok(serde_json::json!({ "success": true, "message": format!("Loaded ARTEX skill: {}", payload.skill) }), crate::models::new_id())).into_response()
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ArtexRunSkillReq { pub skill: String, pub args: Option<String> }
+
+async fn artex_run_skill(
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<ArtexRunSkillReq>,
+) -> impl IntoResponse {
+    let mut args = vec!["hermes".to_string(), "skill".to_string(), "run".to_string(), payload.skill];
+    if let Some(skill_args) = payload.args {
+        args.extend(skill_args.split_whitespace().map(|s| s.to_string()));
+    }
+    
+    let output = (|| -> crate::error::WireResult<(Option<i32>, String)> {
+        let child = std::process::Command::new(&args[0])
+            .args(&args[1..])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| crate::error::WireError::External(format!("spawn {}: {e}", args[0])))?;
+        let result = child
+            .wait_with_output()
+            .map_err(|e| crate::error::WireError::External(format!("wait {}: {e}", args[0])))?;
+        let code = result.status.code();
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        Ok((code, combined))
+    })();
+    
+    match output {
+        Ok((exit_code, combined)) => Json(ApiEnvelope::ok(serde_json::json!({ "success": exit_code == Some(0), "output": combined, "exit_code": exit_code }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn proxy_artex(path: &str) -> impl IntoResponse {
+    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
+    
+    let client = reqwest::Client::new();
+    match client.get(&url).timeout(std::time::Duration::from_secs(10)).send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body = resp.text().await.unwrap_or_default();
+            if status.is_success() {
+                match serde_json::from_str::<serde_json::Value>(&body) {
+                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
+                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                }
+            } else {
+                Json(ApiEnvelope::err(
+                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(body) },
+                    crate::models::new_id()
+                )).into_response()
+            }
+        }
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
+            crate::models::new_id()
+        )).into_response()
+    }
+}
+
+fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        if ty.is_dir() {
+            copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
+        } else {
+            std::fs::copy(entry.path(), dst.join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
+// ----- Kali / offensive tool handlers -----
+
+async fn kali_tools(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let repo = crate::repository::Repository::new(&state.config.db_path);
+    let manager = crate::kali::KaliManager::new(repo);
+    match manager.list_tools() {
+        Ok(tools) => Json(ApiEnvelope::ok(tools, crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
 }
 
 // Handlers returning `Json(ApiEnvelope<...>)` default to 200 OK. For error

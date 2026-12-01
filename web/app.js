@@ -1206,12 +1206,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // Check for OAuth callback
   const urlParams = new URLSearchParams(window.location.search);
   const code = urlParams.get('code');
+  const state = urlParams.get('state');
   const error = urlParams.get('error');
 
   if (code) {
     // Clean URL
     window.history.replaceState({}, document.title, window.location.pathname);
-    GoogleAuth.handleCallback(code);
+    GoogleAuth.handleCallback(code, state);
   } else if (error) {
     showToast('Google login cancelled: ' + error, 'error');
   }
@@ -3965,19 +3966,21 @@ async function hermesSendCommand(cmd) {
 }
 
 // Get Hermes bridge URL from environment config (injected via window.ENV at build/serve time)
-const HERMES_BRIDGE_URL = (window.ENV && window.ENV.HERMES_BRIDGE_URL) || '/api/hermes';
+// Defaults to Hermes bridge server at http://localhost:8085/bridge
+const HERMES_BRIDGE_URL = (window.ENV && window.ENV.HERMES_BRIDGE_URL) || 'http://localhost:8085/bridge';
 
 async function callHermesBridge(endpoint, method = 'GET', body = null) {
   // Validate endpoint against allowlist to prevent SSRF
+  // Endpoints are now prefixed with /bridge on the Hermes bridge server
   const allowedEndpoints = [
-    '/api/hermes/status',
-    '/api/hermes/doctor',
-    '/api/hermes/tools',
-    '/api/hermes/skills',
-    '/api/hermes/models',
-    '/api/hermes/version',
-    '/api/hermes/command',
-    '/api/hermes/chat'
+    '/bridge/hermes/status',
+    '/bridge/hermes/doctor',
+    '/bridge/hermes/tools',
+    '/bridge/hermes/skills',
+    '/bridge/hermes/models',
+    '/bridge/hermes/version',
+    '/bridge/hermes/command',
+    '/bridge/hermes/chat'
   ];
   
   if (!allowedEndpoints.includes(endpoint)) {
@@ -3998,34 +4001,34 @@ async function simulateHermesResponse(cmd) {
   const lower = cmd.toLowerCase().trim();
   
   try {
-    // Handle built-in commands via bridge
+    // Handle built-in commands via bridge (using /bridge prefix)
     if (lower === 'status') {
-      const result = await callHermesBridge('/api/hermes/status');
+      const result = await callHermesBridge('/bridge/hermes/status');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     if (lower === 'doctor') {
-      const result = await callHermesBridge('/api/hermes/doctor');
+      const result = await callHermesBridge('/bridge/hermes/doctor');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     if (lower === 'tools') {
-      const result = await callHermesBridge('/api/hermes/tools');
+      const result = await callHermesBridge('/bridge/hermes/tools');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     if (lower === 'skills list') {
-      const result = await callHermesBridge('/api/hermes/skills');
+      const result = await callHermesBridge('/bridge/hermes/skills');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     if (lower === 'models' || lower === 'models list') {
-      const result = await callHermesBridge('/api/hermes/models');
+      const result = await callHermesBridge('/bridge/hermes/models');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     if (lower === 'version' || lower === '--version') {
-      const result = await callHermesBridge('/api/hermes/version');
+      const result = await callHermesBridge('/bridge/hermes/version');
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
@@ -4043,12 +4046,12 @@ hermes> `;
     
     // For other commands, use the generic command endpoint
     if (lower.startsWith('/')) {
-      const result = await callHermesBridge('/api/hermes/command', 'POST', { command: cmd });
+      const result = await callHermesBridge('/bridge/hermes/command', 'POST', { command: cmd });
       return result.success ? result.output : `Error: ${result.error}`;
     }
     
     // Default: treat as chat message - use the chat endpoint
-    const result = await callHermesBridge('/api/hermes/chat', 'POST', { 
+    const result = await callHermesBridge('/bridge/hermes/chat', 'POST', { 
       message: cmd,
       model: 'auto',
       reasoning: 'deep'

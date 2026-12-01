@@ -41,27 +41,28 @@ const CONFIG = {
   corsOrigin: process.env.HERMES_BRIDGE_CORS_ORIGIN || 'same-origin', // 'same-origin' or specific origin
   defaultTimeoutMs: parseInt(process.env.HERMES_BRIDGE_TIMEOUT_MS || '60000', 10),
   // Endpoint allowlist (prevent SSRF/unauthorized access)
+  // Using /bridge prefix to avoid conflicts with Rust backend /api/hermes and /api/v1/artex
   allowedEndpoints: new Set([
-    '/api/hermes/version',
-    '/api/hermes/status',
-    '/api/hermes/doctor',
-    '/api/hermes/tools',
-    '/api/hermes/skills',
-    '/api/hermes/models',
-    '/api/hermes/chat',
-    '/api/hermes/command',
-    '/api/hermes/install-skill',
-    '/api/artex/skills',
-    '/api/artex/status',
-    '/api/artex/intercept',
-    '/api/artex/traffic',
-    '/api/artex/skills/load',
-    '/api/artex/run-skill',
-    '/api/hermes/browser/create',
-    '/api/hermes/browser/navigate',
-    '/api/hermes/browser/execute',
-    '/api/hermes/browser/close',
-    '/api/hermes/browser/sessions',
+    '/bridge/hermes/version',
+    '/bridge/hermes/status',
+    '/bridge/hermes/doctor',
+    '/bridge/hermes/tools',
+    '/bridge/hermes/skills',
+    '/bridge/hermes/models',
+    '/bridge/hermes/chat',
+    '/bridge/hermes/command',
+    '/bridge/hermes/install-skill',
+    '/bridge/artex/skills',
+    '/bridge/artex/status',
+    '/bridge/artex/intercept',
+    '/bridge/artex/traffic',
+    '/bridge/artex/skills/load',
+    '/bridge/artex/run-skill',
+    '/bridge/hermes/browser/create',
+    '/bridge/hermes/browser/navigate',
+    '/bridge/hermes/browser/execute',
+    '/bridge/hermes/browser/close',
+    '/bridge/hermes/browser/sessions',
     '/healthz',  // Health check endpoint
   ]),
   // Python script timeout (separate from default)
@@ -254,7 +255,7 @@ async function handleRequest(req, res) {
   const pathname = parsedUrl.pathname;
 
   // Health check endpoint (always allowed, no auth)
-  if (pathname === '/healthz') {
+  if (pathname === '/healthz' || pathname === '/bridge/healthz') {
     sendJson(res, { 
       status: 'ok', 
       service: 'hermes-bridge',
@@ -287,19 +288,19 @@ async function handleRequest(req, res) {
     // HERMES ENDPOINTS
     // ========================================================================
     
-    if (pathname === '/api/hermes/version') {
+    if (pathname === '/bridge/hermes/version') {
       const result = await runCommand(['hermes', '--version']);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/status') {
+    else if (pathname === '/bridge/hermes/status') {
       const result = await runCommand(['hermes', 'status', '--full']);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/doctor') {
+    else if (pathname === '/bridge/hermes/doctor') {
       const result = await runCommand(['hermes', 'doctor']);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/tools') {
+    else if (pathname === '/bridge/hermes/tools') {
       // Static tool list (hermes tools requires interactive terminal)
       const toolsOutput = `Available Tools (18 core + plugins):
 
@@ -328,11 +329,11 @@ Plugin Tools (require auth):
   discord, discord_admin, x_search, image_gen, video_gen, vision, a2a, browser-cdp, computer_use, video`;
       sendJson(res, { success: true, output: toolsOutput, error: '', code: 0 });
     }
-    else if (pathname === '/api/hermes/skills') {
+    else if (pathname === '/bridge/hermes/skills') {
       const result = await runCommand(['hermes', 'skills', 'list']);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/models') {
+    else if (pathname === '/bridge/hermes/models') {
       // Static model list (hermes models requires interactive terminal)
       const modelsOutput = `Available Model Providers & Models:
 
@@ -357,7 +358,7 @@ Local/Other:
 Usage: hermes --model <provider/model> --provider <provider>`;
       sendJson(res, { success: true, output: modelsOutput, error: '', code: 0 });
     }
-    else if (pathname === '/api/hermes/chat' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/chat' && req.method === 'POST') {
       const body = await parseBody(req);
       const { message, model, provider, reasoning } = body;
       
@@ -374,7 +375,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
       const result = await runCommand(args, 120000);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/command' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/command' && req.method === 'POST') {
       const body = await parseBody(req);
       const { command } = body;
       
@@ -388,7 +389,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
       const result = await runCommand(args);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/install-skill' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/install-skill' && req.method === 'POST') {
       const body = await parseBody(req);
       const { skill } = body;
       
@@ -411,7 +412,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
     // ARTEX ENDPOINTS
     // ========================================================================
     
-    else if (pathname === '/api/artex/skills') {
+    else if (pathname === '/bridge/artex/skills') {
       try {
         const skillsDir = path.join(CONFIG.artexPath, 'skills');
         if (!fs.existsSync(skillsDir)) {
@@ -439,7 +440,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
         sendJson(res, { success: false, error: e.message }, 500);
       }
     }
-    else if (pathname === '/api/artex/status') {
+    else if (pathname === '/bridge/artex/status') {
       // Check ARTEX server status
       try {
         const data = await fetchFromArtex('/api/health', 5000);
@@ -448,7 +449,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
         sendJson(res, { success: false, status: 'offline', error: e.message });
       }
     }
-    else if (pathname === '/api/artex/intercept') {
+    else if (pathname === '/bridge/artex/intercept') {
       try {
         const data = await fetchFromArtex('/api/intercept/status', 5000);
         sendJson(res, { success: true, ...data });
@@ -456,7 +457,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
         sendJson(res, { success: false, error: e.message });
       }
     }
-    else if (pathname === '/api/artex/traffic') {
+    else if (pathname === '/bridge/artex/traffic') {
       try {
         const data = await fetchFromArtex('/api/traffic/status', 5000);
         sendJson(res, { success: true, ...data });
@@ -464,7 +465,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
         sendJson(res, { success: false, error: e.message });
       }
     }
-    else if (pathname === '/api/artex/skills/load' && req.method === 'POST') {
+    else if (pathname === '/bridge/artex/skills/load' && req.method === 'POST') {
       const body = await parseBody(req);
       const { skill } = body;
       
@@ -489,7 +490,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
       const result = await runCommand(['hermes', 'skills', 'list']);
       sendJson(res, { success: true, message: `Loaded ARTEX skill: ${skill}`, output: result.output });
     }
-    else if (pathname === '/api/artex/run-skill' && req.method === 'POST') {
+    else if (pathname === '/bridge/artex/run-skill' && req.method === 'POST') {
       const body = await parseBody(req);
       const { skill, args: skillArgs = '' } = body;
       
@@ -509,7 +510,7 @@ Usage: hermes --model <provider/model> --provider <provider>`;
     // BROWSER AUTOMATION ENDPOINTS (Playwright via Python)
     // ========================================================================
     
-    else if (pathname === '/api/hermes/browser/create' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/browser/create' && req.method === 'POST') {
       const body = await parseBody(req);
       const { headless = false, userDataDir = './browser-profile', args = [] } = body;
       
@@ -571,7 +572,7 @@ if __name__ == '__main__':
       const result = await runPythonScript(pythonScript, { headless, userDataDir: resolvedDir, args });
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/browser/navigate' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/browser/navigate' && req.method === 'POST') {
       const body = await parseBody(req);
       const { browserId, url: targetUrl, waitUntil = 'networkidle', timeout = 30000 } = body;
       
@@ -621,7 +622,7 @@ if __name__ == '__main__':
       const result = await runPythonScript(pythonScript, { browserId, url: targetUrl, waitUntil, timeout }, timeout + 5000);
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/browser/execute' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/browser/execute' && req.method === 'POST') {
       const body = await parseBody(req);
       const { browserId, action, params } = body;
       
@@ -694,7 +695,7 @@ if __name__ == '__main__':
       const result = await runPythonScript(pythonScript, { browserId, action, params });
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/browser/close' && req.method === 'POST') {
+    else if (pathname === '/bridge/hermes/browser/close' && req.method === 'POST') {
       const body = await parseBody(req);
       const { browserId } = body;
       
@@ -733,7 +734,7 @@ if __name__ == '__main__':
       const result = await runPythonScript(pythonScript, { browserId });
       sendJson(res, result);
     }
-    else if (pathname === '/api/hermes/browser/sessions' && req.method === 'GET') {
+    else if (pathname === '/bridge/hermes/browser/sessions' && req.method === 'GET') {
       const pythonScript = `
 import json
 import sys
@@ -801,28 +802,28 @@ server.listen(CONFIG.port, () => {
   console.log(`  CORS Origin: ${CONFIG.corsOrigin}`);
   console.log(`  Timeout:     ${CONFIG.defaultTimeoutMs}ms`);
   console.log('');
-  console.log('Endpoints:');
-  console.log('  GET  /healthz');
-  console.log('  GET  /api/hermes/version');
-  console.log('  GET  /api/hermes/status');
-  console.log('  GET  /api/hermes/doctor');
-  console.log('  GET  /api/hermes/tools');
-  console.log('  GET  /api/hermes/skills');
-  console.log('  GET  /api/hermes/models');
-  console.log('  POST /api/hermes/chat');
-  console.log('  POST /api/hermes/command');
-  console.log('  POST /api/hermes/install-skill');
-  console.log('  GET  /api/artex/skills');
-  console.log('  GET  /api/artex/status');
-  console.log('  GET  /api/artex/intercept');
-  console.log('  GET  /api/artex/traffic');
-  console.log('  POST /api/artex/skills/load');
-  console.log('  POST /api/artex/run-skill');
-  console.log('  POST /api/hermes/browser/create');
-  console.log('  POST /api/hermes/browser/navigate');
-  console.log('  POST /api/hermes/browser/execute');
-  console.log('  POST /api/hermes/browser/close');
-  console.log('  GET  /api/hermes/browser/sessions');
+  console.log('Endpoints (all prefixed with /bridge):');
+  console.log('  GET  /healthz (also /bridge/healthz)');
+  console.log('  GET  /bridge/hermes/version');
+  console.log('  GET  /bridge/hermes/status');
+  console.log('  GET  /bridge/hermes/doctor');
+  console.log('  GET  /bridge/hermes/tools');
+  console.log('  GET  /bridge/hermes/skills');
+  console.log('  GET  /bridge/hermes/models');
+  console.log('  POST /bridge/hermes/chat');
+  console.log('  POST /bridge/hermes/command');
+  console.log('  POST /bridge/hermes/install-skill');
+  console.log('  GET  /bridge/artex/skills');
+  console.log('  GET  /bridge/artex/status');
+  console.log('  GET  /bridge/artex/intercept');
+  console.log('  GET  /bridge/artex/traffic');
+  console.log('  POST /bridge/artex/skills/load');
+  console.log('  POST /bridge/artex/run-skill');
+  console.log('  POST /bridge/hermes/browser/create');
+  console.log('  POST /bridge/hermes/browser/navigate');
+  console.log('  POST /bridge/hermes/browser/execute');
+  console.log('  POST /bridge/hermes/browser/close');
+  console.log('  GET  /bridge/hermes/browser/sessions');
 });
 
 process.on('SIGINT', () => {
