@@ -529,6 +529,29 @@ pub struct OAuthState {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HermesSession {
+    pub id: String,
+    pub tenant_id: String,
+    pub user_id: String,
+    pub conversation_id: String,
+    pub hermes_session_id: String,
+    pub hermes_session_key: String,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct NewHermesSession {
+    pub tenant_id: String,
+    pub user_id: String,
+    pub conversation_id: String,
+    pub hermes_session_id: String,
+    pub hermes_session_key: String,
+    pub title: String,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct NewOAuthProvider {
     pub id: String,

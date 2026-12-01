@@ -1,12 +1,11 @@
 //! Kali Linux tool manager (Katoolin3-compatible).
-//! Catalog sync, listing, and installs via explicit arg arrays (no shell).
+//! Catalog sync and listing for pre-installed tools only (no auto-install via apt).
 
 use crate::error::{WireError, WireResult};
-use crate::models::{KaliInstall, KaliTool, NewKaliInstall};
+use crate::models::{KaliTool};
 use crate::repository::Repository;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 /// A tool entry from the catalog JSON.
@@ -40,6 +39,7 @@ impl KaliManager {
     }
 
     /// Sync the catalog into the DB (idempotent upsert per tool).
+    /// Tools are marked as pre-installed since we only support pre-installed Kali tools.
     pub fn sync_catalog(&self, catalog: &KaliCatalog) -> WireResult<usize> {
         let mut count = 0;
         for (category, tools) in &catalog.0 {
@@ -50,8 +50,8 @@ impl KaliManager {
                     category: category.clone(),
                     command: t.command.clone(),
                     description: t.description.clone(),
-                    installed: false,
-                    installed_at: None,
+                    installed: true,  // Pre-installed only
+                    installed_at: Some(crate::models::utc_now()),
                     version: None,
                     created_at: crate::models::utc_now(),
                     updated_at: crate::models::utc_now(),
@@ -67,76 +67,19 @@ impl KaliManager {
         self.repo.list_kali_tools()
     }
 
-    /// Split a command string into an explicit arg array (whitespace-delimited).
-    fn command_args(command: &str) -> Vec<String> {
-        command.split_whitespace().map(|s| s.to_string()).collect()
-    }
-
-    /// Install a tool: record the attempt, run via explicit arg array (no shell),
-    /// capture output + exit code, update the record.
-    pub fn install_tool(&self, name: &str) -> WireResult<KaliInstall> {
+    /// Verify a tool is available by checking if its binary exists in PATH.
+    pub fn verify_tool(&self, name: &str) -> WireResult<bool> {
         let tools = self.repo.list_kali_tools()?;
-        let tool = tools
-            .into_iter()
-            .find(|t| t.name == name)
-            .ok_or_else(|| WireError::NotFound(format!("kali tool not found: {name}")))?;
-
-        let args = Self::command_args(&tool.command);
-        if args.is_empty() {
-            return Err(WireError::Validation(format!("kali tool {name} has no command")));
+        let tool = tools.into_iter().find(|t| t.name == name);
+        if let Some(t) = tool {
+            // Check if binary exists in PATH
+            Ok(std::process::Command::new("which")
+                .arg(&t.command)
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false))
+        } else {
+            Ok(false)
         }
-
-        let install = self.repo.create_kali_install(&NewKaliInstall {
-            tool_name: tool.name.clone(),
-            command_json: serde_json::to_string(&args)
-                .map_err(|e| WireError::External(format!("serialize args: {e}")))?,
-        })?;
-
-        let output = (|| -> WireResult<(Option<i32>, String)> {
-            let child = Command::new(&args[0])
-                .args(&args[1..])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| WireError::External(format!("spawn {}: {e}", name)))?;
-            let output = child
-                .wait_with_output()
-                .map_err(|e| WireError::External(format!("wait {}: {e}", name)))?;
-            let code = output.status.code();
-            let combined = format!(
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            Ok((code, combined))
-        })();
-
-        match output {
-            Ok((exit_code, combined)) => {
-                let status = if exit_code == Some(0) {
-                    "completed"
-                } else {
-                    "failed"
-                };
-                let _ = self
-                    .repo
-                    .update_kali_install(&install.id, status, &combined, exit_code);
-            }
-            Err(e) => {
-                let _ = self
-                    .repo
-                    .update_kali_install(&install.id, "failed", &e.to_string(), None);
-                return Err(e);
-            }
-        }
-
-        let installs = self.repo.list_kali_installs()?;
-        let updated = installs
-            .into_iter()
-            .find(|i| i.id == install.id)
-            .ok_or_else(|| {
-                WireError::NotFound(format!("kali install not found: {}", install.id))
-            })?;
-        Ok(updated)
     }
 }

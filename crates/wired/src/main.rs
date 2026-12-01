@@ -200,6 +200,18 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
     let reap_count = repo.reap_stale_jobs(config.job_lease_ttl_seconds)?;
     info!("reaped {} stale jobs", reap_count);
 
+    // Load OAuth client secrets at startup (never per-request).
+    let mut oauth_client_secrets = std::collections::HashMap::new();
+    for provider in ["google", "github", "gitlab", "microsoft", "slack", "discord"] {
+        let env_key = format!("WIREDESK_{}_CLIENT_SECRET", provider.to_uppercase());
+        if let Ok(secret) = std::env::var(&env_key) {
+            if !secret.is_empty() {
+                oauth_client_secrets.insert(provider.to_string(), secret);
+            }
+        }
+    }
+    let oauth_client_secrets = Arc::new(oauth_client_secrets);
+
     // Create connection pool for async database access.
     let manager = r2d2_sqlite::SqliteConnectionManager::file(&db_path);
     let db_pool = r2d2::Pool::builder()
@@ -216,6 +228,7 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
         allowed_origins: config.allowed_origins.clone(),
         db_pool,
         config: config.clone(),
+        oauth_client_secrets,
     });
 
     // Step 6: Start HTTP server + worker loop (spec #46).

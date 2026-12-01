@@ -289,6 +289,24 @@ CREATE TABLE IF NOT EXISTS oauth_states (
 
 CREATE INDEX IF NOT EXISTS idx_oauth_states_expires ON oauth_states(expires_at);
 
+-- Hermes AI Agent sessions (spec #342).
+-- Maps Wire Desk tenant/user/conversation to Hermes session IDs/keys.
+CREATE TABLE IF NOT EXISTS hermes_sessions (
+    id TEXT PRIMARY KEY,                       -- UUID
+    tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    conversation_id TEXT NOT NULL,             -- User's conversation identifier
+    hermes_session_id TEXT NOT NULL,           -- Derived Hermes session ID
+    hermes_session_key TEXT NOT NULL,          -- Derived Hermes session key
+    title TEXT NOT NULL DEFAULT 'Hermes Session',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_hermes_sessions_tenant_user ON hermes_sessions(tenant_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_hermes_sessions_conversation ON hermes_sessions(conversation_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hermes_sessions_unique ON hermes_sessions(tenant_id, user_id, conversation_id);
+
 -- Record this migration.
 INSERT OR IGNORE INTO _migrations (version, name, applied_at)
 VALUES ('0001', 'initial', datetime('now'));

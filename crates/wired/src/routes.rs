@@ -3,6 +3,7 @@
 
 use crate::auth::{Auth, OAuthProviderConfig, OAuthTokenResponse, OAuthUserInfo};
 use crate::error::{ErrorCode, WireError, WireResult};
+use crate::hermes_routes::hermes_router as hermes_routes_router;
 use crate::middleware::{AppState, auth_context, auth_middleware};
 use crate::models::{ApiEnvelope, utc_now, NewOAuthAccount, NewOAuthState, NewUser, OAuthAccount, OAuthProvider, OAuthState, User};
 use axum::{
@@ -69,6 +70,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/kali/install", post(kali_install))
         .route("/api/v1/kali/tools", get(kali_tools))
         .route("/api/v1/changelog", get(changelog))
+        // Hermes AI Agent routes (spec #342).
+        .merge(hermes_routes_router(state.clone()))
         .with_state(state)
 }
 
@@ -220,18 +223,18 @@ async fn oauth_start(
         }
     };
 
-    // We need the client secret - in production this would be stored securely
-    // For now, we'll read from env
-    let client_secret = std::env::var(format!("WIREDESK_{}_CLIENT_SECRET", provider_id.to_uppercase()))
-        .unwrap_or_else(|_| "".to_string());
-
-    if client_secret.is_empty() {
-        return Json(ApiEnvelope::<()>::err(
-            crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "OAuth provider not configured".into(), details: None },
-            crate::models::new_id(),
-        ))
-        .into_response();
-    }
+    // Get client secret from cached startup config (never read from env at request time).
+    let client_secret = state
+        .oauth_client_secrets
+        .get(&provider_id.to_lowercase())
+        .cloned()
+        .ok_or_else(|| {
+            Json(ApiEnvelope::<()>::err(
+                crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "OAuth provider not configured (secret not loaded at startup)".into(), details: None },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        })?;
 
     // Generate state token for CSRF protection
     let state_token = crate::auth::generate_oauth_state();
@@ -396,13 +399,11 @@ async fn oauth_callback(
         _ => return Redirect::to("/?oauth_error=provider_not_found").into_response(),
     };
 
-    // Get client secret from env
-    let client_secret = std::env::var(format!("WIREDESK_{}_CLIENT_SECRET", provider_id.to_uppercase()))
-        .unwrap_or_else(|_| "".to_string());
-
-    if client_secret.is_empty() {
-        return Redirect::to("/?oauth_error=provider_not_configured").into_response();
-    }
+    // Get client secret from cached startup config (never read from env at request time).
+    let client_secret = match state.oauth_client_secrets.get(&provider_id.to_lowercase()) {
+        Some(s) => s.clone(),
+        None => return Redirect::to("/?oauth_error=provider_not_configured").into_response(),
+    };
 
     // Build OAuth config
     let scopes: Vec<String> = serde_json::from_str(&provider.scopes_json).unwrap_or_default();

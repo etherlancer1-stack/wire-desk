@@ -51,16 +51,14 @@ pub fn run_migrations(conn: &Connection) -> WireResult<()> {
     ).map_err(|e| WireError::Database(format!("create _migrations failed: {e}")))?;
 
     let migration_sql = include_str!("../../../migrations/0001_initial.sql");
-    // Extract just the CREATE/INSERT statements (skip leading PRAGMAs which are
-    // already applied) and run them. Each statement is idempotent via IF NOT
-    // EXISTS / INSERT OR IGNORE.
-    for stmt in migration_sql.split(';') {
+    // Parse SQL statements properly, handling semicolons in strings, comments, and dollar quotes.
+    for stmt in parse_sql_statements(migration_sql) {
         let stmt = stmt.trim();
         if stmt.is_empty() || stmt.to_ascii_uppercase().starts_with("PRAGMA") {
             continue;
         }
         // Record the migration version if present.
-        if stmt.to_ascii_uppercase().starts_with("INSERT OR IGNORE INTO _migrations") {
+        if stmt.to_ascii_uppercase().starts_with("INSERT OR IGNORE INTO _MIGRATIONS") {
             conn.execute(stmt, []).map_err(|e| {
                 WireError::Database(format!("migration record failed: {e}"))
             })?;
@@ -74,6 +72,143 @@ pub fn run_migrations(conn: &Connection) -> WireResult<()> {
     // Seed data (idempotent) is applied separately via the `seed` CLI flag or
     // on explicit request; do not auto-seed here to avoid surprising users.
     Ok(())
+}
+
+/// Properly parse SQL statements, handling semicolons inside string literals,
+/// dollar-quoted strings ($$...$$), and comments (-- and /* */).
+/// This avoids the naive split(';') which breaks on semicolons in data.
+fn parse_sql_statements(sql: &str) -> Vec<String> {
+    let mut statements = Vec::new();
+    let mut current = String::new();
+    let mut chars = sql.chars().peekable();
+    let mut in_single_quote = false;
+    let mut in_double_quote = false;
+    let mut in_dollar_quote = false;
+    let mut dollar_tag = String::new();
+    let mut in_line_comment = false;
+    let mut in_block_comment = false;
+
+    while let Some(c) = chars.next() {
+        current.push(c);
+
+        if in_line_comment {
+            if c == '\n' {
+                in_line_comment = false;
+            }
+            continue;
+        }
+
+        if in_block_comment {
+            if c == '*' && chars.peek() == Some(&'/') {
+                current.push(chars.next().unwrap());
+                in_block_comment = false;
+            }
+            continue;
+        }
+
+        if in_dollar_quote {
+            if c == '$' && chars.peek() == Some(&'$') {
+                // Check if we're closing the same tag
+                let mut tag_check = String::new();
+                let mut peek_iter = chars.clone();
+                peek_iter.next(); // consume the second $
+                while let Some(&ch) = peek_iter.peek() {
+                    if ch.is_alphanumeric() || ch == '_' {
+                        tag_check.push(peek_iter.next().unwrap());
+                    } else {
+                        break;
+                    }
+                }
+                if peek_iter.peek() == Some(&'$') && tag_check == dollar_tag {
+                    // Consume the closing $$tag$$
+                    current.push(chars.next().unwrap()); // second $
+                    for _ in 0..tag_check.len() {
+                        current.push(chars.next().unwrap());
+                    }
+                    current.push(chars.next().unwrap()); // final $
+                    in_dollar_quote = false;
+                    dollar_tag.clear();
+                }
+            }
+            continue;
+        }
+
+        if in_single_quote {
+            if c == '\'' {
+                // Check for escaped quote ('')
+                if chars.peek() == Some(&'\'') {
+                    current.push(chars.next().unwrap());
+                } else {
+                    in_single_quote = false;
+                }
+            }
+            continue;
+        }
+
+        if in_double_quote {
+            if c == '"' {
+                // Check for escaped quote ("")
+                if chars.peek() == Some(&'"') {
+                    current.push(chars.next().unwrap());
+                } else {
+                    in_double_quote = false;
+                }
+            }
+            continue;
+        }
+
+        // Not in any quote or comment
+        match c {
+            '\'' => in_single_quote = true,
+            '"' => in_double_quote = true,
+            '$' => {
+                // Check for dollar quote start: $tag$
+                let mut tag = String::new();
+                let mut peek_iter = chars.clone();
+                while let Some(&ch) = peek_iter.peek() {
+                    if ch.is_alphanumeric() || ch == '_' {
+                        tag.push(peek_iter.next().unwrap());
+                    } else {
+                        break;
+                    }
+                }
+                if peek_iter.peek() == Some(&'$') && !tag.is_empty() {
+                    // It's a dollar quote start
+                    for _ in 0..tag.len() {
+                        current.push(chars.next().unwrap());
+                    }
+                    current.push(chars.next().unwrap()); // closing $
+                    in_dollar_quote = true;
+                    dollar_tag = tag;
+                }
+            }
+            '-' => {
+                if chars.peek() == Some(&'-') {
+                    current.push(chars.next().unwrap());
+                    in_line_comment = true;
+                }
+            }
+            '/' => {
+                if chars.peek() == Some(&'*') {
+                    current.push(chars.next().unwrap());
+                    in_block_comment = true;
+                }
+            }
+            ';' => {
+                // Statement terminator
+                statements.push(current.trim().to_string());
+                current.clear();
+            }
+            _ => {}
+        }
+    }
+
+    // Add any remaining statement
+    if !current.trim().is_empty() {
+        statements.push(current.trim().to_string());
+    }
+
+    statements
 }
 
 /// Run seed data idempotently (spec #73).

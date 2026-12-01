@@ -10,6 +10,8 @@ pub mod bla_shield;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod hermes;
+pub mod hermes_routes;
 pub mod kali;
 pub mod llm;
 pub mod middleware;

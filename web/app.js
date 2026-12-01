@@ -190,7 +190,17 @@ class WireDeskAPI {
 const api = new WireDeskAPI();
 
 // ============================================================================
-// GOOGLE OAUTH 2.0 CLIENT
+// UTILITY FUNCTIONS
+// ============================================================================
+function base64urlEncode(buffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(buffer)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '');
+}
+
+// ============================================================================
+// GOOGLE OAUTH 2.0 CLIENT WITH PKCE (S256)
 // ============================================================================
 const GoogleAuth = {
   // Initialize Google Auth
@@ -198,28 +208,71 @@ const GoogleAuth = {
     this.clientId = State.googleAuth.clientId;
     this.redirectUri = `${window.location.origin}/api/auth/callback/google`;
     this.scopes = State.googleAuth.scopes.join(' ');
-    this.authUrl = `${State.googleAuth.authUri}?` + new URLSearchParams({
+  },
+
+  // Generate PKCE code_verifier and code_challenge (S256)
+  async generatePKCE() {
+    // Generate cryptographically random code_verifier (43-128 chars)
+    const array = new Uint8Array(32);
+    crypto.getRandomValues(array);
+    const codeVerifier = base64urlEncode(array);
+    
+    // Generate code_challenge using SHA-256
+    const encoder = new TextEncoder();
+    const data = encoder.encode(codeVerifier);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    const codeChallenge = base64urlEncode(new Uint8Array(digest));
+    
+    return { codeVerifier, codeChallenge };
+  },
+
+  // Start OAuth flow with PKCE
+  async login() {
+    this.init();
+    const { codeVerifier, codeChallenge } = await this.generatePKCE();
+    
+    // Store code_verifier in sessionStorage (survives redirect, cleared on close)
+    sessionStorage.setItem('google_oauth_code_verifier', codeVerifier);
+    sessionStorage.setItem('google_oauth_state', crypto.randomUUID());
+    
+    const state = sessionStorage.getItem('google_oauth_state');
+    const authUrl = `${State.googleAuth.authUri}?` + new URLSearchParams({
       client_id: this.clientId,
       redirect_uri: this.redirectUri,
       response_type: 'code',
       scope: this.scopes,
       access_type: 'offline',
       prompt: 'consent',
-      include_granted_scopes: 'true'
+      include_granted_scopes: 'true',
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      state: state
     }).toString();
+    
+    window.location.href = authUrl;
   },
 
-  // Start OAuth flow
-  login() {
-    this.init();
-    window.location.href = this.authUrl;
-  },
-
-  // Handle OAuth callback
-  async handleCallback(code) {
+  // Handle OAuth callback - exchange code via backend proxy
+  async handleCallback(code, state) {
     try {
+      // Verify state parameter
+      const storedState = sessionStorage.getItem('google_oauth_state');
+      if (state !== storedState) {
+        throw new Error('Invalid OAuth state parameter');
+      }
+      
+      const codeVerifier = sessionStorage.getItem('google_oauth_code_verifier');
+      if (!codeVerifier) {
+        throw new Error('Missing code_verifier in sessionStorage');
+      }
+      
       showToast('Exchanging authorization code...', 'info');
-      const tokens = await this.exchangeCode(code);
+      const tokens = await this.exchangeCodeViaBackend(code, codeVerifier);
+      
+      // Clear PKCE values from sessionStorage
+      sessionStorage.removeItem('google_oauth_code_verifier');
+      sessionStorage.removeItem('google_oauth_state');
+      
       await this.fetchUserInfo(tokens.access_token);
       this.updateUI();
       showToast('Google login successful!', 'success');
@@ -231,25 +284,21 @@ const GoogleAuth = {
     }
   },
 
-  // Exchange authorization code for tokens
-  async exchangeCode(code) {
-    const params = new URLSearchParams({
-      code: code,
-      client_id: this.clientId,
-      client_secret: 'YOUR_GOOGLE_CLIENT_SECRET',
-      redirect_uri: this.redirectUri,
-      grant_type: 'authorization_code'
-    });
-
-    const res = await fetch(State.googleAuth.tokenUri, {
+  // Exchange authorization code for tokens via backend proxy (never exposes client_secret to frontend)
+  async exchangeCodeViaBackend(code, codeVerifier) {
+    const res = await fetch(`${window.location.origin}/api/v1/auth/google/token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString()
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: code,
+        code_verifier: codeVerifier,
+        redirect_uri: this.redirectUri
+      })
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error_description || `Token exchange failed: ${res.status}`);
+      throw new Error(err.error?.message || `Token exchange failed: ${res.status}`);
     }
 
     const tokens = await res.json();
@@ -259,28 +308,23 @@ const GoogleAuth = {
     return tokens;
   },
 
-  // Refresh access token
+  // Refresh access token via backend proxy
   async refreshAccessToken() {
     if (!State.googleAuth.refreshToken) {
       throw new Error('No refresh token available');
     }
 
-    const params = new URLSearchParams({
-      client_id: this.clientId,
-      client_secret: 'YOUR_GOOGLE_CLIENT_SECRET',
-      refresh_token: State.googleAuth.refreshToken,
-      grant_type: 'refresh_token'
-    });
-
-    const res = await fetch(State.googleAuth.tokenUri, {
+    const res = await fetch(`${window.location.origin}/api/v1/auth/google/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString()
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        refresh_token: State.googleAuth.refreshToken
+      })
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error_description || `Token refresh failed: ${res.status}`);
+      throw new Error(err.error?.message || `Token refresh failed: ${res.status}`);
     }
 
     const tokens = await res.json();
@@ -3920,9 +3964,26 @@ async function hermesSendCommand(cmd) {
   output.scrollTop = output.scrollHeight;
 }
 
-const HERMES_BRIDGE_URL = 'http://localhost:8085';
+// Get Hermes bridge URL from environment config (injected via window.ENV at build/serve time)
+const HERMES_BRIDGE_URL = (window.ENV && window.ENV.HERMES_BRIDGE_URL) || '/api/hermes';
 
 async function callHermesBridge(endpoint, method = 'GET', body = null) {
+  // Validate endpoint against allowlist to prevent SSRF
+  const allowedEndpoints = [
+    '/api/hermes/status',
+    '/api/hermes/doctor',
+    '/api/hermes/tools',
+    '/api/hermes/skills',
+    '/api/hermes/models',
+    '/api/hermes/version',
+    '/api/hermes/command',
+    '/api/hermes/chat'
+  ];
+  
+  if (!allowedEndpoints.includes(endpoint)) {
+    throw new Error(`Hermes endpoint not allowed: ${endpoint}`);
+  }
+  
   const options = {
     method,
     headers: { 'Content-Type': 'application/json' }

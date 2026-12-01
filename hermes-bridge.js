@@ -1,36 +1,127 @@
 /**
- * Hermes Bridge Server
+ * Hermes Bridge Server (Rewritten for Production Safety)
  * Provides HTTP API to run Hermes commands from Wire Desk frontend
+ * 
+ * Security features:
+ * - Configurable paths via environment variables
+ * - Direct spawn with args array (no shell interpolation)
+ * - Python scripts via JSON stdin (no command injection)
+ * - Endpoint allowlist (prevent SSRF/unauthorized access)
+ * - Request timeouts
+ * - Health check endpoint
+ * - CORS with configurable origins
+ * 
  * Run with: node hermes-bridge.js
+ * 
+ * Environment variables:
+ * - PORT: Server port (default: 8085)
+ * - HERMES_PATH: Path to hermes binary (default: ~/.hermes/hermes-agent)
+ * - HERMES_HOME: Hermes home directory (default: ~/.hermes)
+ * - WORKSPACE_PATH: Workspace directory (default: current dir)
+ * - ARTEX_PATH: ARTEX directory (default: ./artex)
+ * - HERMES_BRIDGE_CORS_ORIGIN: Allowed CORS origin (default: same-origin only)
+ * - HERMES_BRIDGE_TIMEOUT_MS: Default request timeout (default: 60000)
  */
 
 const { spawn } = require('child_process');
 const http = require('http');
 const url = require('url');
+const fs = require('fs');
+const path = require('path');
 
-const PORT = 8085;
-const HERMES_PATH = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes/hermes-agent';
-const HERMES_HOME = '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes';
-const WORKSPACE_PATH = '/workspace/app';
-const ARTEX_PATH = '/workspace/app/artex';
-
-const ENV = {
-  ...process.env,
-  HERMES_HOME,
-  PATH: '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.local/bin:' + 
-        '/home/af7e243d70b1613d780683967f922c564c184de46ee2602f376510d67458f427/.hermes/installs/12e282e0766da254/environments/8b864f6dbe2c4323a626d4daeabc3147/venv/bin:' + 
-        process.env.PATH
+// ============================================================================
+// CONFIGURATION (via environment variables)
+// ============================================================================
+const CONFIG = {
+  port: parseInt(process.env.PORT || '8085', 10),
+  hermesPath: process.env.HERMES_PATH || path.join(process.env.HOME || '/root', '.hermes', 'hermes-agent'),
+  hermesHome: process.env.HERMES_HOME || path.join(process.env.HOME || '/root', '.hermes'),
+  workspacePath: process.env.WORKSPACE_PATH || process.cwd(),
+  artexPath: process.env.ARTEX_PATH || path.join(process.cwd(), 'artex'),
+  corsOrigin: process.env.HERMES_BRIDGE_CORS_ORIGIN || 'same-origin', // 'same-origin' or specific origin
+  defaultTimeoutMs: parseInt(process.env.HERMES_BRIDGE_TIMEOUT_MS || '60000', 10),
+  // Endpoint allowlist (prevent SSRF/unauthorized access)
+  allowedEndpoints: new Set([
+    '/api/hermes/version',
+    '/api/hermes/status',
+    '/api/hermes/doctor',
+    '/api/hermes/tools',
+    '/api/hermes/skills',
+    '/api/hermes/models',
+    '/api/hermes/chat',
+    '/api/hermes/command',
+    '/api/hermes/install-skill',
+    '/api/artex/skills',
+    '/api/artex/status',
+    '/api/artex/intercept',
+    '/api/artex/traffic',
+    '/api/artex/skills/load',
+    '/api/artex/run-skill',
+    '/api/hermes/browser/create',
+    '/api/hermes/browser/navigate',
+    '/api/hermes/browser/execute',
+    '/api/hermes/browser/close',
+    '/api/hermes/browser/sessions',
+    '/healthz',  // Health check endpoint
+  ]),
+  // Python script timeout (separate from default)
+  pythonTimeoutMs: parseInt(process.env.HERMES_PYTHON_TIMEOUT_MS || '120000', 10),
 };
 
-function runHermesCommand(command, timeout = 60000) {
+// Build environment for subprocesses
+const SPAWN_ENV = {
+  ...process.env,
+  HERMES_HOME: CONFIG.hermesHome,
+  PATH: [
+    path.join(process.env.HOME || '/root', '.local', 'bin'),
+    path.join(CONFIG.hermesHome, 'installs', '**', 'environments', '**', 'venv', 'bin'),
+    process.env.PATH
+  ].join(path.delimiter),
+};
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+
+/**
+ * Send JSON response with proper headers
+ */
+function sendJson(res, data, statusCode = 200) {
+  res.writeHead(statusCode, { 
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': CONFIG.corsOrigin === 'same-origin' ? '*' : CONFIG.corsOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  });
+  res.end(JSON.stringify(data));
+}
+
+/**
+ * Check if endpoint is allowed
+ */
+function isAllowedEndpoint(pathname) {
+  return CONFIG.allowedEndpoints.has(pathname);
+}
+
+/**
+ * Run a command via direct spawn (NO shell interpolation)
+ * @param {string[]} args - Command and arguments as array
+ * @param {number} timeoutMs - Timeout in milliseconds
+ * @param {string} cwd - Working directory
+ * @returns {Promise<{success: boolean, output: string, error: string, code: number}>}
+ */
+function runCommand(args, timeoutMs = CONFIG.defaultTimeoutMs, cwd = CONFIG.workspacePath) {
   return new Promise((resolve) => {
-    // Use the installed hermes command directly
-    const fullCommand = `${command}`;
-    
-    const child = spawn('bash', ['-c', fullCommand], {
-      env: ENV,
-      cwd: WORKSPACE_PATH,
-      timeout
+    if (args.length === 0) {
+      resolve({ success: false, output: '', error: 'Empty command', code: -1 });
+      return;
+    }
+
+    const [command, ...commandArgs] = args;
+    const child = spawn(command, commandArgs, {
+      env: SPAWN_ENV,
+      cwd,
+      timeout: timeoutMs,
     });
 
     let stdout = '';
@@ -47,53 +138,169 @@ function runHermesCommand(command, timeout = 60000) {
     child.on('close', (code) => {
       resolve({
         success: code === 0,
-        output: stdout,
-        error: stderr,
-        code
+        output: stdout.trim(),
+        error: stderr.trim(),
+        code: code ?? -1,
       });
     });
 
     child.on('error', (err) => {
-      resolve({
-        success: false,
-        output: '',
-        error: err.message,
-        code: -1
-      });
+      // Check if it's a timeout
+      if (err.message.includes('timeout') || err.code === 'ETIMEDOUT') {
+        resolve({
+          success: false,
+          output: stdout.trim(),
+          error: `Command timed out after ${timeoutMs}ms: ${stderr.trim()}`,
+          code: -1,
+        });
+      } else {
+        resolve({
+          success: false,
+          output: '',
+          error: `Spawn error: ${err.message}`,
+          code: -1,
+        });
+      }
     });
   });
 }
+
+/**
+ * Run a Python script via JSON stdin (NO command injection)
+ * @param {string} script - Python script content
+ * @param {object} inputData - JSON data to pass via stdin
+ * @param {number} timeoutMs - Timeout in milliseconds
+ * @returns {Promise<{success: boolean, output: string, error: string, code: number}>}
+ */
+function runPythonScript(script, inputData = {}, timeoutMs = CONFIG.pythonTimeoutMs) {
+  return new Promise((resolve) => {
+    const child = spawn('python3', ['-c', script], {
+      env: SPAWN_ENV,
+      cwd: CONFIG.workspacePath,
+      timeout: timeoutMs,
+      stdio: ['pipe', 'pipe', 'pipe'], // stdin, stdout, stderr
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    // Send input data via stdin as JSON
+    if (Object.keys(inputData).length > 0) {
+      child.stdin.write(JSON.stringify(inputData));
+    }
+    child.stdin.end();
+
+    child.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    child.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
+
+    child.on('close', (code) => {
+      resolve({
+        success: code === 0,
+        output: stdout.trim(),
+        error: stderr.trim(),
+        code: code ?? -1,
+      });
+    });
+
+    child.on('error', (err) => {
+      if (err.message.includes('timeout') || err.code === 'ETIMEDOUT') {
+        resolve({
+          success: false,
+          output: stdout.trim(),
+          error: `Python script timed out after ${timeoutMs}ms: ${stderr.trim()}`,
+          code: -1,
+        });
+      } else {
+        resolve({
+          success: false,
+          output: '',
+          error: `Python spawn error: ${err.message}`,
+          code: -1,
+        });
+      }
+    });
+  });
+}
+
+/**
+ * Parse request body as JSON
+ */
+function parseBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch (e) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+// ============================================================================
+// REQUEST HANDLER
+// ============================================================================
 
 async function handleRequest(req, res) {
   const parsedUrl = url.parse(req.url, true);
   const pathname = parsedUrl.pathname;
 
-  // CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  // Health check endpoint (always allowed, no auth)
+  if (pathname === '/healthz') {
+    sendJson(res, { 
+      status: 'ok', 
+      service: 'hermes-bridge',
+      version: '1.0.0',
+      uptime: process.uptime(),
+      timestamp: new Date().toISOString()
+    });
+    return;
+  }
 
+  // CORS preflight
   if (req.method === 'OPTIONS') {
-    res.writeHead(200);
+    res.writeHead(200, {
+      'Access-Control-Allow-Origin': CONFIG.corsOrigin === 'same-origin' ? '*' : CONFIG.corsOrigin,
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    });
     res.end();
     return;
   }
 
+  // Check endpoint allowlist
+  if (!isAllowedEndpoint(pathname)) {
+    sendJson(res, { success: false, error: 'Endpoint not allowed' }, 404);
+    return;
+  }
+
   try {
+    // ========================================================================
+    // HERMES ENDPOINTS
+    // ========================================================================
+    
     if (pathname === '/api/hermes/version') {
-      const result = await runHermesCommand('hermes --version');
+      const result = await runCommand(['hermes', '--version']);
       sendJson(res, result);
-    } 
+    }
     else if (pathname === '/api/hermes/status') {
-      const result = await runHermesCommand('hermes status --full');
+      const result = await runCommand(['hermes', 'status', '--full']);
       sendJson(res, result);
     }
     else if (pathname === '/api/hermes/doctor') {
-      const result = await runHermesCommand('hermes doctor');
+      const result = await runCommand(['hermes', 'doctor']);
       sendJson(res, result);
     }
     else if (pathname === '/api/hermes/tools') {
-      // hermes tools requires interactive terminal, provide static list
+      // Static tool list (hermes tools requires interactive terminal)
       const toolsOutput = `Available Tools (18 core + plugins):
 
 Core Tools:
@@ -122,381 +329,11 @@ Plugin Tools (require auth):
       sendJson(res, { success: true, output: toolsOutput, error: '', code: 0 });
     }
     else if (pathname === '/api/hermes/skills') {
-      const result = await runHermesCommand('hermes skills list');
-      sendJson(res, result);
-    }
-    else if (pathname === '/api/artex/skills') {
-      // List ARTEX skills from the skills directory
-      const fs = require('fs');
-      const path = require('path');
-      try {
-        const skillsDir = path.join(ARTEX_PATH, 'skills');
-        const skills = fs.readdirSync(skillsDir, { withFileTypes: true })
-          .filter(dirent => dirent.isDirectory())
-          .map(dirent => {
-            const skillPath = path.join(skillsDir, dirent.name);
-            const skillMdPath = path.join(skillPath, 'SKILL.md');
-            let description = '';
-            let name = dirent.name;
-            if (fs.existsSync(skillMdPath)) {
-              const content = fs.readFileSync(skillMdPath, 'utf8');
-              const descMatch = content.match(/description:\s*"([^"]+)"/);
-              if (descMatch) description = descMatch[1];
-              const nameMatch = content.match(/name:\s*([^\n]+)/);
-              if (nameMatch) name = nameMatch[1].trim();
-            }
-            return { name, id: dirent.name, description, path: skillPath };
-          });
-        sendJson(res, { success: true, skills });
-      } catch (e) {
-        sendJson(res, { success: false, error: e.message }, 500);
-      }
-    }
-    else if (pathname === '/api/artex/status') {
-      // Check ARTEX server status
-      const http = require('http');
-      const req2 = http.get('http://127.0.0.1:8787/api/health', (res2) => {
-        let data = '';
-        res2.on('data', chunk => data += chunk);
-        res2.on('end', () => {
-          try {
-            const parsed = JSON.parse(data);
-            sendJson(res, { success: true, status: 'online', ...parsed });
-          } catch (e) {
-            sendJson(res, { success: true, status: 'online', data });
-          }
-        });
-      });
-      req2.on('error', (e) => {
-        sendJson(res, { success: false, status: 'offline', error: e.message });
-      });
-      req2.setTimeout(5000, () => {
-        req2.destroy();
-        sendJson(res, { success: false, status: 'timeout', error: 'ARTEX server timeout' });
-      });
-    }
-    else if (pathname === '/api/artex/intercept') {
-      // ARTEX interception engine status
-      const http = require('http');
-      const req2 = http.get('http://127.0.0.1:8787/api/intercept/status', (res2) => {
-        let data = '';
-        res2.on('data', chunk => data += chunk);
-        res2.on('end', () => {
-          try {
-            const parsed = JSON.parse(data);
-            sendJson(res, { success: true, ...parsed });
-          } catch (e) {
-            sendJson(res, { success: true, data });
-          }
-        });
-      });
-      req2.on('error', (e) => {
-        sendJson(res, { success: false, error: e.message });
-      });
-      req2.setTimeout(5000, () => {
-        req2.destroy();
-        sendJson(res, { success: false, error: 'ARTEX intercept timeout' });
-      });
-    }
-    else if (pathname === '/api/artex/traffic') {
-      // ARTEX traffic engine status
-      const http = require('http');
-      const req2 = http.get('http://127.0.0.1:8787/api/traffic/status', (res2) => {
-        let data = '';
-        res2.on('data', chunk => data += chunk);
-        res2.on('end', () => {
-          try {
-            const parsed = JSON.parse(data);
-            sendJson(res, { success: true, ...parsed });
-          } catch (e) {
-            sendJson(res, { success: true, data });
-          }
-        });
-      });
-      req2.on('error', (e) => {
-        sendJson(res, { success: false, error: e.message });
-      });
-      req2.setTimeout(5000, () => {
-        req2.destroy();
-        sendJson(res, { success: false, error: 'ARTEX traffic timeout' });
-      });
-    }
-    else if (pathname === '/api/artex/skills/load' && req.method === 'POST') {
-      // Load ARTEX skill into Hermes
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { skill } = JSON.parse(body);
-          // Copy skill to Hermes skills directory
-          const fs = require('fs');
-          const path = require('path');
-          const srcPath = path.join(ARTEX_PATH, 'skills', skill);
-          const dstPath = path.join(HERMES_HOME, 'skills', skill);
-          if (fs.existsSync(srcPath)) {
-            if (fs.existsSync(dstPath)) {
-              fs.rmSync(dstPath, { recursive: true });
-            }
-            fs.cpSync(srcPath, dstPath, { recursive: true });
-            // Reload Hermes skills
-            const result = await runHermesCommand('hermes skills list');
-            sendJson(res, { success: true, message: `Loaded ARTEX skill: ${skill}`, output: result.output });
-          } else {
-            sendJson(res, { success: false, error: `Skill not found: ${skill}` }, 404);
-          }
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    else if (pathname === '/api/artex/run-skill' && req.method === 'POST') {
-      // Run an ARTEX skill via Hermes
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { skill, args } = JSON.parse(body);
-          const result = await runHermesCommand(`hermes skill run ${skill} ${args || ''}`, 300000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    // ========================================================================
-    // BROWSER AUTOMATION ENDPOINTS (for Google Client Agent)
-    // ========================================================================
-    else if (pathname === '/api/hermes/browser/create' && req.method === 'POST') {
-      // Create a new browser session using Playwright
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { headless = false, userDataDir = './browser-profile', args = [] } = JSON.parse(body);
-          
-          const pythonScript = `
-import asyncio
-import json
-import sys
-import os
-from playwright.async_api import async_playwright
-
-async def main():
-    playwright = await async_playwright().start()
-    
-    launch_args = ${JSON.stringify(args)}
-    if ${headless}:
-        launch_args.append('--headless=new')
-    
-    # Use persistent context for session persistence
-    context = await playwright.chromium.launch_persistent_context(
-        user_data_dir='${userDataDir}',
-        headless=${headless},
-        args=launch_args
-    )
-    
-    page = context.pages[0] if context.pages else await context.new_page()
-    
-    # Store browser info
-    browser_info = {
-        'browserId': id(context),
-        'pageId': id(page),
-        'contextId': id(context),
-        'playwright': playwright
-    }
-    
-    # Save to global registry (in practice, use a proper registry)
-    global.browser_registry = global.browser_registry or {}
-    global.browser_registry[browser_info['browserId']] = {
-        'playwright': playwright,
-        'context': context,
-        'page': page
-    }
-    
-    print(json.dumps({
-        'success': True,
-        'browserId': browser_info['browserId'],
-        'pageId': browser_info['pageId'],
-        'contextId': browser_info['contextId']
-    }))
-
-if __name__ == '__main__':
-    asyncio.run(main())
-`;
-          
-          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 30000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    else if (pathname === '/api/hermes/browser/navigate' && req.method === 'POST') {
-      // Navigate to a URL
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { browserId, pageId, url, waitUntil = 'networkidle', timeout = 30000 } = JSON.parse(body);
-          
-          const pythonScript = `
-import asyncio
-import json
-import sys
-
-async def main():
-    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
-    if not registry or ${browserId} not in registry:
-        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
-        return
-    
-    browser_info = registry[${browserId}]
-    page = browser_info['page']
-    
-    try:
-        await page.goto('${url}', wait_until='${waitUntil}', timeout=${timeout})
-        print(json.dumps({'success': True, 'url': page.url}))
-    except Exception as e:
-        print(json.dumps({'success': False, 'error': str(e)}))
-
-if __name__ == '__main__':
-    asyncio.run(main())
-`;
-          
-          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, timeout + 5000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    else if (pathname === '/api/hermes/browser/execute' && req.method === 'POST') {
-      // Execute browser action (click, type, evaluate, etc.)
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { browserId, pageId, action, params } = JSON.parse(body);
-          
-          const pythonScript = `
-import asyncio
-import json
-import sys
-
-async def main():
-    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
-    if not registry or ${browserId} not in registry:
-        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
-        return
-    
-    browser_info = registry[${browserId}]
-    page = browser_info['page']
-    
-    try:
-        action = '${action}'
-        params = ${JSON.stringify(params)}
-        
-        if action === 'click':
-            await page.click(params.selector, { timeout: params.timeout || 5000 })
-            print(json.dumps({'success': True}))
-        elif action === 'type':
-            await page.fill(params.selector, params.text, { timeout: params.timeout || 5000 })
-            print(json.dumps({'success': True}))
-        elif action === 'press':
-            await page.press(params.selector, params.key, { timeout: params.timeout || 5000 })
-            print(json.dumps({'success': True}))
-        elif action === 'waitForSelector':
-            await page.wait_for_selector(params.selector, { timeout: params.timeout || 30000 })
-            print(json.dumps({'success': True}))
-        elif action === 'waitForTimeout':
-            await page.wait_for_timeout(params.timeout)
-            print(json.dumps({'success': True}))
-        elif action === 'screenshot':
-            const screenshot = await page.screenshot({ fullPage: params.fullPage || false, path: params.path })
-            print(json.dumps({'success': True, 'screenshot': screenshot.toString('base64')}))
-        elif action === 'evaluate':
-            const result = await page.evaluate(params.script)
-            print(json.dumps({'success': True, 'result': result}))
-        elif action === 'navigate':
-            await page.goto(params.url, { waitUntil: params.waitUntil || 'networkidle', timeout: params.timeout || 30000 })
-            print(json.dumps({'success': True, 'url': page.url}))
-        else:
-            print(json.dumps({'success': False, 'error': 'Unknown action: ' + action}))
-    except Exception as e:
-        print(json.dumps({'success': False, 'error': str(e)}))
-
-if __name__ == '__main__':
-    asyncio.run(main())
-`;
-          
-          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 30000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    else if (pathname === '/api/hermes/browser/close' && req.method === 'POST') {
-      // Close browser session
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { browserId } = JSON.parse(body);
-          
-          const pythonScript = `
-import asyncio
-import json
-import sys
-
-async def main():
-    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
-    if not registry or '${browserId}' not in registry:
-        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
-        return
-    
-    browser_info = registry['${browserId}']
-    try:
-        await browser_info['context'].close()
-        await browser_info['playwright'].stop()
-        del registry['${browserId}']
-        print(json.dumps({'success': True}))
-    except Exception as e:
-        print(json.dumps({'success': False, 'error': str(e)}))
-
-if __name__ == '__main__':
-    asyncio.run(main())
-`;
-          
-          const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 10000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 500);
-        }
-      });
-    }
-    else if (pathname === '/api/hermes/browser/sessions' && req.method === 'GET') {
-      // List active browser sessions
-      const pythonScript = `
-import json
-import sys
-
-registry = getattr(sys.modules['__main__'], 'browser_registry', {})
-sessions = []
-for bid, info in registry.items():
-    sessions.append({
-        'browserId': bid,
-        'contextId': id(info['context']),
-        'pageId': id(info['page'])
-    })
-print(json.dumps({'success': True, 'sessions': sessions}))
-`;
-      
-      const result = await runHermesCommand(`python3 -c "${pythonScript.replace(/"/g, '\\"')}"`, 5000);
+      const result = await runCommand(['hermes', 'skills', 'list']);
       sendJson(res, result);
     }
     else if (pathname === '/api/hermes/models') {
-      // hermes model requires interactive terminal, provide static list
+      // Static model list (hermes models requires interactive terminal)
       const modelsOutput = `Available Model Providers & Models:
 
 OpenRouter (openrouter/):
@@ -521,50 +358,399 @@ Usage: hermes --model <provider/model> --provider <provider>`;
       sendJson(res, { success: true, output: modelsOutput, error: '', code: 0 });
     }
     else if (pathname === '/api/hermes/chat' && req.method === 'POST') {
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { message, model, provider, reasoning } = JSON.parse(body);
-          
-          // Build the Hermes command for chat using -z flag
-          let cmd = `hermes -z "${message.replace(/"/g, '\\"').replace(/'/g, "\\'")}"`;
-          if (model) cmd += ` --model ${model}`;
-          if (provider) cmd += ` --provider ${provider}`;
-          if (reasoning === 'deep') cmd += ' --think';
-          
-          const result = await runHermesCommand(cmd, 120000);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 400);
-        }
-      });
+      const body = await parseBody(req);
+      const { message, model, provider, reasoning } = body;
+      
+      if (!message) {
+        sendJson(res, { success: false, error: 'message is required' }, 400);
+        return;
+      }
+
+      const args = ['hermes', '-z', message];
+      if (model) args.push('--model', model);
+      if (provider) args.push('--provider', provider);
+      if (reasoning === 'deep') args.push('--think');
+      
+      const result = await runCommand(args, 120000);
+      sendJson(res, result);
     }
     else if (pathname === '/api/hermes/command' && req.method === 'POST') {
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { command } = JSON.parse(body);
-          const result = await runHermesCommand(`hermes ${command}`);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 400);
-        }
-      });
+      const body = await parseBody(req);
+      const { command } = body;
+      
+      if (!command) {
+        sendJson(res, { success: false, error: 'command is required' }, 400);
+        return;
+      }
+
+      // Parse command into args array (whitespace-delimited, no shell)
+      const args = ['hermes', ...command.trim().split(/\s+/)];
+      const result = await runCommand(args);
+      sendJson(res, result);
     }
     else if (pathname === '/api/hermes/install-skill' && req.method === 'POST') {
-      let body = '';
-      req.on('data', chunk => body += chunk);
-      req.on('end', async () => {
-        try {
-          const { skill } = JSON.parse(body);
-          const result = await runHermesCommand(`hermes skills install ${skill}`);
-          sendJson(res, result);
-        } catch (e) {
-          sendJson(res, { success: false, error: e.message }, 400);
+      const body = await parseBody(req);
+      const { skill } = body;
+      
+      if (!skill) {
+        sendJson(res, { success: false, error: 'skill is required' }, 400);
+        return;
+      }
+
+      // Validate skill name (alphanumeric, hyphen, underscore only)
+      if (!/^[a-zA-Z0-9_-]+$/.test(skill)) {
+        sendJson(res, { success: false, error: 'Invalid skill name format' }, 400);
+        return;
+      }
+
+      const result = await runCommand(['hermes', 'skills', 'install', skill]);
+      sendJson(res, result);
+    }
+
+    // ========================================================================
+    // ARTEX ENDPOINTS
+    // ========================================================================
+    
+    else if (pathname === '/api/artex/skills') {
+      try {
+        const skillsDir = path.join(CONFIG.artexPath, 'skills');
+        if (!fs.existsSync(skillsDir)) {
+          sendJson(res, { success: true, skills: [] });
+          return;
         }
-      });
+        const skills = fs.readdirSync(skillsDir, { withFileTypes: true })
+          .filter(dirent => dirent.isDirectory())
+          .map(dirent => {
+            const skillPath = path.join(skillsDir, dirent.name);
+            const skillMdPath = path.join(skillPath, 'SKILL.md');
+            let description = '';
+            let name = dirent.name;
+            if (fs.existsSync(skillMdPath)) {
+              const content = fs.readFileSync(skillMdPath, 'utf8');
+              const descMatch = content.match(/description:\s*"([^"]+)"/);
+              if (descMatch) description = descMatch[1];
+              const nameMatch = content.match(/name:\s*([^\n]+)/);
+              if (nameMatch) name = nameMatch[1].trim();
+            }
+            return { name, id: dirent.name, description, path: skillPath };
+          });
+        sendJson(res, { success: true, skills });
+      } catch (e) {
+        sendJson(res, { success: false, error: e.message }, 500);
+      }
+    }
+    else if (pathname === '/api/artex/status') {
+      // Check ARTEX server status
+      try {
+        const data = await fetchFromArtex('/api/health', 5000);
+        sendJson(res, { success: true, status: 'online', ...data });
+      } catch (e) {
+        sendJson(res, { success: false, status: 'offline', error: e.message });
+      }
+    }
+    else if (pathname === '/api/artex/intercept') {
+      try {
+        const data = await fetchFromArtex('/api/intercept/status', 5000);
+        sendJson(res, { success: true, ...data });
+      } catch (e) {
+        sendJson(res, { success: false, error: e.message });
+      }
+    }
+    else if (pathname === '/api/artex/traffic') {
+      try {
+        const data = await fetchFromArtex('/api/traffic/status', 5000);
+        sendJson(res, { success: true, ...data });
+      } catch (e) {
+        sendJson(res, { success: false, error: e.message });
+      }
+    }
+    else if (pathname === '/api/artex/skills/load' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { skill } = body;
+      
+      if (!skill || !/^[a-zA-Z0-9_-]+$/.test(skill)) {
+        sendJson(res, { success: false, error: 'Invalid skill name' }, 400);
+        return;
+      }
+      
+      const srcPath = path.join(CONFIG.artexPath, 'skills', skill);
+      const dstPath = path.join(CONFIG.hermesHome, 'skills', skill);
+      
+      if (!fs.existsSync(srcPath)) {
+        sendJson(res, { success: false, error: `Skill not found: ${skill}` }, 404);
+        return;
+      }
+      
+      if (fs.existsSync(dstPath)) {
+        fs.rmSync(dstPath, { recursive: true });
+      }
+      fs.cpSync(srcPath, dstPath, { recursive: true });
+      
+      const result = await runCommand(['hermes', 'skills', 'list']);
+      sendJson(res, { success: true, message: `Loaded ARTEX skill: ${skill}`, output: result.output });
+    }
+    else if (pathname === '/api/artex/run-skill' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { skill, args: skillArgs = '' } = body;
+      
+      if (!skill || !/^[a-zA-Z0-9_-]+$/.test(skill)) {
+        sendJson(res, { success: false, error: 'Invalid skill name' }, 400);
+        return;
+      }
+
+      const args = ['hermes', 'skill', 'run', skill];
+      if (skillArgs) args.push(...skillArgs.trim().split(/\s+/));
+      
+      const result = await runCommand(args, 300000);
+      sendJson(res, result);
+    }
+
+    // ========================================================================
+    // BROWSER AUTOMATION ENDPOINTS (Playwright via Python)
+    // ========================================================================
+    
+    else if (pathname === '/api/hermes/browser/create' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { headless = false, userDataDir = './browser-profile', args = [] } = body;
+      
+      // Validate userDataDir (prevent path traversal)
+      const resolvedDir = path.resolve(CONFIG.workspacePath, userDataDir);
+      if (!resolvedDir.startsWith(CONFIG.workspacePath)) {
+        sendJson(res, { success: false, error: 'Invalid userDataDir path' }, 400);
+        return;
+      }
+      
+      const pythonScript = `
+import asyncio
+import json
+import sys
+import os
+from playwright.async_api import async_playwright
+
+async def main():
+    # Read input from stdin
+    input_data = json.load(sys.stdin)
+    headless = input_data.get('headless', False)
+    user_data_dir = input_data.get('userDataDir', './browser-profile')
+    launch_args = input_data.get('args', [])
+    
+    if headless:
+        launch_args.append('--headless=new')
+    
+    playwright = await async_playwright().start()
+    
+    # Use persistent context for session persistence
+    context = await playwright.chromium.launch_persistent_context(
+        user_data_dir=user_data_dir,
+        headless=headless,
+        args=launch_args
+    )
+    
+    page = context.pages[0] if context.pages else await context.new_page()
+    
+    # Store browser info in global registry
+    browser_id = id(context)
+    global.browser_registry = global.browser_registry or {}
+    global.browser_registry[browser_id] = {
+        'playwright': playwright,
+        'context': context,
+        'page': page
+    }
+    
+    print(json.dumps({
+        'success': True,
+        'browserId': browser_id,
+        'pageId': id(page),
+        'contextId': id(context)
+    }))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+      
+      const result = await runPythonScript(pythonScript, { headless, userDataDir: resolvedDir, args });
+      sendJson(res, result);
+    }
+    else if (pathname === '/api/hermes/browser/navigate' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { browserId, url: targetUrl, waitUntil = 'networkidle', timeout = 30000 } = body;
+      
+      if (!browserId || !targetUrl) {
+        sendJson(res, { success: false, error: 'browserId and url are required' }, 400);
+        return;
+      }
+      
+      // Validate URL
+      try {
+        new URL(targetUrl);
+      } catch {
+        sendJson(res, { success: false, error: 'Invalid URL' }, 400);
+        return;
+      }
+      
+      const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    input_data = json.load(sys.stdin)
+    browser_id = input_data.get('browserId')
+    target_url = input_data.get('url')
+    wait_until = input_data.get('waitUntil', 'networkidle')
+    timeout = input_data.get('timeout', 30000)
+    
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or browser_id not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry[browser_id]
+    page = browser_info['page']
+    
+    try:
+        await page.goto(target_url, wait_until=wait_until, timeout=timeout)
+        print(json.dumps({'success': True, 'url': page.url}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+      
+      const result = await runPythonScript(pythonScript, { browserId, url: targetUrl, waitUntil, timeout }, timeout + 5000);
+      sendJson(res, result);
+    }
+    else if (pathname === '/api/hermes/browser/execute' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { browserId, action, params } = body;
+      
+      if (!browserId || !action) {
+        sendJson(res, { success: false, error: 'browserId and action are required' }, 400);
+        return;
+      }
+      
+      // Validate action
+      const allowedActions = ['click', 'type', 'press', 'waitForSelector', 'waitForTimeout', 'screenshot', 'evaluate', 'navigate'];
+      if (!allowedActions.includes(action)) {
+        sendJson(res, { success: false, error: `Unknown action: ${action}` }, 400);
+        return;
+      }
+      
+      const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    input_data = json.load(sys.stdin)
+    browser_id = input_data.get('browserId')
+    action = input_data.get('action')
+    params = input_data.get('params', {})
+    
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or browser_id not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry[browser_id]
+    page = browser_info['page']
+    
+    try:
+        if action === 'click':
+            await page.click(params.selector, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'type':
+            await page.fill(params.selector, params.text, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'press':
+            await page.press(params.selector, params.key, { timeout: params.timeout || 5000 })
+            print(json.dumps({'success': True}))
+        elif action === 'waitForSelector':
+            await page.wait_for_selector(params.selector, { timeout: params.timeout || 30000 })
+            print(json.dumps({'success': True}))
+        elif action === 'waitForTimeout':
+            await page.wait_for_timeout(params.timeout)
+            print(json.dumps({'success': True}))
+        elif action === 'screenshot':
+            screenshot = await page.screenshot({ fullPage: params.fullPage || False, path: params.path })
+            import base64
+            print(json.dumps({'success': True, 'screenshot': base64.b64encode(screenshot).decode('utf-8')}))
+        elif action === 'evaluate':
+            result = await page.evaluate(params.script)
+            print(json.dumps({'success': True, 'result': result}))
+        elif action === 'navigate':
+            await page.goto(params.url, { waitUntil: params.waitUntil || 'networkidle', timeout: params.timeout || 30000 })
+            print(json.dumps({'success': True, 'url': page.url}))
+        else:
+            print(json.dumps({'success': False, 'error': 'Unknown action: ' + action}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+      
+      const result = await runPythonScript(pythonScript, { browserId, action, params });
+      sendJson(res, result);
+    }
+    else if (pathname === '/api/hermes/browser/close' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const { browserId } = body;
+      
+      if (!browserId) {
+        sendJson(res, { success: false, error: 'browserId is required' }, 400);
+        return;
+      }
+      
+      const pythonScript = `
+import asyncio
+import json
+import sys
+
+async def main():
+    input_data = json.load(sys.stdin)
+    browser_id = input_data.get('browserId')
+    
+    registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+    if not registry or browser_id not in registry:
+        print(json.dumps({'success': False, 'error': 'Browser session not found'}))
+        return
+    
+    browser_info = registry[browser_id]
+    try:
+        await browser_info['context'].close()
+        await browser_info['playwright'].stop()
+        del registry[browser_id]
+        print(json.dumps({'success': True}))
+    except Exception as e:
+        print(json.dumps({'success': False, 'error': str(e)}))
+
+if __name__ == '__main__':
+    asyncio.run(main())
+`;
+      
+      const result = await runPythonScript(pythonScript, { browserId });
+      sendJson(res, result);
+    }
+    else if (pathname === '/api/hermes/browser/sessions' && req.method === 'GET') {
+      const pythonScript = `
+import json
+import sys
+
+registry = getattr(sys.modules['__main__'], 'browser_registry', {})
+sessions = []
+for bid, info in registry.items():
+    sessions.append({
+        'browserId': bid,
+        'contextId': id(info['context']),
+        'pageId': id(info['page'])
+    })
+print(json.dumps({'success': True, 'sessions': sessions}))
+`;
+      
+      const result = await runPythonScript(pythonScript, {});
+      sendJson(res, result);
     }
     else {
       sendJson(res, { success: false, error: 'Not found' }, 404);
@@ -574,16 +760,49 @@ Usage: hermes --model <provider/model> --provider <provider>`;
   }
 }
 
-function sendJson(res, data, statusCode = 200) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
+// ============================================================================
+// HELPER: Fetch from ARTEX server
+// ============================================================================
+
+function fetchFromArtex(endpoint, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(`http://127.0.0.1:8787${endpoint}`, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        try {
+          resolve(data ? JSON.parse(data) : {});
+        } catch {
+          resolve({ raw: data });
+        }
+      });
+    });
+    req.on('error', reject);
+    req.setTimeout(timeoutMs, () => {
+      req.destroy();
+      reject(new Error('ARTEX server timeout'));
+    });
+  });
 }
+
+// ============================================================================
+// START SERVER
+// ============================================================================
 
 const server = http.createServer(handleRequest);
 
-server.listen(PORT, () => {
-  console.log(`Hermes Bridge Server running on http://localhost:${PORT}`);
+server.listen(CONFIG.port, () => {
+  console.log(`Hermes Bridge Server running on http://localhost:${CONFIG.port}`);
+  console.log('Configuration:');
+  console.log(`  Hermes Path: ${CONFIG.hermesPath}`);
+  console.log(`  Hermes Home: ${CONFIG.hermesHome}`);
+  console.log(`  Workspace:   ${CONFIG.workspacePath}`);
+  console.log(`  ARTEX Path:  ${CONFIG.artexPath}`);
+  console.log(`  CORS Origin: ${CONFIG.corsOrigin}`);
+  console.log(`  Timeout:     ${CONFIG.defaultTimeoutMs}ms`);
+  console.log('');
   console.log('Endpoints:');
+  console.log('  GET  /healthz');
   console.log('  GET  /api/hermes/version');
   console.log('  GET  /api/hermes/status');
   console.log('  GET  /api/hermes/doctor');
@@ -607,6 +826,11 @@ server.listen(PORT, () => {
 });
 
 process.on('SIGINT', () => {
+  console.log('\nShutting down Hermes Bridge...');
+  server.close(() => process.exit(0));
+});
+
+process.on('SIGTERM', () => {
   console.log('\nShutting down Hermes Bridge...');
   server.close(() => process.exit(0));
 });

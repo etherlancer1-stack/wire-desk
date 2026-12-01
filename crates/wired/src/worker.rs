@@ -7,10 +7,13 @@ use crate::agent::AgentEngine;
 use crate::config::AppConfig;
 use crate::error::WireResult;
 use crate::models::{JobStatus, JobType};
+use crate::offensive_agent::OffensiveAgent;
 use crate::queue::Queue;
 use crate::repository::Repository;
+use crate::report::ReportGenerator;
 use crate::security::ScopeAllowlist;
 use crate::telemetry;
+use crate::webhooks::WebhookDispatcher;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,6 +25,9 @@ pub struct Worker {
     queue: Queue,
     repo: Repository,
     agent_engine: AgentEngine,
+    offensive_agent: OffensiveAgent,
+    webhook_dispatcher: WebhookDispatcher,
+    report_generator: ReportGenerator,
     concurrency: Arc<Semaphore>,
     scope_allowlist: ScopeAllowlist,
 }
@@ -32,11 +38,17 @@ impl Worker {
         let scope_allowlist = ScopeAllowlist::default();
         let queue = Queue::new(db_path, config.job_lease_ttl_seconds);
         let agent_engine = AgentEngine::new(config.clone(), repo.clone());
+        let offensive_agent = OffensiveAgent::new(config.clone(), repo.clone());
+        let webhook_dispatcher = WebhookDispatcher::new(config.clone(), repo.clone());
+        let report_generator = ReportGenerator::new(config.clone(), repo.clone());
         Ok(Self {
             config: config.clone(),
             queue,
             repo,
             agent_engine,
+            offensive_agent,
+            webhook_dispatcher,
+            report_generator,
             concurrency: Arc::new(Semaphore::new(config.worker_concurrency)),
             scope_allowlist,
         })
@@ -151,23 +163,62 @@ impl Worker {
         let workspace_id = payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let scan_type = payload.get("scan_type").and_then(|v| v.as_str()).unwrap_or("passive_recon").to_string();
         let scan = self.repo.create_security_scan(&job.tenant_id, &crate::models::NewSecurityScan {
-            target, workspace_id, scan_type,
+            target: target.clone(),
+            workspace_id,
+            scan_type: scan_type.clone(),
         })?;
-        let _ = self.scope_allowlist; // scope gate applied in scanner engine
-        let _ = scan;
-        // Placeholder: real scanning logic lives in `crate::scanner` (wired in Block I).
-        let _ = self.repo.update_security_scan_status(&scan.id, "completed", 0, 0, 0);
-        Ok(())
+
+        // Validate target against scope allowlist
+        if !self.scope_allowlist.is_allowed(&target) {
+            let _ = self.repo.update_security_scan_status(&scan.id, "failed", 0, 0, 0);
+            return Err(crate::error::WireError::Validation(format!("target '{}' not in scope allowlist", target)));
+        }
+
+        // Dispatch to OffensiveAgent based on scan type
+        let result = match scan_type.as_str() {
+            "passive_recon" => self.offensive_agent.run_passive_recon(&scan, &target).await,
+            "active_scan" => self.offensive_agent.run_active_scan(&scan, &target).await,
+            "vuln_scan" => self.offensive_agent.run_vuln_scan(&scan, &target).await,
+            "full_audit" => self.offensive_agent.run_full_audit(&scan, &target).await,
+            other => Err(crate::error::WireError::Validation(format!("unknown scan type: {}", other))),
+        };
+
+        match result {
+            Ok(_) => {
+                let _ = self.repo.update_security_scan_status(&scan.id, "completed", 0, 0, 0);
+                Ok(())
+            }
+            Err(e) => {
+                let _ = self.repo.update_security_scan_status(&scan.id, "failed", 0, 0, 0);
+                Err(e)
+            }
+        }
     }
 
-    async fn process_webhook_delivery(&self, _job: &crate::models::Job) -> WireResult<()> {
-        // Webhook delivery handled by `crate::webhooks`.
-        Ok(())
+    async fn process_webhook_delivery(&self, job: &crate::models::Job) -> WireResult<()> {
+        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let webhook_id = payload.get("webhook_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let event_type = payload.get("event_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let event_data = payload.get("event_data").cloned().unwrap_or(serde_json::Value::Null);
+
+        if webhook_id.is_empty() || event_type.is_empty() {
+            return Err(crate::error::WireError::Validation("webhook_id and event_type required".into()));
+        }
+
+        self.webhook_dispatcher.dispatch(&job.tenant_id, &webhook_id, &event_type, &event_data).await
     }
 
-    async fn process_report_export(&self, _job: &crate::models::Job) -> WireResult<()> {
-        // Report export handled by `crate::report`.
-        Ok(())
+    async fn process_report_export(&self, job: &crate::models::Job) -> WireResult<()> {
+        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let scan_id = payload.get("scan_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let format = payload.get("format").and_then(|v| v.as_str()).unwrap_or("pdf").to_string();
+        let output_path = payload.get("output_path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+
+        if scan_id.is_empty() || output_path.is_empty() {
+            return Err(crate::error::WireError::Validation("scan_id and output_path required".into()));
+        }
+
+        self.report_generator.generate(&job.tenant_id, &scan_id, &format, &output_path).await
     }
 }
 

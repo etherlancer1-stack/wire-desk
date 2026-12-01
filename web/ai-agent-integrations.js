@@ -13,7 +13,8 @@ class HermesAIIntegration {
   constructor(aiManager) {
     this.manager = aiManager;
     this.client = null;
-    this.bridgeUrl = 'http://localhost:8085';
+    // Use configurable bridge URL from window.ENV, fallback to relative path for same-origin proxy
+    this.bridgeUrl = (window.ENV && window.ENV.HERMES_BRIDGE_URL) || '/api/hermes';
     this.sessions = new Map();
   }
 

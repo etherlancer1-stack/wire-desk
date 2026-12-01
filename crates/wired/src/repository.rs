@@ -1108,10 +1108,80 @@ fn row_to_kali_install(row: &rusqlite::Row) -> KaliInstall {
         completed_at: row.get(7).unwrap(),
         created_at: row.get(8).unwrap(),
     }
+
+/// Create a Hermes session mapping.
+pub fn create_hermes_session(&self, session: &crate::models::NewHermesSession) -> WireResult<()> {
+    let mut conn = self.conn()?;
+    conn.execute(
+        "INSERT INTO hermes_sessions (id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        rusqlite::params![
+            session.id,
+            session.tenant_id,
+            session.user_id,
+            session.conversation_id,
+            session.hermes_session_id,
+            session.hermes_session_key,
+            session.title,
+            crate::models::utc_now(),
+            crate::models::utc_now(),
+        ],
+    )?;
+    Ok(())
+}
+
+/// Get a Hermes session by ID with ownership verification.
+pub fn get_hermes_session(&self, id: &str, tenant_id: &str, user_id: &str) -> WireResult<Option<crate::models::HermesSession>> {
+    let mut conn = self.conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at
+         FROM hermes_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?"
+    )?;
+    let mut rows = stmt.query(rusqlite::params![id, tenant_id, user_id])?;
+    if let Some(row) = rows.next()? {
+        Ok(Some(crate::models::HermesSession {
+            id: row.get(0)?,
+            tenant_id: row.get(1)?,
+            user_id: row.get(2)?,
+            conversation_id: row.get(3)?,
+            hermes_session_id: row.get(4)?,
+            hermes_session_key: row.get(5)?,
+            title: row.get(6)?,
+            created_at: row.get(7)?,
+            updated_at: row.get(8)?,
+        }))
+    } else {
+        Ok(None)
+    }
+}
+
+/// List Hermes sessions for a tenant/user.
+pub fn list_hermes_sessions(&self, tenant_id: &str, user_id: &str, limit: usize, offset: usize) -> WireResult<Vec<crate::models::HermesSession>> {
+    let mut conn = self.conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at
+         FROM hermes_sessions WHERE tenant_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+    )?;
+    let mut rows = stmt.query(rusqlite::params![tenant_id, user_id, limit as i64, offset as i64])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        out.push(crate::models::HermesSession {
+            id: row.get(0)?,
+            tenant_id: row.get(1)?,
+            user_id: row.get(2)?,
+            conversation_id: row.get(3)?,
+            hermes_session_id: row.get(4)?,
+            hermes_session_key: row.get(5)?,
+            title: row.get(6)?,
+            created_at: row.get(7)?,
+            updated_at: row.get(8)?,
+        });
+    }
+    Ok(out)
 }
 
 fn backoff_seconds(attempt: i64) -> i64 {
-    // Exponential backoff with jitter: 2^attempt seconds, capped at 3600.
+    // Exponential backoff with jitter: 2^attempt seconds, cached at 3600.
     let base = 2i64.pow(attempt.min(10) as u32);
     base.min(3600)
 }

@@ -8,6 +8,7 @@ use crate::error::{WireError, WireResult};
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 /// Read an environment variable with a fallback default.
 fn env_or(key: &str, default: &str) -> String {
@@ -70,6 +71,27 @@ fn env_list(key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Generate a random secret for development use only.
+/// In production, secrets MUST come from environment variables.
+fn generate_dev_secret() -> String {
+    use rand::RngCore;
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// Cache for the ephemeral dev secret so it's stable within a process.
+static DEV_JWT_SECRET: OnceLock<String> = OnceLock::new();
+static DEV_WEBHOOK_SECRET: OnceLock<String> = OnceLock::new();
+
+fn get_or_generate_dev_jwt_secret() -> String {
+    DEV_JWT_SECRET.get_or_init(generate_dev_secret).clone()
+}
+
+fn get_or_generate_dev_webhook_secret() -> String {
+    DEV_WEBHOOK_SECRET.get_or_init(generate_dev_secret).clone()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     pub env: String,
@@ -110,6 +132,11 @@ pub struct AppConfig {
     pub llm_read_timeout_ms: u64,
     pub llm_max_retries: u32,
     pub llm_concurrency: usize,
+    /// Per-provider/model cost rates (USD per 1M tokens). Format: "provider:model:input_rate:output_rate"
+    pub llm_cost_rates: Vec<String>,
+    /// Hermes gateway configuration
+    pub hermes_base_url: Option<String>,
+    pub hermes_api_key: Option<String>,
     pub agent_max_iterations: usize,
     pub agent_tool_output_cap_chars: usize,
     pub job_max_pending_per_tenant: usize,
@@ -172,8 +199,22 @@ impl AppConfig {
             db_busy_timeout_ms: env_u32("WIREDESK_DB_BUSY_TIMEOUT_MS", 5000),
             db_foreign_keys: env_bool("WIREDESK_DB_FOREIGN_KEYS", true),
             db_temp_store: env_or("WIREDESK_DB_TEMP_STORE", "MEMORY"),
-            jwt_secret: env_or("WIREDESK_JWT_SECRET", "change-me-in-development"),
-            webhook_secret: env_or("WIREDESK_WEBHOOK_SECRET", "change-me-in-development"),
+            jwt_secret: env::var("WIREDESK_JWT_SECRET").unwrap_or_else(|_| {
+                if env::var("WIREDESK_ENV").unwrap_or_default() == "production" {
+                    // Fail fast in production - will be caught by validate()
+                    "MISSING_JWT_SECRET_IN_PRODUCTION".to_string()
+                } else {
+                    get_or_generate_dev_jwt_secret()
+                }
+            }),
+            webhook_secret: env::var("WIREDESK_WEBHOOK_SECRET").unwrap_or_else(|_| {
+                if env::var("WIREDESK_ENV").unwrap_or_default() == "production" {
+                    // Fail fast in production - will be caught by validate()
+                    "MISSING_WEBHOOK_SECRET_IN_PRODUCTION".to_string()
+                } else {
+                    get_or_generate_dev_webhook_secret()
+                }
+            }),
             allowed_origins: env_list("WIREDESK_ALLOWED_ORIGINS"),
             public_grader_enabled: env_bool("WIREDESK_PUBLIC_GRADER_ENABLED", true),
             public_grader_rate_limit_rps: env_f64(
@@ -207,6 +248,9 @@ impl AppConfig {
             llm_read_timeout_ms: env_u64("WIREDESK_LLM_READ_TIMEOUT_MS", 30000),
             llm_max_retries: env_u32("WIREDESK_LLM_MAX_RETRIES", 3),
             llm_concurrency: env_usize("WIREDESK_LLM_CONCURRENCY", 4),
+            llm_cost_rates: env_list("WIREDESK_LLM_COST_RATES"),
+            hermes_base_url: env_opt("HERMES_BASE_URL"),
+            hermes_api_key: env_opt("HERMES_API_KEY"),
             agent_max_iterations: env_usize("WIREDESK_AGENT_MAX_ITERATIONS", 10),
             agent_tool_output_cap_chars: env_usize(
                 "WIREDESK_AGENT_TOOL_OUTPUT_CAP_CHARS",
@@ -371,6 +415,9 @@ impl Default for AppConfig {
             llm_read_timeout_ms: 30000,
             llm_max_retries: 3,
             llm_concurrency: 4,
+            llm_cost_rates: vec![],
+            hermes_base_url: None,
+            hermes_api_key: None,
             agent_max_iterations: 10,
             agent_tool_output_cap_chars: 8000,
             job_max_pending_per_tenant: 100,
@@ -400,6 +447,3 @@ impl Default for AppConfig {
         }
     }
 }
-
-pub const DEFAULT_JWT_SECRET: &str = "change-me-in-development";
-pub const DEFAULT_WEBHOOK_SECRET: &str = "change-me-in-development";

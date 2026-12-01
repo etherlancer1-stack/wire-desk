@@ -301,13 +301,26 @@ class AIAPIManager {
     }
   }
 
-  // Load from environment variables
+  // Load from environment variables (window.ENV only in browser, no process.env)
   loadFromEnv() {
-    for (const [id, config] of Object.entries(AI_PROVIDERS)) {
-      for (const envKey of config.envKeys) {
-        const value = process.env[envKey] || (typeof window !== 'undefined' && window.ENV?.[envKey]);
-        if (value) {
-          this.addKey(id, value, 'env');
+    if (typeof window !== 'undefined') {
+      // Browser: use window.ENV injected at build/serve time
+      for (const [id, config] of Object.entries(AI_PROVIDERS)) {
+        for (const envKey of config.envKeys) {
+          const value = window.ENV?.[envKey];
+          if (value) {
+            this.addKey(id, value, 'env');
+          }
+        }
+      }
+    } else if (typeof process !== 'undefined' && process.env) {
+      // Node.js: use process.env
+      for (const [id, config] of Object.entries(AI_PROVIDERS)) {
+        for (const envKey of config.envKeys) {
+          const value = process.env[envKey];
+          if (value) {
+            this.addKey(id, value, 'env');
+          }
         }
       }
     }
@@ -1076,7 +1089,7 @@ class AIAPIManager {
     });
   }
 
-  // Save keys to localStorage
+  // Save keys to localStorage (legacy, unencrypted - prefer IndexedDB encryption)
   saveKeysToStorage() {
     if (typeof window === 'undefined') return;
     const data = {};
@@ -1088,6 +1101,269 @@ class AIAPIManager {
       }));
     }
     localStorage.setItem('wireAiKeys', JSON.stringify(data));
+  }
+
+  // ============================================================================
+  // ENCRYPTED INDEXEDDB KEY STORAGE (AES-GCM + PBKDF2)
+  // ============================================================================
+  
+  // Initialize encrypted IndexedDB store
+  async initEncryptedKeyStore() {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      console.warn('[AI Manager] IndexedDB not available');
+      return false;
+    }
+
+    this.dbName = 'WireDeskKeyVault';
+    this.storeName = 'apiKeys';
+    this.keyName = 'masterKey';
+
+    return new Promise((resolve) => {
+      const request = indexedDB.open(this.dbName, 1);
+      
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains(this.storeName)) {
+          db.createObjectStore(this.storeName, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('meta')) {
+          db.createObjectStore('meta', { keyPath: 'id' });
+        }
+      };
+      
+      request.onsuccess = async (event) => {
+        this.db = event.target.result;
+        // Ensure master key exists
+        await this.ensureMasterKey();
+        resolve(true);
+      };
+      
+      request.onerror = () => {
+        console.error('[AI Manager] IndexedDB open failed:', request.error);
+        resolve(false);
+      };
+    });
+  }
+
+  // Derive encryption key from password using PBKDF2
+  async deriveKey(password, salt) {
+    const encoder = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(password),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
+    
+    return crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: salt,
+        iterations: 100000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false, // non-extractable
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  // Get or create master key (stored in IndexedDB, encrypted with user password)
+  async ensureMasterKey() {
+    return new Promise((resolve, reject) => {
+      const transaction = this.db.transaction(['meta'], 'readwrite');
+      const store = transaction.objectStore('meta');
+      const request = store.get(this.keyName);
+      
+      request.onsuccess = () => {
+        if (request.result) {
+          this.masterKeyData = request.result;
+          resolve();
+        } else {
+          // Generate new master key (will be encrypted with user password on first save)
+          crypto.getRandomValues(new Uint8Array(32)).forEach((v, i) => {
+            // We'll generate the actual key when user sets password
+          });
+          this.masterKeyData = { id: this.keyName, salt: crypto.getRandomValues(new Uint8Array(16)), iv: null, encryptedKey: null, created: Date.now() };
+          resolve();
+        }
+      };
+      
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // Set user password and encrypt master key
+  async setMasterPassword(password) {
+    if (!this.db) await this.initEncryptedKeyStore();
+    
+    const salt = this.masterKeyData.salt || crypto.getRandomValues(new Uint8Array(16));
+    const masterKey = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      true, // extractable for wrapping
+      ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']
+    );
+    
+    // Export master key to wrap it
+    const exportedMasterKey = await crypto.subtle.exportKey('raw', masterKey);
+    
+    // Derive KEK from password
+    const kek = await this.deriveKey(password, salt);
+    
+    // Encrypt master key with KEK
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encryptedMasterKey = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      kek,
+      exportedMasterKey
+    );
+    
+    this.masterKeyData.salt = salt;
+    this.masterKeyData.iv = iv;
+    this.masterKeyData.encryptedKey = new Uint8Array(encryptedMasterKey);
+    this.masterKey = masterKey; // Keep in memory for session
+    
+    // Store encrypted master key
+    return new Promise((resolve, reject) => {
+      const transaction = this.db.transaction(['meta'], 'readwrite');
+      const store = transaction.objectStore('meta');
+      const request = store.put(this.masterKeyData);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // Unlock vault with password
+  async unlock(password) {
+    if (!this.db) await this.initEncryptedKeyStore();
+    if (!this.masterKeyData.encryptedKey) {
+      throw new Error('Vault not initialized. Set a master password first.');
+    }
+    
+    const kek = await this.deriveKey(password, this.masterKeyData.salt);
+    
+    // Decrypt master key
+    const exportedMasterKey = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: this.masterKeyData.iv },
+      kek,
+      this.masterKeyData.encryptedKey
+    );
+    
+    // Import master key as non-extractable
+    this.masterKey = await crypto.subtle.importKey(
+      'raw',
+      exportedMasterKey,
+      'AES-GCM',
+      false, // non-extractable
+      ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']
+    );
+    
+    // Load all keys from encrypted store
+    await this.loadKeysFromEncryptedStore();
+    return true;
+  }
+
+  // Encrypt data with master key
+  async encryptData(data) {
+    if (!this.masterKey) throw new Error('Vault locked');
+    
+    const encoder = new TextEncoder();
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      this.masterKey,
+      encoder.encode(JSON.stringify(data))
+    );
+    
+    return { iv: Array.from(iv), data: Array.from(new Uint8Array(encrypted)) };
+  }
+
+  // Decrypt data with master key
+  async decryptData(encrypted) {
+    if (!this.masterKey) throw new Error('Vault locked');
+    
+    const decrypted = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: new Uint8Array(encrypted.iv) },
+      this.masterKey,
+      new Uint8Array(encrypted.data)
+    );
+    
+    const decoder = new TextDecoder();
+    return JSON.parse(decoder.decode(decrypted));
+  }
+
+  // Save all keys to encrypted IndexedDB
+  async saveKeysToEncryptedStore() {
+    if (!this.db || !this.masterKey) return;
+    
+    const data = {};
+    for (const [id, keys] of this.keyCache) {
+      data[id] = keys.map(k => ({
+        key: k.key,
+        source: k.source,
+        metadata: k.metadata,
+        addedAt: k.addedAt,
+        lastUsed: k.lastUsed,
+        useCount: k.useCount,
+        healthy: k.healthy
+      }));
+    }
+    
+    const encrypted = await this.encryptData(data);
+    
+    return new Promise((resolve, reject) => {
+      const transaction = this.db.transaction([this.storeName], 'readwrite');
+      const store = transaction.objectStore(this.storeName);
+      const request = store.put({ id: 'allKeys', ...encrypted, updatedAt: Date.now() });
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // Load all keys from encrypted IndexedDB
+  async loadKeysFromEncryptedStore() {
+    if (!this.db || !this.masterKey) return;
+    
+    return new Promise((resolve, reject) => {
+      const transaction = this.db.transaction([this.storeName], 'readonly');
+      const store = transaction.objectStore(this.storeName);
+      const request = store.get('allKeys');
+      
+      request.onsuccess = async () => {
+        if (request.result) {
+          try {
+            const data = await this.decryptData(request.result);
+            for (const [id, keys] of Object.entries(data)) {
+              this.keyCache.set(id, keys);
+            }
+            console.log('[AI Manager] Loaded keys from encrypted IndexedDB');
+          } catch (e) {
+            console.error('[AI Manager] Failed to decrypt keys:', e);
+          }
+        }
+        resolve();
+      };
+      
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  // Add key and persist to encrypted store
+  async addKeyEncrypted(providerId, key, source, metadata = {}) {
+    this.addKey(providerId, key, source, metadata);
+    await this.saveKeysToEncryptedStore();
+  }
+
+  // Remove key and persist to encrypted store
+  async removeKeyEncrypted(providerId, key) {
+    const keys = this.keyCache.get(providerId) || [];
+    const index = keys.findIndex(k => k.key === key);
+    if (index >= 0) {
+      keys.splice(index, 1);
+      await this.saveKeysToEncryptedStore();
+    }
   }
 
   // Export configuration

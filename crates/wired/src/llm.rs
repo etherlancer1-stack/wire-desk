@@ -101,6 +101,12 @@ struct HttpProvider {
     base_url: String,
     api_key: Option<String>,
     client: reqwest::Client,
+    /// Request timeout in milliseconds.
+    timeout_ms: u64,
+    /// Per-model cost rates (input_rate, output_rate) in USD per 1M tokens.
+    cost_rates: HashMap<String, (f64, f64)>,
+    /// Allowed models for this provider.
+    allowed_models: Vec<String>,
 }
 
 #[async_trait::async_trait]
@@ -108,6 +114,14 @@ impl LlmProvider for HttpProvider {
     fn name(&self) -> &'static str { self.name }
 
     async fn complete(&self, req: &LlmRequest) -> WireResult<LlmResponse> {
+        // Validate model against allowlist
+        if !self.allowed_models.is_empty() && !self.allowed_models.contains(&req.model) {
+            return Err(WireError::Validation(format!(
+                "model '{}' not in allowlist for provider '{}'",
+                req.model, self.name
+            )));
+        }
+
         let key = self.api_key.as_deref().unwrap_or("");
         let start = SystemTime::now();
         // Build provider-specific payload (normalized internal -> provider wire format).
@@ -147,7 +161,7 @@ impl LlmProvider for HttpProvider {
             request = request.bearer_auth(key);
         }
         let resp = request
-            .timeout(std::time::Duration::from_millis(30000))
+            .timeout(std::time::Duration::from_millis(self.timeout_ms))
             .send()
             .await
             .map_err(|e| WireError::External(format!("llm request failed: {}", e)))?;
@@ -194,10 +208,31 @@ impl LlmProvider for HttpProvider {
             .unwrap_or("stop")
             .to_string();
 
-        let cost_usd = compute_cost(self.name, tokens_in, tokens_out);
+        let cost_usd = self.compute_cost(&req.model, tokens_in, tokens_out);
 
         Ok(LlmResponse { content, finish_reason, tokens_in, tokens_out, cost_usd,
             provider: self.name.to_string(), model: req.model.clone(), duration_ms })
+    }
+}
+
+impl HttpProvider {
+    fn compute_cost(&self, model: &str, tokens_in: u32, tokens_out: u32) -> f64 {
+        // Use per-model rates if available, otherwise fallback to provider defaults
+        let (rate_in, rate_out) = self.cost_rates.get(model)
+            .copied()
+            .unwrap_or_else(|| self.default_cost_rates());
+        (tokens_in as f64 / 1_000_000.0 * rate_in) + (tokens_out as f64 / 1_000_000.0 * rate_out)
+    }
+
+    fn default_cost_rates(&self) -> (f64, f64) {
+        match self.name {
+            "mock" => (0.0, 0.0),
+            "deepseek" => (0.14, 0.28),
+            "openrouter" => (1.0, 2.0),
+            "nvidia_nim" => (0.5, 1.0),
+            "gemini" => (0.25, 0.50),
+            _ => (1.0, 2.0),
+        }
     }
 }
 
@@ -239,32 +274,70 @@ impl LlmRouter {
     pub fn new(config: Arc<AppConfig>) -> Self {
         let mut providers: Vec<Arc<dyn LlmProvider>> = Vec::new();
         providers.push(Arc::new(MockProvider));
+
+        // Parse cost rates from config: "provider:model:input_rate:output_rate"
+        let mut cost_rates: HashMap<String, HashMap<String, (f64, f64)>> = HashMap::new();
+        for rate_str in &config.llm_cost_rates {
+            let parts: Vec<&str> = rate_str.split(':').collect();
+            if parts.len() == 4 {
+                let provider = parts[0].to_string();
+                let model = parts[1].to_string();
+                let input_rate = parts[2].parse::<f64>().unwrap_or(1.0);
+                let output_rate = parts[3].parse::<f64>().unwrap_or(2.0);
+                cost_rates.entry(provider).or_default().insert(model, (input_rate, output_rate));
+            }
+        }
+
+        // Default allowed models per provider (can be extended)
+        let allowed_models: HashMap<String, Vec<String>> = [
+            ("openrouter".to_string(), vec!["openrouter/auto".to_string(), "anthropic/claude-3.5-sonnet".to_string(), "google/gemini-pro-1.5".to_string()]),
+            ("deepseek".to_string(), vec!["deepseek-chat".to_string(), "deepseek-coder".to_string()]),
+            ("nvidia_nim".to_string(), vec!["meta/llama-3.1-70b-instruct".to_string(), "mistralai/mixtral-8x7b-instruct".to_string()]),
+            ("gemini".to_string(), vec!["gemini-1.5-pro".to_string(), "gemini-1.5-flash".to_string()]),
+        ].into_iter().collect();
+
         if config.openrouter_api_key.is_some() {
             providers.push(Arc::new(HttpProvider {
-                name: "openrouter", base_url: config.openrouter_base_url.clone(),
+                name: "openrouter",
+                base_url: config.openrouter_base_url.clone(),
                 api_key: config.openrouter_api_key.clone(),
                 client: reqwest::Client::new(),
+                timeout_ms: config.llm_read_timeout_ms,
+                cost_rates: cost_rates.remove("openrouter").unwrap_or_default(),
+                allowed_models: allowed_models.get("openrouter").cloned().unwrap_or_default(),
             }));
         }
         if config.deepseek_api_key.is_some() {
             providers.push(Arc::new(HttpProvider {
-                name: "deepseek", base_url: config.deepseek_base_url.clone(),
+                name: "deepseek",
+                base_url: config.deepseek_base_url.clone(),
                 api_key: config.deepseek_api_key.clone(),
                 client: reqwest::Client::new(),
+                timeout_ms: config.llm_read_timeout_ms,
+                cost_rates: cost_rates.remove("deepseek").unwrap_or_default(),
+                allowed_models: allowed_models.get("deepseek").cloned().unwrap_or_default(),
             }));
         }
         if config.nvidia_nim_api_key.is_some() {
             providers.push(Arc::new(HttpProvider {
-                name: "nvidia_nim", base_url: config.nvidia_nim_base_url.clone(),
+                name: "nvidia_nim",
+                base_url: config.nvidia_nim_base_url.clone(),
                 api_key: config.nvidia_nim_api_key.clone(),
                 client: reqwest::Client::new(),
+                timeout_ms: config.llm_read_timeout_ms,
+                cost_rates: cost_rates.remove("nvidia_nim").unwrap_or_default(),
+                allowed_models: allowed_models.get("nvidia_nim").cloned().unwrap_or_default(),
             }));
         }
         if config.gemini_api_key.is_some() {
             providers.push(Arc::new(HttpProvider {
-                name: "gemini", base_url: config.gemini_base_url.clone(),
+                name: "gemini",
+                base_url: config.gemini_base_url.clone(),
                 api_key: config.gemini_api_key.clone(),
                 client: reqwest::Client::new(),
+                timeout_ms: config.llm_read_timeout_ms,
+                cost_rates: cost_rates.remove("gemini").unwrap_or_default(),
+                allowed_models: allowed_models.get("gemini").cloned().unwrap_or_default(),
             }));
         }
         Self {

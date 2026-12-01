@@ -1,85 +1,85 @@
 {
   "information_gathering": [
-    { "name": "nmap", "command": "apt-get install -y nmap", "description": "Network exploration and security auditing" },
-    { "name": "masscan", "command": "apt-get install -y masscan", "description": "Fast TCP port scanner" },
-    { "name": "whois", "command": "apt-get install -y whois", "description": "WHOIS client for domain/IP registration lookups" },
-    { "name": "dnsrecon", "command": "apt-get install -y dnsrecon", "description": "DNS enumeration script" },
-    { "name": "theharvester", "command": "apt-get install -y theharvester", "description": "Email, subdomain, and people reconnaissance" },
-    { "name": "shodan", "command": "apt-get install -y shodan", "description": "Shodan search API CLI" },
-    { "name": "recon-ng", "command": "apt-get install -y recon-ng", "description": "Web reconnaissance framework" },
-    { "name": "fierce", "command": "apt-get install -y fierce", "description": "DNS reconnaissance tool" }
+    { "name": "nmap", "command": "nmap", "description": "Network exploration and security auditing" },
+    { "name": "masscan", "command": "masscan", "description": "Fast TCP port scanner" },
+    { "name": "whois", "command": "whois", "description": "WHOIS client for domain/IP registration lookups" },
+    { "name": "dnsrecon", "command": "dnsrecon", "description": "DNS enumeration script" },
+    { "name": "theharvester", "command": "theharvester", "description": "Email, subdomain, and people reconnaissance" },
+    { "name": "shodan", "command": "shodan", "description": "Shodan search API CLI" },
+    { "name": "recon-ng", "command": "recon-ng", "description": "Web reconnaissance framework" },
+    { "name": "fierce", "command": "fierce", "description": "DNS reconnaissance tool" }
   ],
   "vulnerability_analysis": [
-    { "name": "nikto", "command": "apt-get install -y nikto", "description": "Web server vulnerability scanner" },
-    { "name": "openvas", "command": "apt-get install -y openvas", "description": "Vulnerability scanning and management" },
-    { "name": "nessus", "command": "apt-get install -y nessus", "description": "Vulnerability assessment scanner" },
-    { "name": "nuclei", "command": "apt-get install -y nuclei", "description": "Vulnerability scanner based on templates" },
-    { "name": "lynis", "command": "apt-get install -y lynis", "description": "Security auditing and compliance scanner" }
+    { "name": "nikto", "command": "nikto", "description": "Web server vulnerability scanner" },
+    { "name": "openvas", "command": "openvas", "description": "Vulnerability scanning and management" },
+    { "name": "nessus", "command": "nessus", "description": "Vulnerability assessment scanner" },
+    { "name": "nuclei", "command": "nuclei", "description": "Vulnerability scanner based on templates" },
+    { "name": "lynis", "command": "lynis", "description": "Security auditing and compliance scanner" }
   ],
   "web_application_analysis": [
-    { "name": "burpsuite", "command": "apt-get install -y burpsuite", "description": "Web application security testing platform" },
-    { "name": "owasp-zap", "command": "apt-get install -y zaproxy", "description": "Web application penetration testing tool" },
-    { "name": "sqlmap", "command": "apt-get install -y sqlmap", "description": "Automated SQL injection tool" },
-    { "name": "dirbuster", "command": "apt-get install -y dirbuster", "description": "Directory and file brute-forcer" },
-    { "name": "wapiti", "command": "apt-get install -y wapiti", "description": "Web application vulnerability scanner" }
+    { "name": "burpsuite", "command": "burpsuite", "description": "Web application security testing platform" },
+    { "name": "owasp-zap", "command": "zaproxy", "description": "Web application penetration testing tool" },
+    { "name": "sqlmap", "command": "sqlmap", "description": "Automated SQL injection tool" },
+    { "name": "dirbuster", "command": "dirbuster", "description": "Directory and file brute-forcer" },
+    { "name": "wapiti", "command": "wapiti", "description": "Web application vulnerability scanner" }
   ],
   "database_assessment": [
-    { "name": "sqlninja", "command": "apt-get install -y sqlninja", "description": "SQL Server injection and takeover tool" },
-    { "name": "bbqsql", "command": "apt-get install -y bbqsql", "description": "Blind SQL injection tool" },
-    { "name": "suspector", "command": "apt-get install -y suspector", "description": "Database assessment tool" }
+    { "name": "sqlninja", "command": "sqlninja", "description": "SQL Server injection and takeover tool" },
+    { "name": "bbqsql", "command": "bbqsql", "description": "Blind SQL injection tool" },
+    { "name": "suspector", "command": "suspector", "description": "Database assessment tool" }
   ],
   "password_attacks": [
-    { "name": "john", "command": "apt-get install -y john", "description": "Password cracker" },
-    { "name": "hashcat", "command": "apt-get install -y hashcat", "description": "GPU-based password cracker" },
-    { "name": "hydra", "command": "apt-get install -y hydra", "description": "Network login cracker" },
-    { "name": "medusa", "command": "apt-get install -y medusa", "description": "Network login cracker" },
-    { "name": "crunch", "command": "apt-get install -y crunch", "description": "Wordlist generator" },
-    { "name": "cewl", "command": "apt-get install -y cewl", "description": "Custom wordlist generator from websites" }
+    { "name": "john", "command": "john", "description": "Password cracker" },
+    { "name": "hashcat", "command": "hashcat", "description": "GPU-based password cracker" },
+    { "name": "hydra", "command": "hydra", "description": "Network login cracker" },
+    { "name": "medusa", "command": "medusa", "description": "Network login cracker" },
+    { "name": "crunch", "command": "crunch", "description": "Wordlist generator" },
+    { "name": "cewl", "command": "cewl", "description": "Custom wordlist generator from websites" }
   ],
   "wireless_attacks": [
-    { "name": "aircrack-ng", "command": "apt-get install -y aircrack-ng", "description": "WiFi security auditing suite" },
-    { "name": "kismet", "command": "apt-get install -y kismet", "description": "Wireless network detector and sniffer" },
-    { "name": "wifite", "command": "apt-get install -y wifite", "description": "Automated wireless audit tool" },
-    { "name": "mdk3", "command": "apt-get install -y mdk3", "description": "WiFi penetration testing tool" },
-    { "name": "mdk4", "command": "apt-get install -y mdk4", "description": "WiFi penetration testing tool (v4)" }
+    { "name": "aircrack-ng", "command": "aircrack-ng", "description": "WiFi security auditing suite" },
+    { "name": "kismet", "command": "kismet", "description": "Wireless network detector and sniffer" },
+    { "name": "wifite", "command": "wifite", "description": "Automated wireless audit tool" },
+    { "name": "mdk3", "command": "mdk3", "description": "WiFi penetration testing tool" },
+    { "name": "mdk4", "command": "mdk4", "description": "WiFi penetration testing tool (v4)" }
   ],
   "reverse_engineering": [
-    { "name": "ghidra", "command": "apt-get install -y ghidra", "description": "Software reverse engineering framework" },
-    { "name": "radare2", "command": "apt-get install -y radare2", "description": "Reverse engineering framework" },
-    { "name": "binary-ninja", "command": "apt-get install -y binary-ninja", "description": "Binary analysis platform" },
-    { "name": "objdump", "command": "apt-get install -y binutils", "description": "Object file disassembler" },
-    { "name": "strace", "command": "apt-get install -y strace", "description": "System call tracer" },
-    { "name": "ltrace", "command": "apt-get install -y ltrace", "description": "Library call tracer" }
+    { "name": "ghidra", "command": "ghidra", "description": "Software reverse engineering framework" },
+    { "name": "radare2", "command": "radare2", "description": "Reverse engineering framework" },
+    { "name": "binary-ninja", "command": "binary-ninja", "description": "Binary analysis platform" },
+    { "name": "objdump", "command": "objdump", "description": "Object file disassembler" },
+    { "name": "strace", "command": "strace", "description": "System call tracer" },
+    { "name": "ltrace", "command": "ltrace", "description": "Library call tracer" }
   ],
   "exploitation_tools": [
-    { "name": "metasploit", "command": "apt-get install -y metasploit-framework", "description": "Penetration testing framework" },
-    { "name": "searchsploit", "command": "apt-get install -y exploitdb", "description": "Exploit database search tool" },
-    { "name": "beef", "command": "apt-get install -y beef-xss", "description": "Browser exploitation framework" },
-    { "name": "commix", "command": "apt-get install -y commix", "description": "Command injection exploitation tool" }
+    { "name": "metasploit", "command": "msfconsole", "description": "Penetration testing framework" },
+    { "name": "searchsploit", "command": "searchsploit", "description": "Exploit database search tool" },
+    { "name": "beef", "command": "beef", "description": "Browser exploitation framework" },
+    { "name": "commix", "command": "commix", "description": "Command injection exploitation tool" }
   ],
   "sniffing_spoofing": [
-    { "name": "wireshark", "command": "apt-get install -y wireshark", "description": "Network protocol analyzer" },
-    { "name": "tcpdump", "command": "apt-get install -y tcpdump", "description": "Command-line packet analyzer" },
-    { "name": "bettercap", "command": "apt-get install -y bettercap", "description": "Network attack and monitoring framework" },
-    { "name": "ettercap", "command": "apt-get install -y ettercap", "description": "Network interception and sniffing" },
-    { "name": "responder", "command": "apt-get install -y responder", "description": "LLMNR/NBT-NS/mDNS poisoner" }
+    { "name": "wireshark", "command": "wireshark", "description": "Network protocol analyzer" },
+    { "name": "tcpdump", "command": "tcpdump", "description": "Command-line packet analyzer" },
+    { "name": "bettercap", "command": "bettercap", "description": "Network attack and monitoring framework" },
+    { "name": "ettercap", "command": "ettercap", "description": "Network interception and sniffing" },
+    { "name": "responder", "command": "responder", "description": "LLMNR/NBT-NS/mDNS poisoner" }
   ],
   "post_exploitation": [
-    { "name": "powersploit", "command": "apt-get install -y powersploit", "description": "PowerShell post-exploitation framework" },
-    { "name": "bloodhound", "command": "apt-get install -y bloodhound", "description": "Active Directory attack path analysis" },
-    { "name": "mimikatz", "command": "apt-get install -y mimikatz", "description": "Windows credential extraction tool" },
-    { "name": "crackmapexec", "command": "apt-get install -y crackmapexec", "description": "Network authentication testing tool" }
+    { "name": "powersploit", "command": "powersploit", "description": "PowerShell post-exploitation framework" },
+    { "name": "bloodhound", "command": "bloodhound", "description": "Active Directory attack path analysis" },
+    { "name": "mimikatz", "command": "mimikatz", "description": "Windows credential extraction tool" },
+    { "name": "crackmapexec", "command": "crackmapexec", "description": "Network authentication testing tool" }
   ],
   "forensics": [
-    { "name": "autopsy", "command": "apt-get install -y autopsy", "description": "Digital forensics platform" },
-    { "name": "sleuthkit", "command": "apt-get install -y sleuthkit", "description": "File system and media forensics tools" },
-    { "name": "volatility", "command": "apt-get install -y volatility", "description": "Memory forensics framework" },
-    { "name": "binwalk", "command": "apt-get install -y binwalk", "description": "Firmware analysis tool" },
-    { "name": "foremost", "command": "apt-get install -y foremost", "description": "File carving utility" }
+    { "name": "autopsy", "command": "autopsy", "description": "Digital forensics platform" },
+    { "name": "sleuthkit", "command": "sleuthkit", "description": "File system and media forensics tools" },
+    { "name": "volatility", "command": "volatility", "description": "Memory forensics framework" },
+    { "name": "binwalk", "command": "binwalk", "description": "Firmware analysis tool" },
+    { "name": "foremost", "command": "foremost", "description": "File carving utility" }
   ],
   "reporting": [
-    { "name": "faraday", "command": "apt-get install -y faraday", "description": "Penetration testing IDE and report manager" },
-    { "name": "dradis", "command": "apt-get install -y dradis", "description": "Collaboration and reporting platform" },
-    { "name": "maltego", "command": "apt-get install -y maltego", "description": "Data mining and link analysis tool" }
+    { "name": "faraday", "command": "faraday", "description": "Penetration testing IDE and report manager" },
+    { "name": "dradis", "command": "dradis", "description": "Collaboration and reporting platform" },
+    { "name": "maltego", "command": "maltego", "description": "Data mining and link analysis tool" }
   ]
 }
