@@ -117,7 +117,8 @@
       </div>
 
       <div class="wire-rail__footer">
-        <div class="wire-rail__status-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:11px;">
+        <div class="wire-rail__status-grid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px;">
+          <!-- LLM Providers -->
           <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
             <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">OpenRouter</div>
             <div id="svcOpenRouter" class="wire-badge wire-badge--standby">STANDBY</div>
@@ -127,12 +128,58 @@
             <div id="svcNim" class="wire-badge wire-badge--standby">STANDBY</div>
           </div>
           <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Gemini</div>
+            <div id="svcGemini" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Anthropic</div>
+            <div id="svcAnthropic" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">OpenAI</div>
+            <div id="svcOpenAI" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">DeepSeek</div>
+            <div id="svcDeepSeek" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">xAI/Grok</div>
+            <div id="svcXAI" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Z.AI/GLM</div>
+            <div id="svcZAI" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <!-- Core Services -->
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
             <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Rust Worker</div>
             <div id="svcWorker" class="wire-badge wire-badge--standby">STANDBY</div>
           </div>
           <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
             <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Google OAuth</div>
             <div id="svcOAuth" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">Hermes Agent</div>
+            <div id="svcHermes" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <!-- ARTEX -->
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">ARTEX Core</div>
+            <div id="svcArtex" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">ARTEX Intercept</div>
+            <div id="svcArtexIntercept" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">ARTEX Traffic</div>
+            <div id="svcArtexTraffic" class="wire-badge wire-badge--standby">STANDBY</div>
+          </div>
+          <div style="background:var(--surface-2);border:1px solid var(--border-1);padding:8px;text-align:center;">
+            <div style="color:var(--text-muted);text-transform:uppercase;font-size:9px;">ARTEX Skills</div>
+            <div id="svcArtexSkills" class="wire-badge wire-badge--standby">STANDBY</div>
           </div>
         </div>
         <button class="wire-btn wire-btn--secondary wire-btn--sm" id="syncAllBtn" style="width:100%;">

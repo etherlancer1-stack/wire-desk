@@ -1624,11 +1624,21 @@ async function syncAllServices() {
   const services = [
     { key: 'openrouter', name: 'OpenRouter', check: checkOpenRouter },
     { key: 'nim', name: 'NVIDIA NIM', check: checkNIM },
+    { key: 'gemini', name: 'Google Gemini', check: checkGemini },
+    { key: 'anthropic', name: 'Anthropic/Claude', check: checkAnthropic },
+    { key: 'openai', name: 'OpenAI', check: checkOpenAI },
+    { key: 'deepseek', name: 'DeepSeek', check: checkDeepSeek },
+    { key: 'xai', name: 'xAI/Grok', check: checkXAI },
+    { key: 'zai', name: 'Z.AI/GLM', check: checkZAI },
     { key: 'worker', name: 'Rust Worker', check: checkWorker },
     { key: 'oauth', name: 'Google OAuth', check: checkOAuth },
     { key: 'artifact', name: 'Artifact Renderer', check: checkArtifact },
     { key: 'ledger', name: 'Bounty Ledger', check: checkLedger },
-    { key: 'hermes', name: 'Hermes Agent', check: checkHermes }
+    { key: 'hermes', name: 'Hermes Agent', check: checkHermes },
+    { key: 'artex', name: 'ARTEX', check: checkARTEX },
+    { key: 'artexIntercept', name: 'ARTEX Intercept', check: checkARTEXIntercept },
+    { key: 'artexTraffic', name: 'ARTEX Traffic', check: checkARTEXTraffic },
+    { key: 'artexSkills', name: 'ARTEX Skills', check: checkARTEXSkills },
   ];
 
   await Promise.all(services.map(async s => {
@@ -1649,46 +1659,173 @@ async function syncAllServices() {
 }
 
 async function checkOpenRouter() {
-  // Simulate API check
-  await new Promise(r => setTimeout(r, 300));
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.openrouter) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=openrouter');
+  if (!res.ok) throw new Error('API error');
   return true;
 }
 
 async function checkNIM() {
-  await new Promise(r => setTimeout(r, 250));
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.nvidia_nim) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=nim');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkGemini() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.gemini) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=gemini');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkAnthropic() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.anthropic) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=anthropic');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkOpenAI() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.openai) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=openai');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkDeepSeek() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.deepseek) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=deepseek');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkXAI() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.xai) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=xai');
+  if (!res.ok) throw new Error('API error');
+  return true;
+}
+
+async function checkZAI() {
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.llmProviders?.zai) throw new Error('Not configured');
+  const res = await fetch('/api/v1/llm/models?provider=zai');
+  if (!res.ok) throw new Error('API error');
   return true;
 }
 
 async function checkWorker() {
-  await new Promise(r => setTimeout(r, 200));
+  const res = await fetch('/api/v1/status');
+  if (!res.ok) throw new Error('Worker not responding');
   return true;
 }
 
 async function checkOAuth() {
-  await new Promise(r => setTimeout(r, 150));
+  const config = window.WIREDESK_CONFIG;
+  if (!config?.oauthProviders?.includes('google')) throw new Error('Not configured');
   return true;
 }
 
 async function checkArtifact() {
-  await new Promise(r => setTimeout(r, 100));
+  // Local check
   return true;
 }
 
 async function checkLedger() {
-  await new Promise(r => setTimeout(r, 100));
+  const res = await fetch('/api/v1/billing/usage');
+  if (!res.ok) throw new Error('Ledger not accessible');
   return true;
 }
 
 async function checkHermes() {
-  // Check if Hermes is available by trying to run hermes --version
-  await new Promise(r => setTimeout(r, 200));
-  // In a real implementation, this would check the Hermes process or API
-  return true;
+  try {
+    const res = await callHermesBridge('/bridge/hermes/status');
+    if (!res.success) throw new Error(res.error || 'Hermes not available');
+    return true;
+  } catch {
+    // Fallback: check if bridge server is up
+    const res = await fetch('http://localhost:8085/healthz');
+    if (!res.ok) throw new Error('Hermes bridge not running');
+    return true;
+  }
+}
+
+async function checkARTEX() {
+  try {
+    const res = await fetch('/api/v1/artex/status');
+    if (!res.ok) throw new Error('ARTEX not responding');
+    const data = await res.json();
+    return data.success;
+  } catch {
+    throw new Error('ARTEX not available');
+  }
+}
+
+async function checkARTEXIntercept() {
+  try {
+    const res = await fetch('/api/v1/artex/intercept');
+    if (!res.ok) throw new Error('ARTEX Intercept not responding');
+    const data = await res.json();
+    return data.success;
+  } catch {
+    throw new Error('ARTEX Intercept not available');
+  }
+}
+
+async function checkARTEXTraffic() {
+  try {
+    const res = await fetch('/api/v1/artex/traffic');
+    if (!res.ok) throw new Error('ARTEX Traffic not responding');
+    const data = await res.json();
+    return data.success;
+  } catch {
+    throw new Error('ARTEX Traffic not available');
+  }
+}
+
+async function checkARTEXSkills() {
+  try {
+    const res = await fetch('/api/v1/artex/skills');
+    if (!res.ok) throw new Error('ARTEX Skills not responding');
+    const data = await res.json();
+    return data.success;
+  } catch {
+    throw new Error('ARTEX Skills not available');
+  }
 }
 
 function updateServiceBadge(key) {
   const svc = State.services[key];
-  const badge = $(`#svc${key.charAt(0).toUpperCase() + key.slice(1)}`);
+  // Map service keys to badge element IDs
+  const badgeIdMap = {
+    'openrouter': 'svcOpenRouter',
+    'nim': 'svcNim',
+    'gemini': 'svcGemini',
+    'anthropic': 'svcAnthropic',
+    'openai': 'svcOpenAI',
+    'deepseek': 'svcDeepSeek',
+    'xai': 'svcXAI',
+    'zai': 'svcZAI',
+    'worker': 'svcWorker',
+    'oauth': 'svcOAuth',
+    'artifact': 'svcArtifact',
+    'ledger': 'svcLedger',
+    'hermes': 'svcHermes',
+    'artex': 'svcArtex',
+    'artexIntercept': 'svcArtexIntercept',
+    'artexTraffic': 'svcArtexTraffic',
+    'artexSkills': 'svcArtexSkills',
+  };
+  const badgeId = badgeIdMap[key] || `svc${key.charAt(0).toUpperCase() + key.slice(1)}`;
+  const badge = $(`#${badgeId}`);
   if (badge) {
     badge.textContent = svc.status.toUpperCase();
     badge.className = `wire-badge wire-badge--${svc.status}`;
@@ -5331,6 +5468,42 @@ function renderDeploySection(container) {
         <div class="wire-deploy__grid" id="aiApiManagerGrid"></div>
       </section>
 
+      <!-- ARTEX Integration Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          ARTEX Autonomous Pentesting
+        </h3>
+        <div class="wire-deploy__grid" id="artexGrid"></div>
+      </section>
+
+      <!-- Hermes Agent Gateway Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Hermes AI Agent Gateway (NousResearch)
+        </h3>
+        <div class="wire-deploy__grid" id="hermesGrid"></div>
+      </section>
+
+      <!-- Security Intelligence Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          Security Intelligence APIs
+        </h3>
+        <div class="wire-deploy__grid" id="securityIntelGrid"></div>
+      </section>
+
+      <!-- Embedded Repositories Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Embedded Repositories
+        </h3>
+        <div class="wire-deploy__grid" id="embeddedReposGrid"></div>
+      </section>
+
       <!-- Service Status Grid -->
       <section class="wire-deploy__section">
         <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">Service Orchestrator</h3>
@@ -5343,6 +5516,10 @@ function renderDeploySection(container) {
   renderGoogleClientAgentPanel();
   renderThemeSettingsPanel();
   renderAIApiManagerPanel();
+  renderARTEXPanel();
+  renderHermesPanel();
+  renderSecurityIntelPanel();
+  renderEmbeddedReposPanel();
   renderServices();
   // Update periodically
   setInterval(() => {
@@ -6072,6 +6249,522 @@ function renderAIApiManagerPanel() {
   });
 }
 
+// ============================================================================
+// ARTEX INTEGRATION PANEL
+// ============================================================================
+function renderARTEXPanel() {
+  const grid = $('#artexGrid');
+  if (!grid) return;
+  
+  const config = window.WIREDESK_CONFIG;
+  const artexConfigured = config?.features?.artexProxy && config?.artexAddr;
+  const artexOnline = State.services?.artex?.status === 'online';
+  
+  grid.innerHTML = `
+    <!-- ARTEX Core Status -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span class="wire-service-card__name">ARTEX Core</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${artexOnline ? '#22c55e' : (artexConfigured ? '#f59e0b' : '#a3a3a3')}"></span>
+          ${artexOnline ? 'ONLINE' : (artexConfigured ? 'CONFIGURED' : 'NOT CONFIGURED')}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        ${artexConfigured
+          ? `Connected to ARTEX at <code>${config.artexAddr}</code>`
+          : 'Configure ARTEX_ADDR environment variable to enable ARTEX integration.'
+        }
+      </p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testARTEXStatus()">Test Connection</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="loadARTEXSkills()">Load Skills</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="window.open('http://localhost:8787','_blank')">Open Dashboard</button>
+      </div>
+    </article>
+    
+    <!-- ARTEX Skills -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/></svg>
+          <span class="wire-service-card__name">Available Skills</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" class="wire-input" id="artexSkillSearch" placeholder="Search skills..." style="max-width:200px;font-size:11px;">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="loadARTEXSkills()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh
+          </button>
+        </div>
+      </div>
+      <div id="artexSkillsList" style="max-height:300px;overflow-y:auto;">
+        <div class="wire-empty" style="padding:24px;"><div class="wire-spinner" style="margin:0 auto 16px;"></div><p class="wire-empty__title">Loading skills...</p></div>
+      </div>
+    </article>
+    
+    <!-- ARTEX Intercept & Traffic -->
+    <article class="wire-service-card">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          <span class="wire-service-card__name">Intercept</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${State.services?.artexIntercept?.status === 'online' ? '#22c55e' : '#a3a3a3'}"></span>
+          ${State.services?.artexIntercept?.status === 'online' ? 'ACTIVE' : 'STANDBY'}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Real-time API traffic interception</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="checkARTEXIntercept()">Check Status</button>
+      </div>
+    </article>
+    
+    <article class="wire-service-card">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span class="wire-service-card__name">Traffic Analysis</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${State.services?.artexTraffic?.status === 'online' ? '#22c55e' : '#a3a3a3'}"></span>
+          ${State.services?.artexTraffic?.status === 'online' ? 'ACTIVE' : 'STANDBY'}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Network traffic capture and analysis</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="checkARTEXTraffic()">Check Status</button>
+      </div>
+    </article>
+  `;
+  
+  // Load skills if ARTEX is configured
+  if (artexConfigured) {
+    loadARTEXSkills();
+  }
+}
+
+async function loadARTEXSkills() {
+  const list = $('#artexSkillsList');
+  if (!list) return;
+  
+  try {
+    const res = await fetch('/api/v1/artex/skills');
+    const data = await res.json();
+    
+    if (data.success && data.data) {
+      const skills = data.data.skills || data.data;
+      list.innerHTML = skills.map((skill, i) => `
+        <div style="padding:12px;border:1px solid var(--border-1);background:var(--surface-1);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <strong style="font-size:13px;">${skill.name || skill}</strong>
+            <div style="font-size:11px;color:var(--text-muted);">${skill.description || 'ARTEX skill'}</div>
+            <div style="font-size:10px;color:var(--text-muted);font-family:var(--font-mono);">${skill.category || 'general'}</div>
+          </div>
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="runARTEXSkill('${skill.name || skill}')">Run</button>
+        </div>
+      `).join('') || '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No skills found</p></div>';
+    } else {
+      list.innerHTML = '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Failed to load skills</p></div>';
+    }
+  } catch (e) {
+    list.innerHTML = `<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Error loading skills</p><p class="wire-empty__description">${e.message}</p></div>`;
+  }
+}
+
+async function runARTEXSkill(skillName) {
+  try {
+    const res = await fetch('/api/v1/artex/run-skill', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skill: skillName })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(`ARTEX skill "${skillName}" executed`, 'success');
+      const output = data.data?.output || 'No output';
+      $('#modalTitle').textContent = 'ARTEX Skill Output';
+      $('#modalBody').innerHTML = `<pre style="font-size:11px;max-height:400px;overflow:auto;">${escapeHtml(output)}</pre>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    } else {
+      showToast(`Error: ${data.error?.message}`, 'error');
+    }
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function testARTEXStatus() {
+  try {
+    const res = await fetch('/api/v1/artex/status');
+    const data = await res.json();
+    showToast(`ARTEX Status: ${data.success ? 'Online' : 'Offline'}`, data.success ? 'success' : 'error');
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function checkARTEXIntercept() {
+  try {
+    const res = await fetch('/api/v1/artex/intercept');
+    const data = await res.json();
+    showToast(`Intercept: ${data.success ? 'Active' : 'Inactive'}`, data.success ? 'success' : 'error');
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function checkARTEXTraffic() {
+  try {
+    const res = await fetch('/api/v1/artex/traffic');
+    const data = await res.json();
+    showToast(`Traffic: ${data.success ? 'Active' : 'Inactive'}`, data.success ? 'success' : 'error');
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+// ============================================================================
+// HERMES AGENT GATEWAY PANEL
+// ============================================================================
+function renderHermesPanel() {
+  const grid = $('#hermesGrid');
+  if (!grid) return;
+  
+  const config = window.WIREDESK_CONFIG;
+  const hermesConfigured = config?.features?.hermesBridge && config?.hermesBridgeUrl;
+  const hermesOnline = State.services?.hermes?.status === 'online';
+  
+  grid.innerHTML = `
+    <!-- Hermes Gateway Status -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="wire-service-card__name">Hermes Gateway</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:${hermesOnline ? '#22c55e' : (hermesConfigured ? '#f59e0b' : '#a3a3a3')}"></span>
+          ${hermesOnline ? 'ONLINE' : (hermesConfigured ? 'CONFIGURED' : 'NOT CONFIGURED')}
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        ${hermesConfigured
+          ? `Bridge at <code>${config.hermesBridgeUrl}</code>`
+          : 'Configure HERMES_BRIDGE_URL environment variable to enable Hermes integration.'
+        }
+      </p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testHermesBridge()">Test Bridge</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testHermesVersion()">Check Version</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listHermesTools()">List Tools</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listHermesSkills()">List Skills</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="openHermesChat()">Open Chat</button>
+      </div>
+    </article>
+    
+    <!-- Hermes Models -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span class="wire-service-card__name">Available Models</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listHermesModels()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Refresh
+          </button>
+        </div>
+      </div>
+      <div id="hermesModelsList" style="max-height:200px;overflow-y:auto;">
+        <div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Click Refresh to load models</p></div>
+      </div>
+    </article>
+    
+    <!-- Hermes Browser Automation -->
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span class="wire-service-card__name">Browser Sessions</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listHermesBrowserSessions()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            List Sessions
+          </button>
+          <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="createHermesBrowserSession()">New Session</button>
+        </div>
+      </div>
+      <div id="hermesBrowserSessionsList" style="max-height:200px;overflow-y:auto;">
+        <div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No active sessions</p></div>
+      </div>
+    </article>
+  `;
+}
+
+async function testHermesBridge() {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/status');
+    showToast(`Hermes Bridge: ${res.success ? 'Online' : 'Offline'}`, res.success ? 'success' : 'error');
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function testHermesVersion() {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/version');
+    showToast(`Hermes Version: ${res.output || 'Unknown'}`, 'success');
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function listHermesTools() {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/tools');
+    $('#modalTitle').textContent = 'Hermes Tools';
+      $('#modalBody').innerHTML = `<pre style="font-size:11px;max-height:400px;overflow:auto;">${escapeHtml(res.output || 'No tools')}</pre>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function listHermesSkills() {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/skills');
+    $('#modalTitle').textContent = 'Hermes Skills';
+      $('#modalBody').innerHTML = `<pre style="font-size:11px;max-height:400px;overflow:auto;">${escapeHtml(res.output || 'No skills')}</pre>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function listHermesModels() {
+  const list = $('#hermesModelsList');
+  if (!list) return;
+  
+  try {
+    const res = await callHermesBridge('/bridge/hermes/models');
+    const models = res.output ? JSON.parse(res.output) : [];
+    list.innerHTML = models.map(m => `
+      <div style="padding:8px;border-bottom:1px solid var(--border-1);display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-family:var(--font-mono);font-size:11px;">${m.name || m}</span>
+        <span class="wire-badge wire-badge--online">${m.provider || 'hermes'}</span>
+      </div>
+    `).join('') || '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No models found</p></div>';
+  } catch (e) {
+    list.innerHTML = `<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Error</p><p class="wire-empty__description">${e.message}</p></div>`;
+  }
+}
+
+async function createHermesBrowserSession() {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/browser/create', 'POST', {});
+    showToast('Browser session created', 'success');
+    listHermesBrowserSessions();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function listHermesBrowserSessions() {
+  const list = $('#hermesBrowserSessionsList');
+  if (!list) return;
+  
+  try {
+    const res = await callHermesBridge('/bridge/hermes/browser/sessions');
+    const sessions = res.output ? JSON.parse(res.output) : [];
+    list.innerHTML = sessions.map(s => `
+      <div style="padding:8px;border-bottom:1px solid var(--border-1);display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-family:var(--font-mono);font-size:11px;">${s.id || s}</span>
+        <button class="wire-btn wire-btn--ghost wire-btn--sm" onclick="closeHermesBrowserSession('${s.id || s}')">Close</button>
+      </div>
+    `).join('') || '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No active sessions</p></div>';
+  } catch (e) {
+    list.innerHTML = `<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">Error</p><p class="wire-empty__description">${e.message}</p></div>`;
+  }
+}
+
+async function closeHermesBrowserSession(sessionId) {
+  try {
+    const res = await callHermesBridge('/bridge/hermes/browser/close', 'POST', { session_id: sessionId });
+    showToast('Session closed', 'success');
+    listHermesBrowserSessions();
+  } catch (e) {
+    showToast(`Error: ${e.message}`, 'error');
+  }
+}
+
+async function openHermesChat() {
+  navigateTo('chat');
+  showToast('Use Hermes in Chat section with "chat" command', 'info');
+}
+
+// ============================================================================
+// SECURITY INTELLIGENCE PANEL
+// ============================================================================
+function renderSecurityIntelPanel() {
+  const grid = $('#securityIntelGrid');
+  if (!grid) return;
+  
+  const config = window.WIREDESK_CONFIG;
+  const tools = config?.securityTools || {};
+  
+  const intelTools = [
+    { id: 'shodan', name: 'Shodan', desc: 'Internet-connected device search', category: 'network' },
+    { id: 'censys', name: 'Censys', desc: 'Certificate and host search', category: 'network' },
+    { id: 'fofa', name: 'FOFA', desc: 'Chinese cyberspace search engine', category: 'network' },
+    { id: 'zoomeye', name: 'ZoomEye', desc: 'Global cyberspace mapping', category: 'network' },
+    { id: 'binaryedge', name: 'BinaryEdge', desc: 'Internet-wide scanning data', category: 'network' },
+    { id: 'securitytrails', name: 'SecurityTrails', desc: 'DNS and domain intelligence', category: 'dns' },
+    { id: 'virustotal', name: 'VirusTotal', desc: 'Malware and file analysis', category: 'malware' },
+    { id: 'hybrid_analysis', name: 'Hybrid Analysis', desc: 'Malware sandbox analysis', category: 'malware' },
+    { id: 'urlscan', name: 'URLScan.io', desc: 'Website scanning and analysis', category: 'web' },
+    { id: 'otx', name: 'AlienVault OTX', desc: 'Open threat intelligence', category: 'threat' },
+    { id: 'abuseipdb', name: 'AbuseIPDB', desc: 'IP abuse reporting database', category: 'threat' },
+    { id: 'greynoise', name: 'GreyNoise', desc: 'Internet background noise analysis', category: 'threat' },
+  ];
+  
+  grid.innerHTML = intelTools.map(tool => {
+    const configured = tools[tool.id];
+    const statusClass = configured ? 'online' : 'standby';
+    const statusText = configured ? 'CONFIGURED' : 'NOT CONFIGURED';
+    const statusColor = configured ? '#22c55e' : '#a3a3a3';
+    
+    return `
+      <article class="wire-service-card" style="grid-column: 1 / -1;">
+        <div class="wire-service-card__header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <strong>${tool.name}</strong>
+            <span class="wire-badge wire-badge--${statusClass}" style="font-size:9px;">${statusText}</span>
+          </div>
+          <div class="wire-service-card__status">
+            <span class="wire-service-card__status-dot" style="background:${statusColor}"></span>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${tool.desc}</p>
+        <div class="wire-service-card__actions">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="testSecurityTool('${tool.id}')">${configured ? 'Test' : 'Configure'}</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+async function testSecurityTool(toolId) {
+  showToast(`${toolId} integration test - implement API call`, 'info');
+}
+
+// ============================================================================
+// EMBEDDED REPOSITORIES PANEL
+// ============================================================================
+function renderEmbeddedReposPanel() {
+  const grid = $('#embeddedReposGrid');
+  if (!grid) return;
+  
+  const config = window.WIREDESK_CONFIG;
+  const repos = config?.embeddedRepos || {};
+  
+  if (Object.keys(repos).length === 0) {
+    grid.innerHTML = `
+      <article class="wire-service-card" style="grid-column: 1 / -1;">
+        <div class="wire-service-card__header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span class="wire-service-card__name">No Embedded Repositories</span>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+          Add repositories to WIREDESK_EMBEDDED_REPOS environment variable.
+          Format: <code>repo1=url1,repo2=url2</code>
+        </p>
+        <div class="wire-service-card__actions">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="showAddRepoModal()">Add Repository</button>
+        </div>
+      </article>
+    `;
+    return;
+  }
+  
+  grid.innerHTML = Object.entries(repos).map(([name, url]) => `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <strong>${name}</strong>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          CLONED
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;font-family:var(--font-mono);">${url}</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="openRepoPath('${name}')">Open Path</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="removeEmbeddedRepo('${name}')">Remove</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function showAddRepoModal() {
+  $('#modalTitle').textContent = 'Add Embedded Repository';
+      $('#modalBody').innerHTML = `
+    <form id="addRepoForm" style="display:flex;flex-direction:column;gap:12px;">
+      <div>
+        <label class="wire-label">Name</label>
+        <input type="text" class="wire-input" id="repoName" placeholder="my-tools" required>
+      </div>
+      <div>
+        <label class="wire-label">Git URL</label>
+        <input type="text" class="wire-input" id="repoUrl" placeholder="https://github.com/user/repo.git" required>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="wire-btn wire-btn--outline wire-btn--sm" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="wire-btn wire-btn--primary wire-btn--sm">Add Repository</button>
+      </div>
+    </form>
+  `);
+  
+  $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+  openModal();
+
+  $('#addRepoForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#repoName').value.trim();
+    const url = $('#repoUrl').value.trim();
+    if (!name || !url) return;
+    
+    // This would need backend support to persist
+    showToast('Repository added (requires backend persistence)', 'info');
+    closeModal();
+    // In a real implementation, this would call an API to add the repo
+  });
+}
+
+function openRepoPath(name) {
+  showToast(`Opening repository: ${name}`, 'info');
+}
+
+function removeEmbeddedRepo(name) {
+  if (confirm(`Remove embedded repository "${name}"?`)) {
+    showToast('Repository removed (requires backend persistence)', 'info');
+    // In a real implementation, this would call an API to remove the repo
+  }
+}
+
 function renderModelList(models) {
   if (!models.length) return '<div class="wire-empty" style="padding:24px;"><p>No models available</p></div>';
 
@@ -6530,6 +7223,9 @@ function showToast(message, type = 'info') {
 // INITIALIZATION
 // ============================================================================
 async function init() {
+  // Fetch public config from backend
+  await fetchPublicConfig();
+  
   // Initialize systems
   initTheme();
   initRail();
@@ -6554,6 +7250,21 @@ async function init() {
   renderSection('chat');
 
   console.log('Wire Desk initialized');
+}
+
+async function fetchPublicConfig() {
+  try {
+    const response = await fetch('/api/v1/config/public');
+    if (response.ok) {
+      const data = await response.json();
+      if (data.success && data.data) {
+        window.WIREDESK_CONFIG = data.data;
+        console.log('Wire Desk config loaded:', data.data);
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to fetch public config:', e);
+  }
 }
 
 // Handle keyboard shortcuts

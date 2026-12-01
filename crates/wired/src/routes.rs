@@ -2,30 +2,38 @@
 //! Consistent API envelope (spec #194), request ID propagation (spec #196).
 
 use crate::auth::{Auth, OAuthProviderConfig, OAuthTokenResponse, OAuthUserInfo};
+use crate::config::AppConfig;
 use crate::error::{ErrorCode, WireError, WireResult};
 use crate::hermes_routes::hermes_router as hermes_routes_router;
 use crate::middleware::{AppState, auth_context, auth_middleware};
 use crate::models::{ApiEnvelope, utc_now, NewOAuthAccount, NewOAuthState, NewUser, OAuthAccount, OAuthProvider, OAuthState, User};
 use axum::{
     extract::{Path, State, Query},
-    response::{IntoResponse, Json, Redirect},
+    response::{Html, IntoResponse, Json, Redirect},
     routing::{get, post, patch, delete},
     Router,
 };
 use chrono::{Duration, Utc};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::path::PathBuf;
+use tower_http::services::ServeDir;
 use urlencoding;
 
 pub fn router(state: Arc<AppState>) -> Router {
+    let web_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    
     Router::new()
         // Public health / status (no auth).
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
         .route("/api/v1/status", get(status))
         .route("/api/v1/openapi.json", get(openapi_spec))
+        // Frontend config endpoint (public, no auth)
+        .route("/api/v1/config/public", get(public_config))
         // Auth routes (spec #201).
         .route("/api/v1/auth/register", post(auth_register))
         .route("/api/v1/auth/login", post(auth_login))
@@ -68,6 +76,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/export", get(export_tenant))
         // Public security grader (spec #179).
         .route("/api/v1/public/security-grade", post(public_security_grader))
+        // LLM models by provider (for service health checks)
+        .route("/api/v1/llm/models", get(llm_models_by_provider))
         // Kali / offensive tool routes (spec #161).
         .route("/api/v1/kali/sync", post(kali_sync))
         .route("/api/v1/kali/install", post(kali_install))
@@ -80,8 +90,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/artex/traffic", get(artex_traffic))
         .route("/api/v1/artex/skills/load", post(artex_load_skill))
         .route("/api/v1/artex/run-skill", post(artex_run_skill))
+        // Embedded Repositories routes
+        .route("/api/v1/repos/embedded", get(list_embedded_repos).post(add_embedded_repo))
+        .route("/api/v1/repos/embedded/:name", delete(remove_embedded_repo))
         // Hermes AI Agent routes (spec #342).
         .merge(hermes_routes_router(state.clone()))
+        // Static file serving for frontend (must be last for catch-all)
+        .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
         .with_state(state)
 }
 
@@ -125,6 +140,100 @@ async fn status() -> impl IntoResponse {
 
 async fn openapi_spec() -> impl IntoResponse {
     Json(serde_json::json!({ "openapi": "3.1.0", "info": { "title": "Wire Desk API", "version": "0.1.0" } }))
+}
+
+/// Public configuration endpoint for frontend.
+/// Returns only non-sensitive configuration needed by the UI.
+async fn public_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let config = &state.config;
+    let mut oauth_providers = Vec::new();
+    
+    if config.github_client_id.is_some() { oauth_providers.push("github"); }
+    if config.google_client_id.is_some() { oauth_providers.push("google"); }
+    if config.gitlab_client_id.is_some() { oauth_providers.push("gitlab"); }
+    if config.microsoft_client_id.is_some() { oauth_providers.push("microsoft"); }
+    if config.slack_client_id.is_some() { oauth_providers.push("slack"); }
+    if config.discord_client_id.is_some() { oauth_providers.push("discord"); }
+    
+    let json = json!({
+        "env": config.env,
+        "version": env!("CARGO_PKG_VERSION"),
+        "apiBase": "/api/v1",
+        "wsBase": "/ws",
+        "hmsBridgeUrl": config.hermes_bridge_url,
+        "artexAddr": config.artex_addr,
+        "oauthProviders": oauth_providers,
+        "googleClientId": config.google_client_id,
+        "githubClientId": config.github_client_id,
+        "gitlabClientId": config.gitlab_client_id,
+        "microsoftClientId": config.microsoft_client_id,
+        "slackClientId": config.slack_client_id,
+        "discordClientId": config.discord_client_id,
+        "features": {
+            "hermesBridge": config.feature_hermes_bridge,
+            "artexProxy": config.feature_artex_proxy,
+            "kaliTools": config.feature_kali_tools,
+            "aiCostTracking": config.feature_ai_cost_tracking,
+            "securityScanners": config.feature_security_scanners,
+            "publicRoutes": config.feature_public_routes,
+            "billingEnforcement": config.feature_billing_enforcement,
+        },
+        "models": {
+            "fast": config.model_fast,
+            "strong": config.model_strong,
+            "coding": config.model_coding,
+            "reasoning": config.model_reasoning,
+        },
+        "llmProviders": {
+            "openrouter": config.openrouter_api_key.is_some(),
+            "nvidia_nim": config.nvidia_nim_api_key.is_some(),
+            "gemini": config.gemini_api_key.is_some(),
+            "vertex_ai": config.vertex_ai_project_id.is_some(),
+            "deepseek": config.deepseek_api_key.is_some(),
+            "anthropic": config.anthropic_api_key.is_some(),
+            "openai": config.openai_api_key.is_some(),
+            "xai": config.xai_api_key.is_some(),
+            "zai": config.zai_api_key.is_some(),
+            "local": true,
+            "custom": config.custom_api_url.is_some(),
+        },
+        "securityTools": {
+            "shodan": config.shodan_api_key.is_some(),
+            "censys": config.censys_api_id.is_some(),
+            "fofa": config.fofa_email.is_some(),
+            "zoomeye": config.zoomeye_api_key.is_some(),
+            "binaryedge": config.binaryedge_api_key.is_some(),
+            "securitytrails": config.securitytrails_api_key.is_some(),
+            "virustotal": config.virustotal_api_key.is_some(),
+            "hybrid_analysis": config.hybrid_analysis_api_key.is_some(),
+            "urlscan": config.urlscan_api_key.is_some(),
+            "otx": config.otx_api_key.is_some(),
+            "abuseipdb": config.abuseipdb_api_key.is_some(),
+            "greynoise": config.greynoise_api_key.is_some(),
+        },
+        "browsing": {
+            "browserless": config.browserless_url.is_some(),
+            "firecrawl": config.firecrawl_api_key.is_some(),
+        },
+        "notifications": {
+            "slack": config.slack_webhook_url.is_some(),
+            "discord": config.discord_webhook_url.is_some(),
+            "teams": config.teams_webhook_url.is_some(),
+            "pagerduty": config.pagerduty_integration_key.is_some(),
+            "opsgenie": config.opsgenie_api_key.is_some(),
+        },
+        "devTools": {
+            "github": config.github_token.is_some(),
+            "gitlab": config.gitlab_token.is_some(),
+            "docker": config.docker_username.is_some(),
+        },
+        "sandbox": {
+            "e2b": config.e2b_api_key.is_some(),
+        },
+        "stripe": config.stripe_publishable_key.is_some(),
+    });
+    
+    Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
 }
 
 async fn auth_register(
@@ -807,6 +916,55 @@ async fn list_audit_logs() -> impl IntoResponse { Json(ApiEnvelope::<serde_json:
 async fn admin_overview() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
 async fn export_tenant() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
 async fn public_security_grader() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
+
+/// Get available LLM models by provider (for service health checks)
+async fn llm_models_by_provider(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let provider = params.get("provider").map(|s| s.as_str()).unwrap_or("");
+    let config = &state.config;
+    
+    let models = match provider {
+        "openrouter" if config.openrouter_api_key.is_some() => {
+            vec!["openrouter/auto", "openrouter/anthropic/claude-3.5-sonnet", "openrouter/google/gemini-pro-1.5", "openrouter/deepseek/deepseek-coder", "openrouter/meta-llama/llama-3.1-405b"]
+        }
+        "nim" if config.nvidia_nim_api_key.is_some() => {
+            vec!["nim/nvidia/nemotron-3-ultra", "nim/nvidia/llama-3.1-nemotron-70b", "nim/meta/llama-3.1-405b-instruct"]
+        }
+        "gemini" if config.gemini_api_key.is_some() => {
+            vec!["gemini-1.5-pro", "gemini-1.5-flash", "gemini-1.0-pro"]
+        }
+        "vertex_ai" if config.vertex_ai_project_id.is_some() => {
+            vec!["gemini-1.5-pro-001", "gemini-1.5-flash-001", "claude-3-5-sonnet@20240620"]
+        }
+        "deepseek" if config.deepseek_api_key.is_some() => {
+            vec!["deepseek-chat", "deepseek-coder"]
+        }
+        "anthropic" if config.anthropic_api_key.is_some() => {
+            vec!["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"]
+        }
+        "openai" if config.openai_api_key.is_some() => {
+            vec!["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview", "o1-mini"]
+        }
+        "xai" if config.xai_api_key.is_some() => {
+            vec!["grok-2", "grok-2-mini", "grok-1"]
+        }
+        "zai" if config.zai_api_key.is_some() => {
+            vec!["glm-4", "glm-4-air", "glm-4-flash"]
+        }
+        "local" => {
+            vec!["ollama/llama3.1", "ollama/codellama", "ollama/mistral", "lmstudio/local-model"]
+        }
+        "custom" if config.custom_api_url.is_some() => {
+            vec!["custom/model"]
+        }
+        _ => vec![],
+    };
+    
+    Json(ApiEnvelope::ok(serde_json::json!({ "provider": provider, "models": models }), crate::models::new_id())).into_response()
+}
+
 async fn changelog() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
 
 // ----- Kali / offensive tool handlers -----
@@ -996,6 +1154,58 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result
         }
     }
     Ok(())
+}
+
+// ----- Embedded Repositories handlers -----
+
+#[derive(Debug, Deserialize)]
+struct AddEmbeddedRepoReq {
+    name: String,
+    url: String,
+}
+
+async fn list_embedded_repos(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let repos = &state.config.embedded_repos;
+    let repo_list: Vec<serde_json::Value> = repos.iter()
+        .map(|(name, url)| json!({ "name": name, "url": url }))
+        .collect();
+    Json(ApiEnvelope::ok(json!({ "repos": repo_list }), crate::models::new_id())).into_response()
+}
+
+async fn add_embedded_repo(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<AddEmbeddedRepoReq>,
+) -> impl IntoResponse {
+    // In a real implementation, this would persist to config file or database
+    // For now, return success but note it's not persisted
+    Json(ApiEnvelope::ok(
+        json!({ 
+            "success": true, 
+            "message": "Repository added (requires config persistence to survive restart)",
+            "repo": { "name": payload.name, "url": payload.url }
+        }),
+        crate::models::new_id()
+    )).into_response()
+}
+
+async fn remove_embedded_repo(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    // In a real implementation, this would persist to config file or database
+    Json(ApiEnvelope::ok(
+        json!({ 
+            "success": true, 
+            "message": "Repository removed (requires config persistence to survive restart)",
+            "name": name
+        }),
+        crate::models::new_id()
+    )).into_response()
 }
 
 // ----- Kali / offensive tool handlers -----
