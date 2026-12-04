@@ -982,3 +982,190 @@ CREATE TABLE IF NOT EXISTS compliance_reports (
 );
 
 CREATE INDEX IF NOT EXISTS idx_compliance_reports_tenant ON compliance_reports(tenant_id, generated_at);
+
+-- ============================================================
+-- Threat intelligence & SBOM tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS threat_indicators (
+    id TEXT PRIMARY KEY,
+    ioc_type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    threat_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    confidence REAL NOT NULL DEFAULT 0.5,
+    source TEXT NOT NULL,
+    mitre_techniques_json TEXT NOT NULL DEFAULT '[]',
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE INDEX IF NOT EXISTS idx_threat_indicators_value ON threat_indicators(ioc_type, value);
+CREATE INDEX IF NOT EXISTS idx_threat_indicators_severity ON threat_indicators(severity);
+
+CREATE TABLE IF NOT EXISTS asset_threat_matches (
+    id TEXT PRIMARY KEY,
+    indicator_id TEXT NOT NULL,
+    asset_id TEXT NOT NULL,
+    asset_type TEXT NOT NULL,
+    match_reason TEXT NOT NULL DEFAULT '',
+    detected_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sboms (
+    id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    total_components INTEGER NOT NULL DEFAULT 0,
+    vulnerable_components INTEGER NOT NULL DEFAULT 0,
+    components_json TEXT NOT NULL DEFAULT '[]',
+    generated_at TEXT NOT NULL,
+    format TEXT NOT NULL DEFAULT 'cyclonedx'
+);
+
+-- ============================================================
+-- Cloud & container security tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS cspm_findings (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    account TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    rule_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    remediation TEXT NOT NULL DEFAULT '',
+    is_compliant INTEGER NOT NULL DEFAULT 0,
+    detected_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cspm_findings_account ON cspm_findings(account, detected_at);
+
+CREATE TABLE IF NOT EXISTS container_findings (
+    id TEXT PRIMARY KEY,
+    image TEXT NOT NULL,
+    category TEXT NOT NULL,
+    rule TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL DEFAULT '',
+    remediation TEXT NOT NULL DEFAULT ''
+);
+
+-- ============================================================
+-- Secrets detection tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS secret_findings (
+    id TEXT PRIMARY KEY,
+    repo TEXT NOT NULL,
+    file TEXT NOT NULL,
+    line INTEGER NOT NULL DEFAULT 0,
+    secret_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    preview TEXT NOT NULL DEFAULT '',
+    entropy REAL NOT NULL DEFAULT 0.0,
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'open',
+    detected_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_secret_findings_status ON secret_findings(status, detected_at);
+
+CREATE TABLE IF NOT EXISTS secret_rotations (
+    id TEXT PRIMARY KEY,
+    finding_id TEXT NOT NULL,
+    secret_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+-- ============================================================
+-- Incident response & purple team tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS incidents (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    description TEXT NOT NULL DEFAULT '',
+    affected_assets_json TEXT NOT NULL DEFAULT '[]',
+    indicators_json TEXT NOT NULL DEFAULT '[]',
+    assigned_to TEXT,
+    automated INTEGER NOT NULL DEFAULT 0,
+    timeline_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_incidents_tenant ON incidents(tenant_id, status);
+
+CREATE TABLE IF NOT EXISTS purple_findings (
+    id TEXT PRIMARY KEY,
+    exercise_id TEXT NOT NULL,
+    side TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    mitre_technique TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    shared_with TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_purple_findings_exercise ON purple_findings(exercise_id);
+
+-- ============================================================
+-- Attack surface & continuous pentest tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS external_assets (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    asset_type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source TEXT NOT NULL,
+    is_known INTEGER NOT NULL DEFAULT 1,
+    exposure TEXT NOT NULL DEFAULT 'public',
+    risk_score REAL NOT NULL DEFAULT 0.0,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE INDEX IF NOT EXISTS idx_external_assets_tenant ON external_assets(tenant_id, asset_type);
+
+CREATE TABLE IF NOT EXISTS pentest_runs (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    target_scope_json TEXT NOT NULL DEFAULT '[]',
+    phase TEXT NOT NULL DEFAULT 'recon',
+    status TEXT NOT NULL DEFAULT 'running',
+    findings_count INTEGER NOT NULL DEFAULT 0,
+    schedule TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_pentest_runs_tenant ON pentest_runs(tenant_id, started_at);
+
+CREATE TABLE IF NOT EXISTS exploit_verifications (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    cve TEXT NOT NULL,
+    target TEXT NOT NULL,
+    is_exploitable INTEGER NOT NULL DEFAULT 0,
+    confidence REAL NOT NULL DEFAULT 0.0,
+    method TEXT NOT NULL DEFAULT '',
+    evidence TEXT NOT NULL DEFAULT '',
+    verified_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_exploit_verifications_tenant ON exploit_verifications(tenant_id, verified_at);

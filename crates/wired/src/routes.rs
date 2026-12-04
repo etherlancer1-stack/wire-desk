@@ -295,6 +295,39 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/compliance/reports", get(compliance_list).post(compliance_generate))
         .route("/api/v1/compliance/reports/:id", get(compliance_get))
         .route("/api/v1/compliance/frameworks", get(compliance_frameworks))
+        // Threat intelligence & SBOM routes
+        .route("/api/v1/threat-intel/indicators", get(threat_list).post(threat_ingest))
+        .route("/api/v1/threat-intel/match", post(threat_match))
+        .route("/api/v1/threat-intel/matches", get(threat_matches))
+        .route("/api/v1/sbom", get(sbom_list).post(sbom_generate))
+        .route("/api/v1/sbom/:id", get(sbom_get))
+        // Cloud & container security routes
+        .route("/api/v1/cspm/evaluate", post(cspm_evaluate))
+        .route("/api/v1/cspm/findings", get(cspm_findings))
+        .route("/api/v1/cspm/summary", get(cspm_summary))
+        .route("/api/v1/container/scan-image", post(container_scan_image))
+        .route("/api/v1/container/scan-k8s", post(container_scan_k8s))
+        // Secrets detection routes
+        .route("/api/v1/secrets/scan", post(secrets_scan))
+        .route("/api/v1/secrets/findings", get(secrets_findings))
+        .route("/api/v1/secrets/rotate", post(secrets_rotate))
+        .route("/api/v1/secrets/rotations", get(secrets_rotations))
+        // Incident response & purple team routes
+        .route("/api/v1/incidents", get(incidents_list).post(incidents_create))
+        .route("/api/v1/incidents/:id", get(incidents_get))
+        .route("/api/v1/incidents/:id/transition", post(incidents_transition))
+        .route("/api/v1/incidents/:id/auto-contain", post(incidents_auto_contain))
+        .route("/api/v1/purple-team/share", post(purple_share))
+        .route("/api/v1/purple-team/findings", get(purple_list))
+        .route("/api/v1/purple-team/ack/:id", post(purple_ack))
+        // Attack surface & continuous pentest routes
+        .route("/api/v1/asm/assets", get(asm_list).post(asm_upsert))
+        .route("/api/v1/asm/summary", get(asm_summary))
+        .route("/api/v1/pentest/runs", get(pentest_list).post(pentest_start))
+        .route("/api/v1/pentest/runs/:id", get(pentest_get))
+        .route("/api/v1/pentest/runs/:id/advance", post(pentest_advance))
+        .route("/api/v1/exploit/verify", post(exploit_verify))
+        .route("/api/v1/exploit/verifications", get(exploit_list))
         // Static file serving for frontend (must be last for catch-all)
         .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
         .with_state(state)
@@ -3732,5 +3765,490 @@ async fn compliance_frameworks(
         .map(|f| json!({ "id": f.as_str(), "controls": f.controls() }))
         .collect();
     Json(ApiEnvelope::ok(json!({ "frameworks": list }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Threat intelligence & SBOM handlers
+// ============================================================
+
+async fn threat_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::ThreatIntelManager::new();
+    let min = params.get("min_severity").map(|s| s.as_str());
+    let indicators = mgr.list(min).await;
+    Json(ApiEnvelope::ok(json!({ "indicators": indicators }), crate::models::new_id())).into_response()
+}
+
+async fn threat_ingest(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::ThreatIntelManager::new();
+    let ind: crate::threat_intel::ThreatIndicator = match serde_json::from_value(payload) {
+        Ok(i) => i,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid indicator: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    match mgr.ingest(ind).await {
+        Ok(i) => Json(ApiEnvelope::ok(json!({ "indicator": i }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn threat_match(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::ThreatIntelManager::new();
+    let assets: Vec<(String, String)> = payload["assets"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    let id = v["asset_id"].as_str()?;
+                    let ty = v["asset_type"].as_str().unwrap_or("");
+                    Some((id.to_string(), ty.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let matches = mgr.match_assets(assets).await;
+    Json(ApiEnvelope::ok(json!({ "matches": matches }), crate::models::new_id())).into_response()
+}
+
+async fn threat_matches(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::ThreatIntelManager::new();
+    let matches = mgr.matches().await;
+    Json(ApiEnvelope::ok(json!({ "matches": matches }), crate::models::new_id())).into_response()
+}
+
+async fn sbom_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::SbomManager::new();
+    let sboms = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "sboms": sboms }), crate::models::new_id())).into_response()
+}
+
+async fn sbom_generate(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::SbomManager::new();
+    let project = payload["project"].as_str().unwrap_or("");
+    let components: Vec<crate::threat_intel::SbomComponent> = payload["components"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    match mgr.generate(project, components).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "sbom": s, "cyclonedx": crate::threat_intel::SbomManager::to_cyclonedx(&s) }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn sbom_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::threat_intel::SbomManager::new();
+    match mgr.get(&id).await {
+        Some(s) => Json(ApiEnvelope::ok(json!({ "sbom": s }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "SBOM not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Cloud & container security handlers
+// ============================================================
+
+async fn cspm_evaluate(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::cloud_security::CspmManager::new();
+    let provider = payload["provider"].as_str().unwrap_or("");
+    let account = payload["account"].as_str().unwrap_or("");
+    let resource_type = payload["resource_type"].as_str().unwrap_or("");
+    let resource_id = payload["resource_id"].as_str().unwrap_or("");
+    let config: HashMap<String, String> = payload["config"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let findings = mgr.evaluate(provider, account, resource_type, resource_id, &config).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn cspm_findings(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::cloud_security::CspmManager::new();
+    let account = params.get("account").map(|s| s.as_str()).unwrap_or("");
+    let findings = mgr.findings(account).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn cspm_summary(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::cloud_security::CspmManager::new();
+    let account = params.get("account").map(|s| s.as_str()).unwrap_or("");
+    let (compliant, total, score) = mgr.summary(account).await;
+    Json(ApiEnvelope::ok(json!({ "compliant": compliant, "total": total, "score": score }), crate::models::new_id())).into_response()
+}
+
+async fn container_scan_image(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::cloud_security::ContainerSecurity::new();
+    let image = payload["image"].as_str().unwrap_or("");
+    let config: HashMap<String, String> = payload["config"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let findings = mgr.scan_image(image, &config).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn container_scan_k8s(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::cloud_security::ContainerSecurity::new();
+    let manifest = payload["manifest"].as_str().unwrap_or("");
+    let config: HashMap<String, String> = payload["config"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let findings = mgr.scan_k8s(manifest, &config).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Secrets detection handlers
+// ============================================================
+
+async fn secrets_scan(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::secrets::SecretsScanner::new();
+    let repo = payload["repo"].as_str().unwrap_or("");
+    let file = payload["file"].as_str().unwrap_or("");
+    let content = payload["content"].as_str().unwrap_or("");
+    let findings = mgr.scan(repo, file, content).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn secrets_findings(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::secrets::SecretsScanner::new();
+    let status = params.get("status").map(|s| s.as_str());
+    let findings = mgr.findings(status).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn secrets_rotate(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::secrets::SecretsScanner::new();
+    let finding_id = payload["finding_id"].as_str().unwrap_or("");
+    let requested_by = payload["requested_by"].as_str().unwrap_or("");
+    match mgr.request_rotation(finding_id, requested_by).await {
+        Ok(j) => Json(ApiEnvelope::ok(json!({ "rotation": j }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn secrets_rotations(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::secrets::SecretsScanner::new();
+    let rotations = mgr.rotations().await;
+    Json(ApiEnvelope::ok(json!({ "rotations": rotations }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Incident response & purple team handlers
+// ============================================================
+
+async fn incidents_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::IncidentManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let status = params.get("status").and_then(|s| match s.as_str() {
+        "open" => Some(crate::incident::IncidentStatus::Open),
+        "investigating" => Some(crate::incident::IncidentStatus::Investigating),
+        "contained" => Some(crate::incident::IncidentStatus::Contained),
+        "resolved" => Some(crate::incident::IncidentStatus::Resolved),
+        "closed" => Some(crate::incident::IncidentStatus::Closed),
+        _ => None,
+    });
+    let incidents = mgr.list(tenant_id, status).await;
+    Json(ApiEnvelope::ok(json!({ "incidents": incidents }), crate::models::new_id())).into_response()
+}
+
+async fn incidents_create(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::IncidentManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let title = payload["title"].as_str().unwrap_or("");
+    let severity = match payload["severity"].as_str().unwrap_or("medium") {
+        "low" => crate::incident::IncidentSeverity::Low,
+        "high" => crate::incident::IncidentSeverity::High,
+        "critical" => crate::incident::IncidentSeverity::Critical,
+        _ => crate::incident::IncidentSeverity::Medium,
+    };
+    let description = payload["description"].as_str().unwrap_or("");
+    let assets: Vec<String> = payload["affected_assets"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let automated = payload["automated"].as_bool().unwrap_or(false);
+    match mgr.create(tenant_id, title, severity, description, assets, automated).await {
+        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn incidents_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::IncidentManager::new();
+    match mgr.get(&id).await {
+        Some(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Incident not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn incidents_transition(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::IncidentManager::new();
+    let status = match payload["status"].as_str().unwrap_or("") {
+        "open" => crate::incident::IncidentStatus::Open,
+        "investigating" => crate::incident::IncidentStatus::Investigating,
+        "contained" => crate::incident::IncidentStatus::Contained,
+        "resolved" => crate::incident::IncidentStatus::Resolved,
+        "closed" => crate::incident::IncidentStatus::Closed,
+        _ => crate::incident::IncidentStatus::Open,
+    };
+    let actor = payload["actor"].as_str().unwrap_or("user");
+    let detail = payload["detail"].as_str().unwrap_or("");
+    match mgr.transition(&id, status, actor, detail).await {
+        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn incidents_auto_contain(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::IncidentManager::new();
+    match mgr.auto_contain(&id).await {
+        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn purple_share(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::PurpleTeam::new();
+    let exercise_id = payload["exercise_id"].as_str().unwrap_or("");
+    let side = if payload["side"].as_str().unwrap_or("red") == "blue" { crate::incident::TeamSide::Blue } else { crate::incident::TeamSide::Red };
+    let author = payload["author"].as_str().unwrap_or("");
+    let title = payload["title"].as_str().unwrap_or("");
+    let detail = payload["detail"].as_str().unwrap_or("");
+    let technique = payload["mitre_technique"].as_str();
+    match mgr.share(exercise_id, side, author, title, detail, technique).await {
+        Ok(f) => Json(ApiEnvelope::ok(json!({ "finding": f }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn purple_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::PurpleTeam::new();
+    let exercise_id = params.get("exercise_id").map(|s| s.as_str()).unwrap_or("");
+    let side = params.get("side").and_then(|s| if s == "blue" { Some(crate::incident::TeamSide::Blue) } else if s == "red" { Some(crate::incident::TeamSide::Red) } else { None });
+    let findings = mgr.list(exercise_id, side).await;
+    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+}
+
+async fn purple_ack(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::incident::PurpleTeam::new();
+    match mgr.acknowledge(&id).await {
+        Ok(f) => Json(ApiEnvelope::ok(json!({ "finding": f }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Attack surface & continuous pentest handlers
+// ============================================================
+
+async fn asm_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::AsmManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let shadow_only = params.get("shadow_only").map(|v| v == "true" || v == "1").unwrap_or(false);
+    let assets = mgr.list(tenant_id, shadow_only).await;
+    Json(ApiEnvelope::ok(json!({ "assets": assets }), crate::models::new_id())).into_response()
+}
+
+async fn asm_upsert(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::AsmManager::new();
+    let asset: crate::attack_surface::ExternalAsset = match serde_json::from_value(payload) {
+        Ok(a) => a,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid asset: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    match mgr.upsert(asset).await {
+        Ok(a) => Json(ApiEnvelope::ok(json!({ "asset": a }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn asm_summary(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::AsmManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let summary = mgr.summary(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+}
+
+async fn pentest_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ContinuousPentest::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let runs = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "runs": runs }), crate::models::new_id())).into_response()
+}
+
+async fn pentest_start(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ContinuousPentest::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let scope: Vec<String> = payload["target_scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let schedule = payload["schedule"].as_str().unwrap_or("0 2 * * *");
+    match mgr.start(tenant_id, scope, schedule).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn pentest_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ContinuousPentest::new();
+    match mgr.get(&id).await {
+        Some(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Run not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn pentest_advance(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ContinuousPentest::new();
+    let findings = payload["findings"].as_u64().unwrap_or(0) as usize;
+    match mgr.advance(&id, findings).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn exploit_verify(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ExploitVerifier::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let cve = payload["cve"].as_str().unwrap_or("");
+    let target = payload["target"].as_str().unwrap_or("");
+    let indicators: HashMap<String, String> = payload["indicators"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    match mgr.verify(tenant_id, cve, target, &indicators).await {
+        Ok(v) => Json(ApiEnvelope::ok(json!({ "verification": v }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn exploit_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::attack_surface::ExploitVerifier::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let verifications = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "verifications": verifications }), crate::models::new_id())).into_response()
 }
 

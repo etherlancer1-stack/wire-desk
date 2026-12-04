@@ -5610,6 +5610,15 @@ function renderDeploySection(container) {
         </h3>
         <div class="wire-deploy__grid" id="collabGrid"></div>
       </section>
+
+      <!-- Security Operations Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Security Operations
+        </h3>
+        <div class="wire-deploy__grid" id="secopsGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5641,6 +5650,7 @@ function renderDeploySection(container) {
   renderIntegrationsPanel();
   renderGatewayPanel();
   renderCollabPanel();
+  renderSecOpsPanel();
   renderServices();
   checkAllReposStatus();
   // Update periodically
@@ -8471,6 +8481,109 @@ async function viewCompliance() {
       const fw = data.data.frameworks || [];
       $('#modalTitle').textContent = 'Compliance Frameworks';
       $('#modalBody').innerHTML = fw.map(f => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(f.id)}</strong> — ${f.controls.length} controls<br><span style="font-size:10px;color:var(--text-muted);">${f.controls.map(c => escapeHtml(c.id)).join(', ')}</span></div>`).join('');
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Security Operations Panel
+// ============================================================
+
+async function renderSecOpsPanel() {
+  const grid = $('#secopsGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="wire-service-card__name">Security Operations</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Threat intelligence (MITRE/Sigma/CTI) + SBOM. CSPM for AWS/Azure/GCP. Container & Kubernetes security. Secrets detection & rotation. Incident response automation. Purple team. Attack surface management. Continuous pentesting. Exploit verification.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="secopsThreatIntel()">Threat Intel</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="secopsCspm()">CSPM</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="secopsSecrets()">Secrets</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="secopsIncidents()">Incidents</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="secopsAsm()">Attack Surface</button>
+      </div>
+    </article>`;
+}
+
+async function secopsThreatIntel() {
+  try {
+    const res = await fetch('/api/v1/threat-intel/indicators');
+    const data = await res.json();
+    if (data.success) {
+      const ind = data.data.indicators || [];
+      $('#modalTitle').textContent = 'Threat Intelligence';
+      $('#modalBody').innerHTML = ind.length ? ind.map(i => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(i.ioc_type)}: ${escapeHtml(i.value)}</strong> <span style="color:${i.severity === 'critical' ? '#ef4444' : '#f59e0b'};font-size:10px;">${escapeHtml(i.severity).toUpperCase()}</span><br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(i.source)} | conf ${(i.confidence * 100).toFixed(0)}%</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No indicators. POST to /api/v1/threat-intel/indicators.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function secopsCspm() {
+  const account = prompt('Cloud account ID:', 'acct1');
+  if (!account) return;
+  try {
+    const res = await fetch(`/api/v1/cspm/summary?account=${encodeURIComponent(account)}`);
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data;
+      $('#modalTitle').textContent = 'CSPM Posture';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Compliant: <strong>${s.compliant}/${s.total}</strong><br>Posture score: <strong>${(s.score * 100).toFixed(0)}%</strong><br><span style="color:var(--text-muted);font-size:10px;">Evaluate resources via POST /api/v1/cspm/evaluate.</span></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function secopsSecrets() {
+  try {
+    const res = await fetch('/api/v1/secrets/findings');
+    const data = await res.json();
+    if (data.success) {
+      const f = data.data.findings || [];
+      $('#modalTitle').textContent = 'Secret Findings';
+      $('#modalBody').innerHTML = f.length ? f.map(x => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.secret_type)}</strong> — ${escapeHtml(x.repo)}:${x.line}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(x.status)} | entropy ${x.entropy.toFixed(2)}</span><br><code style="font-size:10px;">${escapeHtml(x.preview)}</code></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No secrets detected. POST to /api/v1/secrets/scan.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function secopsIncidents() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/incidents?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const inc = data.data.incidents || [];
+      $('#modalTitle').textContent = 'Incidents';
+      $('#modalBody').innerHTML = inc.length ? inc.map(i => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(i.title)}</strong> <span style="color:${i.severity === 'critical' ? '#ef4444' : '#f59e0b'};font-size:10px;">${escapeHtml(i.severity).toUpperCase()}</span><br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(i.status)} | ${i.automated ? 'automated' : 'manual'}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No incidents.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function secopsAsm() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/asm/summary?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data.summary;
+      $('#modalTitle').textContent = 'Attack Surface';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Total assets: <strong>${s.total_assets}</strong><br>Shadow IT: <strong>${s.shadow_it}</strong><br>Public exposure: <strong>${s.public_exposure}</strong><br>Avg risk: <strong>${s.avg_risk_score.toFixed(1)}</strong></div>`;
       $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
       openModal();
     }
