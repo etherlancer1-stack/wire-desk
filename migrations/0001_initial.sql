@@ -310,3 +310,545 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_hermes_sessions_unique ON hermes_sessions(
 -- Record this migration.
 INSERT OR IGNORE INTO _migrations (version, name, applied_at)
 VALUES ('0001', 'initial', datetime('now'));
+
+-- ============================================================
+-- Orchestration tables (multi-agent DAG workflows)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS orchestration_workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    nodes_json TEXT NOT NULL DEFAULT '[]',
+    edges_json TEXT NOT NULL DEFAULT '[]',
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_orch_workflows_name ON orchestration_workflows(name);
+
+CREATE TABLE IF NOT EXISTS orchestration_executions (
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL REFERENCES orchestration_workflows(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    input TEXT NOT NULL DEFAULT '',
+    output TEXT NOT NULL DEFAULT '',
+    context_json TEXT NOT NULL DEFAULT '{}',
+    node_executions_json TEXT NOT NULL DEFAULT '[]',
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    total_cost_usd REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_orch_executions_workflow ON orchestration_executions(workflow_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_orch_executions_status ON orchestration_executions(status, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_memories (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    content TEXT NOT NULL,
+    embedding_json TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    importance REAL NOT NULL DEFAULT 0.5,
+    access_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_accessed TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_memories_agent ON agent_memories(agent_id, key);
+CREATE INDEX IF NOT EXISTS idx_agent_memories_importance ON agent_memories(agent_id, importance DESC);
+
+-- ============================================================
+-- Marketplace tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS marketplace_agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    author_id TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    version TEXT NOT NULL DEFAULT '1.0.0',
+    system_prompt TEXT NOT NULL,
+    tools_json TEXT NOT NULL DEFAULT '[]',
+    model_config_json TEXT NOT NULL DEFAULT '{}',
+    price_tiers_json TEXT NOT NULL DEFAULT '[]',
+    forked_from TEXT,
+    stars INTEGER NOT NULL DEFAULT 0,
+    forks INTEGER NOT NULL DEFAULT 0,
+    downloads INTEGER NOT NULL DEFAULT 0,
+    rating REAL NOT NULL DEFAULT 0.0,
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_marketplace_category ON marketplace_agents(category);
+CREATE INDEX IF NOT EXISTS idx_marketplace_author ON marketplace_agents(author_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_stars ON marketplace_agents(stars DESC);
+
+CREATE TABLE IF NOT EXISTS marketplace_purchases (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL REFERENCES marketplace_agents(id) ON DELETE CASCADE,
+    buyer_id TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    amount_usd REAL NOT NULL,
+    platform_fee_usd REAL NOT NULL,
+    author_earnings_usd REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_marketplace_purchases_agent ON marketplace_purchases(agent_id);
+CREATE INDEX IF NOT EXISTS idx_marketplace_purchases_buyer ON marketplace_purchases(buyer_id);
+
+-- ============================================================
+-- Triage tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS triage_findings (
+    id TEXT PRIMARY KEY,
+    original_id TEXT NOT NULL,
+    scanner TEXT NOT NULL,
+    target TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    cvss REAL,
+    cve TEXT,
+    status TEXT NOT NULL DEFAULT 'new',
+    confidence REAL NOT NULL DEFAULT 0.5,
+    is_false_positive INTEGER NOT NULL DEFAULT 0,
+    duplicate_of TEXT,
+    ai_reasoning TEXT NOT NULL DEFAULT '',
+    remediation TEXT NOT NULL DEFAULT '',
+    evidence TEXT NOT NULL DEFAULT '',
+    affected_assets_json TEXT NOT NULL DEFAULT '[]',
+    business_impact TEXT NOT NULL DEFAULT '',
+    triage_notes TEXT NOT NULL DEFAULT '',
+    triaged_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_triage_severity ON triage_findings(severity, triaged_at);
+CREATE INDEX IF NOT EXISTS idx_triage_status ON triage_findings(status, triaged_at);
+CREATE INDEX IF NOT EXISTS idx_triage_target ON triage_findings(target);
+
+-- ============================================================
+-- Billing tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE,
+    tier TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    billing_cycle TEXT NOT NULL DEFAULT 'monthly',
+    runs_used INTEGER NOT NULL DEFAULT 0,
+    tokens_used INTEGER NOT NULL DEFAULT 0,
+    runs_limit INTEGER NOT NULL,
+    tokens_limit INTEGER NOT NULL,
+    overage_rate_per_1k_runs REAL NOT NULL DEFAULT 5.0,
+    overage_rate_per_1m_tokens REAL NOT NULL DEFAULT 2.0,
+    current_period_start TEXT NOT NULL,
+    current_period_end TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_tier ON subscriptions(tier, status);
+
+CREATE TABLE IF NOT EXISTS token_credits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    tokens INTEGER NOT NULL,
+    amount_paid_usd REAL NOT NULL,
+    tokens_remaining INTEGER NOT NULL,
+    purchased_at TEXT NOT NULL,
+    expires_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_token_credits_user ON token_credits(user_id, tokens_remaining);
+
+CREATE TABLE IF NOT EXISTS usage_records (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    cost_usd REAL NOT NULL DEFAULT 0.0,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    recorded_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_usage_records_user ON usage_records(user_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_usage_records_type ON usage_records(resource_type, recorded_at);
+
+-- ============================================================
+-- Enterprise SSO tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS sso_providers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    provider_type TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    client_id TEXT,
+    client_secret TEXT,
+    issuer_url TEXT,
+    authorization_endpoint TEXT,
+    token_endpoint TEXT,
+    userinfo_endpoint TEXT,
+    jwks_uri TEXT,
+    saml_entity_id TEXT,
+    saml_sso_url TEXT,
+    saml_certificate TEXT,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
+    attribute_mapping_json TEXT NOT NULL DEFAULT '{}',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sso_providers_tenant ON sso_providers(tenant_id);
+
+CREATE TABLE IF NOT EXISTS sso_sessions (
+    id TEXT PRIMARY KEY,
+    provider_id TEXT NOT NULL REFERENCES sso_providers(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    name TEXT,
+    groups_json TEXT NOT NULL DEFAULT '[]',
+    access_token TEXT,
+    refresh_token TEXT,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sso_sessions_user ON sso_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sso_sessions_provider ON sso_sessions(provider_id);
+
+-- ============================================================
+-- RBAC tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    permissions_json TEXT NOT NULL DEFAULT '[]',
+    is_system INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS role_assignments (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    tenant_id TEXT NOT NULL,
+    assigned_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_role_assignments_user ON role_assignments(user_id);
+CREATE INDEX IF NOT EXISTS idx_role_assignments_tenant ON role_assignments(tenant_id);
+
+-- ============================================================
+-- Audit log tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS audit_logs_v2 (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    user_id TEXT,
+    action TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    ip_hash TEXT,
+    severity TEXT NOT NULL DEFAULT 'info',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_v2_tenant ON audit_logs_v2(tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_v2_action ON audit_logs_v2(action, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_v2_severity ON audit_logs_v2(severity, created_at);
+
+CREATE TABLE IF NOT EXISTS siem_destinations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    siem_type TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    api_key TEXT,
+    is_enabled INTEGER NOT NULL DEFAULT 1
+);
+
+-- ============================================================
+-- Agent CI/CD tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_pipelines (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    results_json TEXT NOT NULL DEFAULT '[]',
+    evaluation_json TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_pipelines_agent ON agent_pipelines(agent_id, started_at);
+
+-- ============================================================
+-- Agent playground tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS playground_sessions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT,
+    system_prompt TEXT NOT NULL,
+    messages_json TEXT NOT NULL DEFAULT '[]',
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    total_cost_usd REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Guardrails tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS guardrail_policies (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    policy_type TEXT NOT NULL,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    action TEXT NOT NULL DEFAULT 'block',
+    created_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Agent memory (vector DB) tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_memory (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    session_id TEXT,
+    content TEXT NOT NULL,
+    embedding_json TEXT NOT NULL DEFAULT '[]',
+    metadata_json TEXT NOT NULL DEFAULT '{}',
+    importance REAL NOT NULL DEFAULT 0.5,
+    access_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_accessed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_memory_agent ON agent_memory(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_memory_tenant ON agent_memory(tenant_id, agent_id);
+
+-- ============================================================
+-- Observability tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS run_metrics (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0.0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    success INTEGER NOT NULL DEFAULT 1,
+    error_code TEXT,
+    recorded_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_metrics_tenant ON run_metrics(tenant_id, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_run_metrics_agent ON run_metrics(agent_id, recorded_at);
+
+CREATE TABLE IF NOT EXISTS cost_anomalies (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT,
+    observed_cost_usd REAL NOT NULL,
+    baseline_cost_usd REAL NOT NULL,
+    deviation_pct REAL NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'warning',
+    message TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cost_anomalies_tenant ON cost_anomalies(tenant_id, created_at);
+
+-- ============================================================
+-- Agent versioning tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_versions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    system_prompt TEXT NOT NULL,
+    tools_json TEXT NOT NULL DEFAULT '[]',
+    model TEXT,
+    config_json TEXT NOT NULL DEFAULT '{}',
+    message TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    is_current INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_versions_agent ON agent_versions(agent_id, version);
+
+-- ============================================================
+-- Integrations tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS integration_connections (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    name TEXT NOT NULL,
+    credential TEXT NOT NULL,
+    account_ref TEXT,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
+    is_enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_integration_connections_tenant ON integration_connections(tenant_id, provider);
+
+CREATE TABLE IF NOT EXISTS integration_results (
+    id TEXT PRIMARY KEY,
+    connection_id TEXT NOT NULL REFERENCES integration_connections(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    action TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 1,
+    external_id TEXT,
+    message TEXT NOT NULL DEFAULT '',
+    executed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_integration_results_conn ON integration_results(connection_id, executed_at);
+
+-- ============================================================
+-- API gateway tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    team_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    prefix TEXT NOT NULL,
+    scopes_json TEXT NOT NULL DEFAULT '[]',
+    quota INTEGER NOT NULL DEFAULT 0,
+    used INTEGER NOT NULL DEFAULT 0,
+    window TEXT NOT NULL DEFAULT 'month',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    last_used_at TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON api_keys(tenant_id, team_id);
+CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
+
+-- ============================================================
+-- Growth tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS referral_codes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    code TEXT NOT NULL UNIQUE,
+    commission_pct REAL NOT NULL DEFAULT 20.0,
+    total_referred INTEGER NOT NULL DEFAULT 0,
+    total_earned_usd REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS referral_conversions (
+    id TEXT PRIMARY KEY,
+    referral_code TEXT NOT NULL,
+    referred_user_id TEXT NOT NULL,
+    plan TEXT NOT NULL,
+    mrr_usd REAL NOT NULL DEFAULT 0.0,
+    commission_usd REAL NOT NULL DEFAULT 0.0,
+    converted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usage_alerts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    quota INTEGER NOT NULL DEFAULT 0,
+    pct REAL NOT NULL DEFAULT 0.0,
+    severity TEXT NOT NULL DEFAULT 'info',
+    message TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS run_listings (
+    id TEXT PRIMARY KEY,
+    seller_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    price_per_run_usd REAL NOT NULL,
+    total_sales INTEGER NOT NULL DEFAULT 0,
+    rating REAL NOT NULL DEFAULT 0.0,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS run_purchases (
+    id TEXT PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES run_listings(id) ON DELETE CASCADE,
+    buyer_id TEXT NOT NULL,
+    price_usd REAL NOT NULL,
+    platform_fee_usd REAL NOT NULL,
+    seller_payout_usd REAL NOT NULL,
+    purchased_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Artifact & cache tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS artifacts (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT,
+    name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    content_hash TEXT NOT NULL,
+    content_base64 TEXT,
+    s3_key TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_artifacts_tenant ON artifacts(tenant_id, created_at);
+
+CREATE TABLE IF NOT EXISTS result_cache (
+    cache_key TEXT PRIMARY KEY,
+    result_json TEXT NOT NULL,
+    tokens_saved INTEGER NOT NULL DEFAULT 0,
+    cost_saved_usd REAL NOT NULL DEFAULT 0.0,
+    hit_count INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);

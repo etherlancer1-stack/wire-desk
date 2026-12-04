@@ -76,9 +76,9 @@ const State = {
     ledger: { status: 'standby', latency: 0 },
     hermes: { status: 'standby', latency: 0 },
     artex: { status: 'standby', latency: 0 },
-    artex-intercept: { status: 'standby', latency: 0 },
-    artex-traffic: { status: 'standby', latency: 0 },
-    artex-skills: { status: 'standby', latency: 0 }
+    'artex-intercept': { status: 'standby', latency: 0 },
+    'artex-traffic': { status: 'standby', latency: 0 },
+    'artex-skills': { status: 'standby', latency: 0 }
   },
 
   // Auth
@@ -1228,11 +1228,6 @@ document.addEventListener('DOMContentLoaded', () => {
 const $ = (sel, ctx = document) => ctx.querySelector(sel);
 const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
 
-const formatTime = (date) => {
-  const d = new Date(date);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
-
 const formatDate = (date) => {
   const d = new Date(date);
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -1250,8 +1245,6 @@ const debounce = (fn, ms) => {
     timer = setTimeout(() => fn(...args), ms);
   };
 };
-
-const escapeHtml = (str) => str.replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c]));
 
 // ============================================================================
 // ============================================================================
@@ -5518,6 +5511,96 @@ function renderDeploySection(container) {
         <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;">Service Orchestrator</h3>
         <div class="wire-deploy__grid" id="servicesGrid"></div>
       </section>
+
+      <!-- Orchestration Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          Multi-Agent Orchestration
+        </h3>
+        <div class="wire-deploy__grid" id="orchestrationGrid"></div>
+      </section>
+
+      <!-- Agent Marketplace Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Agent Marketplace
+        </h3>
+        <div class="wire-deploy__grid" id="marketplaceGrid"></div>
+      </section>
+
+      <!-- Vulnerability Triage Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          AI Vulnerability Triage
+        </h3>
+        <div class="wire-deploy__grid" id="triageGrid"></div>
+      </section>
+
+      <!-- Billing Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg>
+          Billing & Usage
+        </h3>
+        <div class="wire-deploy__grid" id="billingGrid"></div>
+      </section>
+
+      <!-- Enterprise SSO Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Enterprise SSO & RBAC
+        </h3>
+        <div class="wire-deploy__grid" id="enterpriseGrid"></div>
+      </section>
+
+      <!-- Agent Dev Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 3 15 15 8 3 15 9"/><path d="M5.5 19.5a3.5 3.5 0 0 1 0-7"/><path d="M18.5 19.5a3.5 3.5 0 0 0 0-7"/></svg>
+          Agent CI/CD & Playground
+        </h3>
+        <div class="wire-deploy__grid" id="agentDevGrid"></div>
+      </section>
+
+      <!-- Guardrails Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          Agent Guardrails
+        </h3>
+        <div class="wire-deploy__grid" id="guardrailsGrid"></div>
+      </section>
+
+      <!-- Memory & Observability Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          Agent Memory & Observability
+        </h3>
+        <div class="wire-deploy__grid" id="memoryGrid"></div>
+      </section>
+
+      <!-- Integrations Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          Integrations
+        </h3>
+        <div class="wire-deploy__grid" id="integrationsGrid"></div>
+      </section>
+
+      <!-- API Gateway & Growth Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          API Gateway & Growth
+        </h3>
+        <div class="wire-deploy__grid" id="gatewayGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5530,7 +5613,26 @@ function renderDeploySection(container) {
   renderSecurityIntelPanel();
   renderEmbeddedReposPanel();
   renderTorPanel();
+  renderAdminEmailPanel();
+  renderDeepSeekHarnessPanel();
+  renderCloneAllReposPanel();
+  renderAICategoryPanel();
+  renderSecurityCategoryPanel();
+  renderReconCategoryPanel();
+  renderWebCategoryPanel();
+  renderPentestCategoryPanel();
+  renderOrchestrationPanel();
+  renderMarketplacePanel();
+  renderTriagePanel();
+  renderBillingPanel();
+  renderEnterprisePanel();
+  renderAgentDevPanel();
+  renderGuardrailsPanel();
+  renderMemoryPanel();
+  renderIntegrationsPanel();
+  renderGatewayPanel();
   renderServices();
+  checkAllReposStatus();
   // Update periodically
   setInterval(() => {
     renderServices();
@@ -6330,7 +6432,7 @@ function renderARTEXPanel() {
       </div>
       <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Real-time API traffic interception</p>
       <div class="wire-service-card__actions">
-        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="checkARTEXIntercept()">Check Status</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="handleARTEXIntercept()">Check Status</button>
       </div>
     </article>
     
@@ -6347,7 +6449,7 @@ function renderARTEXPanel() {
       </div>
       <p style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;">Network traffic capture and analysis</p>
       <div class="wire-service-card__actions">
-        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="checkARTEXTraffic()">Check Status</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="handleARTEXTraffic()">Check Status</button>
       </div>
     </article>
   `;
@@ -6419,7 +6521,7 @@ async function testARTEXStatus() {
   }
 }
 
-async function checkARTEXIntercept() {
+async function handleARTEXIntercept() {
   try {
     const res = await fetch('/api/v1/artex/intercept');
     const data = await res.json();
@@ -6429,7 +6531,7 @@ async function checkARTEXIntercept() {
   }
 }
 
-async function checkARTEXTraffic() {
+async function handleARTEXTraffic() {
   try {
     const res = await fetch('/api/v1/artex/traffic');
     const data = await res.json();
@@ -6746,7 +6848,7 @@ function showAddRepoModal() {
         <button type="submit" class="wire-btn wire-btn--primary wire-btn--sm">Add Repository</button>
       </div>
     </form>
-  `);
+  `;
   
   $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
   openModal();
@@ -7464,5 +7566,819 @@ function saveTorBridges() {
 function testBridgeConnectivity() { showToast('Bridge test via control port - implement', 'info'); }
 
 function copyToClipboard(text) { navigator.clipboard.writeText(text).then(() => showToast('Copied', 'success')); }
+
+// ============================================================
+// Orchestration Panel
+// ============================================================
+
+async function renderOrchestrationPanel() {
+  const grid = $('#orchestrationGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span class="wire-service-card__name">Multi-Agent Orchestration Engine</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          READY
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        DAG-based agent pipeline with planner → executor → reviewer → reporter handoffs. Persistent agent memory with vector search. Human-in-the-loop approval gates.
+      </p>
+      <div id="orchestrationWorkflows" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading workflows...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="createWorkflow()">Create Workflow</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listExecutions()">List Executions</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="refreshOrchestration()">Refresh</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/orchestration/workflows');
+    const data = await res.json();
+    const el = $('#orchestrationWorkflows');
+    if (data.success) {
+      const wfs = data.data.workflows || [];
+      el.innerHTML = wfs.length > 0
+        ? wfs.map(w => `<div style="padding:6px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(w.name)}</strong> <span style="color:var(--text-muted);font-size:10px;">${w.nodes?.length || 0} nodes</span></div>`).join('')
+        : '<div class="wire-empty" style="padding:12px;"><p class="wire-empty__title">No workflows yet</p><p class="wire-empty__description">Create your first multi-agent workflow</p></div>';
+    }
+  } catch (e) {
+    $('#orchestrationWorkflows').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function createWorkflow() {
+  $('#modalTitle').textContent = 'Create Orchestration Workflow';
+  $('#modalBody').innerHTML = `
+    <form id="workflowForm" style="display:flex;flex-direction:column;gap:12px;">
+      <div><label class="wire-label">Name</label><input type="text" class="wire-input" id="wfName" placeholder="My Workflow" required></div>
+      <div><label class="wire-label">Description</label><textarea class="wire-textarea" id="wfDesc" rows="3" placeholder="What does this workflow do?"></textarea></div>
+      <div><label class="wire-label">Nodes (JSON)</label><textarea class="wire-textarea" id="wfNodes" rows="8" style="font-family:var(--font-mono);font-size:10px;" placeholder='[{"id":"n1","name":"Planner","role":"planner","system_prompt":"You are a planner","depends_on":[]}]'></textarea></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="wire-btn wire-btn--outline wire-btn--sm" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="wire-btn wire-btn--primary wire-btn--sm">Create</button>
+      </div>
+    </form>
+  `;
+  $('#modalFooter').innerHTML = ''; openModal();
+  $('#workflowForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#wfName').value.trim();
+    const desc = $('#wfDesc').value.trim();
+    let nodes = [];
+    try { nodes = JSON.parse($('#wfNodes').value); } catch (_) { showToast('Invalid JSON for nodes', 'error'); return; }
+    try {
+      const res = await fetch('/api/v1/orchestration/workflows', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description: desc, nodes }),
+      });
+      const data = await res.json();
+      showToast(data.success ? 'Workflow created' : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+      if (data.success) { closeModal(); renderOrchestrationPanel(); }
+    } catch (err) { showToast(`Error: ${err.message}`, 'error'); }
+  });
+}
+
+async function listExecutions() {
+  try {
+    const res = await fetch('/api/v1/orchestration/executions');
+    const data = await res.json();
+    if (data.success) {
+      const exes = data.data.executions || [];
+      $('#modalTitle').textContent = 'Workflow Executions';
+      $('#modalBody').innerHTML = exes.length > 0
+        ? exes.map(e => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(e.id)}</strong> <span style="color:${e.status === 'completed' ? '#22c55e' : e.status === 'failed' ? '#ef4444' : '#f59e0b'};">${e.status}</span><br><span style="font-size:10px;color:var(--text-muted);">$${e.total_cost_usd.toFixed(4)} | ${e.total_tokens} tokens</span></div>`).join('')
+        : '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No executions yet</p></div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function refreshOrchestration() { renderOrchestrationPanel(); }
+
+// ============================================================
+// Marketplace Panel
+// ============================================================
+
+async function renderMarketplacePanel() {
+  const grid = $('#marketplaceGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span class="wire-service-card__name">Agent Marketplace</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          LIVE
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        Publish, fork, and monetize AI agents. 20% platform take rate. Browse community agents.
+      </p>
+      <div id="marketplaceStats" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading stats...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="publishAgent()">Publish Agent</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="searchMarketplace()">Search</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="refreshMarketplace()">Refresh</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/marketplace/stats');
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data.stats;
+      $('#marketplaceStats').innerHTML = `<div class="wire-service-card__metrics"><div class="wire-service-metric"><div class="wire-service-metric__label">Agents</div><div class="wire-service-metric__value">${s.total_agents}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Downloads</div><div class="wire-service-metric__value">${s.total_downloads}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Platform Rev</div><div class="wire-service-metric__value">$${s.platform_revenue_usd.toFixed(2)}</div></div></div>`;
+    }
+  } catch (e) {
+    $('#marketplaceStats').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function publishAgent() {
+  $('#modalTitle').textContent = 'Publish Agent to Marketplace';
+  $('#modalBody').innerHTML = `
+    <form id="agentForm" style="display:flex;flex-direction:column;gap:12px;">
+      <div><label class="wire-label">Name</label><input type="text" class="wire-input" id="agName" placeholder="My Awesome Agent" required></div>
+      <div><label class="wire-label">Description</label><textarea class="wire-textarea" id="agDesc" rows="3" placeholder="What does this agent do?" required></div>
+      <div><label class="wire-label">Category</label><select class="wire-input" id="agCat"><option value="security">Security</option><option value="development">Development</option><option value="productivity">Productivity</option><option value="data">Data</option><option value="other">Other</option></select></div>
+      <div><label class="wire-label">System Prompt</label><textarea class="wire-textarea" id="agPrompt" rows="6" placeholder="You are an AI agent that..." required></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button type="button" class="wire-btn wire-btn--outline wire-btn--sm" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="wire-btn wire-btn--primary wire-btn--sm">Publish</button>
+      </div>
+    </form>
+  `;
+  $('#modalFooter').innerHTML = ''; openModal();
+  $('#agentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = {
+      name: $('#agName').value.trim(),
+      description: $('#agDesc').value.trim(),
+      author_id: 'current_user',
+      author_name: 'Wire Desk User',
+      category: $('#agCat').value,
+      tags: [],
+      system_prompt: $('#agPrompt').value.trim(),
+      tools: [],
+      price_tiers: [],
+    };
+    try {
+      const res = await fetch('/api/v1/marketplace/agents', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      showToast(data.success ? 'Agent published!' : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+      if (data.success) { closeModal(); renderMarketplacePanel(); }
+    } catch (err) { showToast(`Error: ${err.message}`, 'error'); }
+  });
+}
+
+async function searchMarketplace() {
+  const q = prompt('Search agents:');
+  if (!q) return;
+  try {
+    const res = await fetch(`/api/v1/marketplace/search?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (data.success) {
+      const agents = data.data.agents || [];
+      $('#modalTitle').textContent = `Search Results for "${q}"`;
+      $('#modalBody').innerHTML = agents.length > 0
+        ? agents.map(a => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(a.name)}</strong> <span style="color:var(--text-muted);font-size:10px;">by ${escapeHtml(a.author_name)} | ⭐${a.stars} | ${a.category}</span><br><span style="font-size:11px;color:var(--text-secondary);">${escapeHtml(a.description)}</span></div>`).join('')
+        : '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No agents found</p></div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function refreshMarketplace() { renderMarketplacePanel(); }
+
+// ============================================================
+// Triage Panel
+// ============================================================
+
+async function renderTriagePanel() {
+  const grid = $('#triageGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="wire-service-card__name">AI Vulnerability Triage</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          ACTIVE
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        Auto-classify, deduplicate, and prioritize scan findings using LLM. Reduces triage time by 80%.
+      </p>
+      <div id="triageSummary" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading summary...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="triageFindings()">Triage Findings</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listFindings()">List Findings</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="refreshTriage()">Refresh</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/triage/summary');
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data.summary;
+      $('#triageSummary').innerHTML = `<div class="wire-service-card__metrics"><div class="wire-service-metric"><div class="wire-service-metric__label">Total</div><div class="wire-service-metric__value">${s.total_findings}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Critical</div><div class="wire-service-metric__value">${s.critical}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">False Pos</div><div class="wire-service-metric__value">${s.false_positives}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Time Saved</div><div class="wire-service-metric__value">${s.triage_time_saved_hours.toFixed(1)}h</div></div></div>`;
+    }
+  } catch (e) {
+    $('#triageSummary').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function triageFindings() {
+  const json = prompt('Paste findings JSON array:');
+  if (!json) return;
+  let findings;
+  try { findings = JSON.parse(json); } catch (_) { showToast('Invalid JSON', 'error'); return; }
+  try {
+    const res = await fetch('/api/v1/triage/findings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(findings),
+    });
+    const data = await res.json();
+    showToast(data.success ? `Triaged ${data.data.findings?.length || 0} findings` : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+    if (data.success) renderTriagePanel();
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function listFindings() {
+  try {
+    const res = await fetch('/api/v1/triage/findings');
+    const data = await res.json();
+    if (data.success) {
+      const findings = data.data.findings || [];
+      $('#modalTitle').textContent = 'Triaged Findings';
+      $('#modalBody').innerHTML = findings.length > 0
+        ? findings.map(f => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong style="color:${f.severity === 'critical' ? '#ef4444' : f.severity === 'high' ? '#f59e0b' : '#22c55e'};">[${f.severity.toUpperCase()}]</strong> ${escapeHtml(f.title)}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(f.target)} | Confidence: ${(f.confidence * 100).toFixed(0)}% | ${f.is_false_positive ? 'FALSE POSITIVE' : f.status}</span></div>`).join('')
+        : '<div class="wire-empty" style="padding:16px;"><p class="wire-empty__title">No findings triaged yet</p></div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function refreshTriage() { renderTriagePanel(); }
+
+// ============================================================
+// Billing Panel
+// ============================================================
+
+async function renderBillingPanel() {
+  const grid = $('#billingGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg>
+          <span class="wire-service-card__name">Billing & Usage</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          ACTIVE
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        Free (100 runs) → Pro ($49/mo, 10K runs) → Team ($199/mo, 100K runs) → Enterprise (custom).
+      </p>
+      <div id="billingSummary" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading summary...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="checkQuota()">Check Quota</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="purchaseCredits()">Buy Credits</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="refreshBilling()">Refresh</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/billing/summary');
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data.summary;
+      $('#billingSummary').innerHTML = `<div class="wire-service-card__metrics"><div class="wire-service-metric"><div class="wire-service-metric__label">Subscriptions</div><div class="wire-service-metric__value">${s.total_subscriptions}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">MRR</div><div class="wire-service-metric__value">$${s.mrr_usd.toFixed(2)}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Credits Revenue</div><div class="wire-service-metric__value">$${s.total_credits_revenue.toFixed(2)}</div></div><div class="wire-service-metric"><div class="wire-service-metric__label">Usage Records</div><div class="wire-service-metric__value">${s.total_usage_records}</div></div></div>`;
+    }
+  } catch (e) {
+    $('#billingSummary').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function checkQuota() {
+  const userId = prompt('User ID:');
+  if (!userId) return;
+  try {
+    const res = await fetch(`/api/v1/billing/quota?user_id=${encodeURIComponent(userId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const q = data.data.quota;
+      showToast(`Tier: ${q.tier} | Runs: ${q.runs_used}/${q.runs_limit} | Tokens: ${q.tokens_used}/${q.tokens_limit}`, q.is_over_quota ? 'error' : 'success');
+    } else {
+      showToast(`Error: ${data.error?.message}`, 'error');
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function purchaseCredits() {
+  const userId = prompt('User ID:');
+  if (!userId) return;
+  const tokens = prompt('Tokens to purchase:');
+  if (!tokens) return;
+  try {
+    const res = await fetch('/api/v1/billing/credits', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId, tokens: parseInt(tokens) }),
+    });
+    const data = await res.json();
+    showToast(data.success ? `Purchased ${tokens} tokens for $${data.data.credit.amount_paid_usd.toFixed(2)}` : `Error: ${data.error?.message}`, data.success ? 'success' : 'error');
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function refreshBilling() { renderBillingPanel(); }
+
+// ============================================================
+// Enterprise SSO & RBAC Panel
+// ============================================================
+
+async function renderEnterprisePanel() {
+  const grid = $('#enterpriseGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="wire-service-card__name">Enterprise SSO & RBAC</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          ACTIVE
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        SAML/OIDC SSO (Okta, Azure AD, Google Workspace). RBAC with custom roles. Audit logs with SIEM export.
+      </p>
+      <div id="enterpriseRoles" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading roles...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="manageSSO()">Manage SSO</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="manageRoles()">Manage Roles</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="viewAuditLogs()">Audit Logs</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/enterprise/rbac/roles');
+    const data = await res.json();
+    if (data.success) {
+      const roles = data.data.roles || [];
+      $('#enterpriseRoles').innerHTML = `<div class="wire-service-card__metrics">${roles.map(r => `<div class="wire-service-metric"><div class="wire-service-metric__label">${escapeHtml(r.name)}</div><div class="wire-service-metric__value">${r.permissions?.length || 0}</div></div>`).join('')}</div>`;
+    }
+  } catch (e) {
+    $('#enterpriseRoles').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function manageSSO() {
+  showToast('SSO management - configure via /api/v1/enterprise/sso/providers', 'info');
+}
+
+async function manageRoles() {
+  try {
+    const res = await fetch('/api/v1/enterprise/rbac/roles');
+    const data = await res.json();
+    if (data.success) {
+      const roles = data.data.roles || [];
+      $('#modalTitle').textContent = 'RBAC Roles';
+      $('#modalBody').innerHTML = roles.map(r => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(r.name)}</strong> ${r.is_system ? '<span class="wire-badge" style="font-size:8px;">SYSTEM</span>' : ''}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(r.description)}</span><br><span style="font-size:10px;color:var(--text-secondary);">${r.permissions?.length || 0} permissions</span></div>`).join('');
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function viewAuditLogs() {
+  showToast('Audit logs - query via /api/v1/enterprise/audit/logs', 'info');
+}
+
+// ============================================================
+// Agent Dev Panel
+// ============================================================
+
+async function renderAgentDevPanel() {
+  const grid = $('#agentDevGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 3 15 15 8 3 15 9"/><path d="M5.5 19.5a3.5 3.5 0 0 1 0-7"/><path d="M18.5 19.5a3.5 3.5 0 0 0 0-7"/></svg>
+          <span class="wire-service-card__name">Agent CI/CD & Playground</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          READY
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        Test, evaluate, and deploy agents like code. Interactive playground with live token/cost display. 100+ pre-built templates. Cost optimizer auto-selects cheapest model.
+      </p>
+      <div id="agentDevTemplates" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading templates...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="openPlayground()">Playground</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="runAgentTests()">Run Tests</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="browseTemplates()">Templates</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="costOptimizer()">Cost Optimizer</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/agent-dev/templates');
+    const data = await res.json();
+    if (data.success) {
+      const templates = data.data.templates || [];
+      $('#agentDevTemplates').innerHTML = templates.slice(0, 5).map(t => `<div style="padding:4px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(t.name)}</strong> <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(t.category)} | ${escapeHtml(t.difficulty)}</span></div>`).join('') + (templates.length > 5 ? `<div style="padding:4px;color:var(--text-muted);font-size:10px;">... and ${templates.length - 5} more</div>` : '');
+    }
+  } catch (e) {
+    $('#agentDevTemplates').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function openPlayground() {
+  $('#modalTitle').textContent = 'Agent Playground';
+  $('#modalBody').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div><label class="wire-label">System Prompt</label><textarea class="wire-textarea" id="pgPrompt" rows="4" placeholder="You are an AI agent that..."></textarea></div>
+      <div><label class="wire-label">Message</label><input type="text" class="wire-input" id="pgMessage" placeholder="Type a message..."></div>
+      <div id="pgOutput" style="font-size:11px;min-height:100px;border:1px solid var(--border-1);border-radius:4px;padding:10px;background:var(--surface-1);"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="closeModal()">Close</button>
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="sendPlaygroundMessage()">Send</button>
+      </div>
+    </div>
+  `;
+  $('#modalFooter').innerHTML = ''; openModal();
+}
+
+async function sendPlaygroundMessage() {
+  const prompt = $('#pgPrompt').value.trim();
+  const message = $('#pgMessage').value.trim();
+  if (!prompt || !message) { showToast('Prompt and message required', 'error'); return; }
+  try {
+    const createRes = await fetch('/api/v1/agent-dev/playground/sessions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ system_prompt: prompt }),
+    });
+    const createData = await createRes.json();
+    if (!createData.success) { showToast('Failed to create session', 'error'); return; }
+    const sessionId = createData.data.session.id;
+    const chatRes = await fetch(`/api/v1/agent-dev/playground/${sessionId}/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+    const chatData = await chatRes.json();
+    if (chatData.success) {
+      $('#pgOutput').innerHTML = `<div style="color:#22c55e;">${escapeHtml(chatData.data.content)}</div><div style="font-size:10px;color:var(--text-muted);margin-top:8px;">Tokens: ${chatData.data.tokens} | Cost: $${chatData.data.cost_usd.toFixed(6)}</div>`;
+    } else {
+      showToast(`Error: ${chatData.error?.message}`, 'error');
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function runAgentTests() {
+  showToast('Run tests via POST /api/v1/agent-dev/test with test_cases JSON', 'info');
+}
+
+async function browseTemplates() {
+  try {
+    const res = await fetch('/api/v1/agent-dev/templates');
+    const data = await res.json();
+    if (data.success) {
+      const templates = data.data.templates || [];
+      $('#modalTitle').textContent = 'Agent Templates';
+      $('#modalBody').innerHTML = templates.map(t => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${t.icon} ${escapeHtml(t.name)}</strong> <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(t.category)} | ${escapeHtml(t.difficulty)}</span><br><span style="font-size:11px;color:var(--text-secondary);">${escapeHtml(t.description)}</span></div>`).join('');
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function costOptimizer() {
+  try {
+    const res = await fetch('/api/v1/agent-dev/cost/tiers');
+    const data = await res.json();
+    if (data.success) {
+      const tiers = data.data.tiers || [];
+      $('#modalTitle').textContent = 'Model Cost Tiers';
+      $('#modalBody').innerHTML = tiers.map(t => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(t.model)}</strong> <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(t.provider)}</span><br><span style="font-size:11px;color:var(--text-secondary);">Input: $${t.input_cost_per_1m}/1M | Output: $${t.output_cost_per_1m}/1M | Quality: ${(t.quality_score * 100).toFixed(0)}%</span></div>`).join('');
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Guardrails Panel
+// ============================================================
+
+async function renderGuardrailsPanel() {
+  const grid = $('#guardrailsGrid');
+  if (!grid) return;
+
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span class="wire-service-card__name">Agent Guardrails & Policy Engine</span>
+        </div>
+        <div class="wire-service-card__status">
+          <span class="wire-service-card__status-dot" style="background:#22c55e"></span>
+          ACTIVE
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">
+        PII redaction, prompt injection detection, jailbreak detection, topic restrictions, content moderation. Configurable actions: block, redact, warn, log.
+      </p>
+      <div id="guardrailPolicies" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;">Loading policies...</div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="testGuardrails()">Test Guardrails</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="listGuardrailPolicies()">View Policies</button>
+      </div>
+    </article>
+  `;
+
+  try {
+    const res = await fetch('/api/v1/guardrails/policies');
+    const data = await res.json();
+    if (data.success) {
+      const policies = data.data.policies || [];
+      $('#guardrailPolicies').innerHTML = policies.map(p => `<div style="padding:4px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(p.name)}</strong> <span style="color:${p.is_enabled ? '#22c55e' : '#a3a3a3'};font-size:10px;">${p.is_enabled ? 'ENABLED' : 'DISABLED'}</span> <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.action)}</span></div>`).join('');
+    }
+  } catch (e) {
+    $('#guardrailPolicies').innerHTML = `<div style="color:#ef4444;">Error: ${e.message}</div>`;
+  }
+}
+
+async function testGuardrails() {
+  const content = prompt('Enter content to test:');
+  if (!content) return;
+  try {
+    const res = await fetch('/api/v1/guardrails/check', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      const results = data.data.results || [];
+      if (results.length === 0) {
+        showToast('No guardrail violations detected', 'success');
+      } else {
+        $('#modalTitle').textContent = 'Guardrail Results';
+        $('#modalBody').innerHTML = results.map(r => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong style="color:#f59e0b;">${escapeHtml(r.policy_name)}</strong><br><span style="font-size:11px;">Action: ${r.action_taken} | Matches: ${r.matches.length}</span><br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(r.matches.join(', '))}</span></div>`).join('');
+        $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+        openModal();
+      }
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function listGuardrailPolicies() {
+  renderGuardrailsPanel();
+}
+
+// ============================================================
+// Memory & Observability Panel
+// ============================================================
+
+async function renderMemoryPanel() {
+  const grid = $('#memoryGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          <span class="wire-service-card__name">Agent Memory & Observability</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Persistent vector memory (cosine similarity) across sessions. Observability with p50/p95/p99 latency, per-model cost breakdown, and cost anomaly detection.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="memoryUsage()">Memory Usage</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="observabilitySummary()">Observability</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="costAnomalies()">Cost Anomalies</button>
+      </div>
+    </article>`;
+}
+
+async function memoryUsage() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/memory/usage?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const d = data.data;
+      $('#modalTitle').textContent = 'Memory Usage';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;">Records: <strong>${d.records}</strong><br>Bytes: <strong>${(d.bytes / 1024 / 1024).toFixed(2)} MB</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function observabilitySummary() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/observability/summary?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const s = data.data.summary;
+      $('#modalTitle').textContent = 'Observability Summary';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Runs: <strong>${s.total_runs}</strong> | Success: <strong>${(s.success_rate * 100).toFixed(1)}%</strong><br>Tokens: <strong>${s.total_tokens}</strong> | Cost: <strong>$${s.total_cost_usd.toFixed(4)}</strong><br>Latency p50/p95/p99: <strong>${s.p50_latency_ms}/${s.p95_latency_ms}/${s.p99_latency_ms} ms</strong><br>Models: ${(s.by_model || []).map(m => `${escapeHtml(m.model)} ($${m.cost_usd.toFixed(4)})`).join(', ')}</div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function costAnomalies() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/observability/anomalies?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const list = data.data.anomalies || [];
+      $('#modalTitle').textContent = 'Cost Anomalies';
+      $('#modalBody').innerHTML = list.length ? list.map(a => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong style="color:${a.severity === 'critical' ? '#ef4444' : '#f59e0b'};">${escapeHtml(a.severity).toUpperCase()}</strong><br><span style="font-size:11px;">${escapeHtml(a.message)}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No anomalies detected.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Integrations Panel
+// ============================================================
+
+async function renderIntegrationsPanel() {
+  const grid = $('#integrationsGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span class="wire-service-card__name">Integrations</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>READY</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">GitHub, GitLab, Bitbucket, Slack, Teams, Jira, Linear, PagerDuty, AWS, Azure, GCP. Normalized actions with credential redaction and audit trail.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="manageIntegrations()">Manage Connections</button>
+      </div>
+    </article>`;
+}
+
+async function manageIntegrations() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/integrations?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const conns = data.data.connections || [];
+      $('#modalTitle').textContent = 'Integration Connections';
+      $('#modalBody').innerHTML = conns.length ? conns.map(c => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(c.provider)}</strong> — ${escapeHtml(c.name)} <span style="color:${c.is_enabled ? '#22c55e' : '#a3a3a3'};font-size:10px;">${c.is_enabled ? 'ENABLED' : 'DISABLED'}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No connections configured. POST to /api/v1/integrations to add one.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// API Gateway & Growth Panel
+// ============================================================
+
+async function renderGatewayPanel() {
+  const grid = $('#gatewayGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span class="wire-service-card__name">API Gateway & Growth</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Per-team API keys with quotas. Referral program (20% commission), usage alerts & upsell prompts, agent run marketplace, annual prepay (2 months free).</p>
+      <div id="gatewayKeys" style="font-size:11px;color:var(--text-secondary);margin-bottom:12px;"></div>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="issueApiKey()">Issue API Key</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="referralProgram()">Referral Program</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="runMarketplace()">Run Marketplace</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="prepayQuote()">Prepay Quote</button>
+      </div>
+    </article>`;
+}
+
+async function issueApiKey() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  const teamId = prompt('Team ID:', 'team1') || 'team1';
+  const name = prompt('Key name:', 'ci-key') || 'ci-key';
+  try {
+    const res = await fetch('/api/v1/gateway/keys', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tenant_id: tenantId, team_id: teamId, name, scopes: ['read'], quota: 100000, window: 'month' }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      $('#modalTitle').textContent = 'API Key Issued';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;">Copy this key now — it won't be shown again:<br><code style="display:block;margin-top:8px;padding:8px;background:var(--surface-1);border-radius:4px;word-break:break-all;">${escapeHtml(data.data.key.raw_key)}</code></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    } else { showToast(`Error: ${data.error?.message}`, 'error'); }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function referralProgram() {
+  const userId = prompt('Your user ID:', 'user1');
+  if (!userId) return;
+  try {
+    const res = await fetch('/api/v1/growth/referral/code', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      const c = data.data.code;
+      $('#modalTitle').textContent = 'Referral Program';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;">Your referral code: <strong>${escapeHtml(c.code)}</strong><br>Commission: <strong>${c.commission_pct}%</strong><br>Referred: <strong>${c.total_referred}</strong> | Earned: <strong>$${c.total_earned_usd.toFixed(2)}</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function runMarketplace() {
+  try {
+    const res = await fetch('/api/v1/growth/run-marketplace/listings');
+    const data = await res.json();
+    if (data.success) {
+      const list = data.data.listings || [];
+      $('#modalTitle').textContent = 'Agent Run Marketplace';
+      $('#modalBody').innerHTML = list.length ? list.map(l => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(l.title)}</strong> — $${l.price_per_run_usd}/run<br><span style="font-size:10px;color:var(--text-muted);">${l.total_sales} sales | rating ${l.rating.toFixed(1)}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No listings yet.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function prepayQuote() {
+  const monthly = parseFloat(prompt('Monthly price (USD):', '49')) || 49;
+  try {
+    const res = await fetch(`/api/v1/growth/prepay/quote?monthly_price_usd=${monthly}`);
+    const data = await res.json();
+    if (data.success) {
+      const q = data.data.quote;
+      $('#modalTitle').textContent = 'Annual Prepay Quote';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Monthly: <strong>$${q.monthly_price_usd}</strong><br>Billed months: <strong>${q.months - q.discount_months}</strong> (${q.discount_months} free)<br>Annual total: <strong>$${q.annual_total_usd.toFixed(2)}</strong><br>Savings: <strong>$${q.savings_usd.toFixed(2)}</strong><br>Effective monthly: <strong>$${q.effective_monthly_usd.toFixed(2)}</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
 
 export { State, api };
