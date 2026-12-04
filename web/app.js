@@ -5628,6 +5628,15 @@ function renderDeploySection(container) {
         </h3>
         <div class="wire-deploy__grid" id="devtoolsGrid"></div>
       </section>
+
+      <!-- Enterprise & Infrastructure Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          Enterprise & Infrastructure
+        </h3>
+        <div class="wire-deploy__grid" id="entInfraGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5661,6 +5670,7 @@ function renderDeploySection(container) {
   renderCollabPanel();
   renderSecOpsPanel();
   renderDevToolsPanel();
+  renderEntInfraPanel();
   renderServices();
   checkAllReposStatus();
   // Update periodically
@@ -8689,6 +8699,104 @@ async function devtoolsWorkspaces() {
       const ws = data.data.workspaces || [];
       $('#modalTitle').textContent = 'Isolated Workspaces';
       $('#modalBody').innerHTML = ws.length ? ws.map(w => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(w.agent_id)}</strong> — ${escapeHtml(w.network_policy)}<br><span style="font-size:10px;color:var(--text-muted);">CPU ${w.cpu_limit_pct}% | Mem ${w.memory_limit_mb}MB | Disk ${w.disk_limit_mb}MB</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No workspaces. POST to /api/v1/workspaces.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Enterprise & Infrastructure Panel
+// ============================================================
+
+async function renderEntInfraPanel() {
+  const grid = $('#entInfraGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          <span class="wire-service-card__name">Enterprise & Infrastructure</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Data residency, SLA guarantees, dedicated runners, custom model deployment, white-label/OEM, procurement questionnaires, contracts, health scores, partners, onboarding. Auto-scaling, multi-region, smart routing, priority queue, disaster recovery, K8s HPA. Ecosystem: K8s operator, Terraform, Zapier, mobile, browser, IDE, CLI.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="entInfraResidency()">Data Residency</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="entInfraSla()">SLA</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="entInfraRegions()">Multi-Region</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="entInfraQueue()">Priority Queue</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="entInfraEcosystem()">Ecosystem</button>
+      </div>
+    </article>`;
+}
+
+async function entInfraResidency() {
+  try {
+    const res = await fetch('/api/v1/enterprise-v2/residency');
+    const data = await res.json();
+    if (data.success) {
+      const p = data.data.policies || [];
+      $('#modalTitle').textContent = 'Data Residency';
+      $('#modalBody').innerHTML = p.length ? p.map(x => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.tenant_id)}</strong> — ${escapeHtml(x.primary_region)}<br><span style="font-size:10px;color:var(--text-muted);">GDPR: ${x.gdpr_compliant ? 'yes' : 'no'} | CCPA: ${x.ccpa_compliant ? 'yes' : 'no'}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No policies. POST to /api/v1/enterprise-v2/residency.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function entInfraSla() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/enterprise-v2/sla?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const a = data.data.agreement;
+      $('#modalTitle').textContent = 'SLA Agreement';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Tier: <strong>${escapeHtml(a.tier)}</strong><br>Uptime guarantee: <strong>${a.uptime_guarantee_pct}%</strong><br>Credit: <strong>${a.credit_pct}%</strong><br>Monthly fee: <strong>$${a.monthly_fee_usd}</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    } else { showToast('No SLA agreement for tenant', 'info'); }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function entInfraRegions() {
+  try {
+    const res = await fetch('/api/v1/infra/regions');
+    const data = await res.json();
+    if (data.success) {
+      const r = data.data.regions || [];
+      $('#modalTitle').textContent = 'Multi-Region Status';
+      $('#modalBody').innerHTML = r.length ? r.map(x => `<div style="padding:6px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.region)}</strong> — ${x.is_healthy ? 'healthy' : 'unhealthy'} | ${x.latency_ms}ms | load ${x.load_pct.toFixed(0)}% | weight ${(x.traffic_weight * 100).toFixed(0)}%</div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No regions registered.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function entInfraQueue() {
+  try {
+    const res = await fetch('/api/v1/infra/queue/depth');
+    const data = await res.json();
+    if (data.success) {
+      $('#modalTitle').textContent = 'Priority Queue';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;">Queued jobs: <strong>${data.data.depth}</strong><br><span style="color:var(--text-muted);font-size:10px;">Enqueue via POST /api/v1/infra/queue/enqueue, dequeue via POST /api/v1/infra/queue/dequeue.</span></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function entInfraEcosystem() {
+  try {
+    const res = await fetch('/api/v1/ecosystem/channels');
+    const data = await res.json();
+    if (data.success) {
+      const ch = data.data.channels || [];
+      $('#modalTitle').textContent = 'Ecosystem Channels';
+      $('#modalBody').innerHTML = ch.map(c => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(c.name)}</strong> <span style="color:${c.is_published ? '#22c55e' : '#a3a3a3'};font-size:10px;">${c.is_published ? 'PUBLISHED' : 'DRAFT'}</span><br><code style="font-size:10px;">${escapeHtml(c.install_command)}</code></div>`).join('');
       $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
       openModal();
     }

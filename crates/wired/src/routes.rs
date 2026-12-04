@@ -355,6 +355,37 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/workspaces/:id", get(workspaces_get).delete(workspaces_destroy))
         .route("/api/v1/workspaces/:id/allow-host", post(workspaces_allow_host))
         .route("/api/v1/workspaces/:id/host-allowed", get(workspaces_host_allowed))
+        // Enterprise v2 routes
+        .route("/api/v1/enterprise-v2/residency", get(residency_list).post(residency_set))
+        .route("/api/v1/enterprise-v2/sla", get(sla_get).post(sla_create))
+        .route("/api/v1/enterprise-v2/dedicated", get(dedicated_list).post(dedicated_provision))
+        .route("/api/v1/enterprise-v2/custom-models", get(custom_models_list).post(custom_model_deploy))
+        .route("/api/v1/enterprise-v2/white-label", get(white_label_get).post(white_label_configure))
+        .route("/api/v1/enterprise-v2/procurement", get(procurement_list))
+        .route("/api/v1/enterprise-v2/contracts", get(contracts_list).post(contract_create))
+        .route("/api/v1/enterprise-v2/contracts/:id/activate", post(contract_activate))
+        .route("/api/v1/enterprise-v2/health", get(health_get).post(health_compute))
+        .route("/api/v1/enterprise-v2/partners", get(partners_list).post(partner_enroll))
+        .route("/api/v1/enterprise-v2/onboarding", get(onboarding_list).post(onboarding_schedule))
+        // Infrastructure routes
+        .route("/api/v1/infra/autoscale/pools", get(pools_list).post(pool_register))
+        .route("/api/v1/infra/autoscale/scale", post(pool_scale))
+        .route("/api/v1/infra/regions", get(regions_list).post(region_register))
+        .route("/api/v1/infra/regions/update", post(region_update))
+        .route("/api/v1/infra/regions/rebalance", post(regions_rebalance))
+        .route("/api/v1/infra/router/route", get(router_route))
+        .route("/api/v1/infra/queue/enqueue", post(queue_enqueue))
+        .route("/api/v1/infra/queue/dequeue", post(queue_dequeue))
+        .route("/api/v1/infra/queue/depth", get(queue_depth))
+        .route("/api/v1/infra/dr/snapshots", get(dr_snapshots).post(dr_snapshot))
+        .route("/api/v1/infra/dr/objectives", post(dr_objectives))
+        .route("/api/v1/infra/hpa", get(hpa_list).post(hpa_register))
+        .route("/api/v1/infra/hpa/compute", post(hpa_compute))
+        // Ecosystem routes
+        .route("/api/v1/ecosystem/channels", get(ecosystem_list))
+        .route("/api/v1/ecosystem/channels/:channel", get(ecosystem_get))
+        .route("/api/v1/ecosystem/channels/:channel/publish", post(ecosystem_publish))
+        .route("/api/v1/ecosystem/terraform-snippet", get(ecosystem_terraform))
         // Static file serving for frontend (must be last for catch-all)
         .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
         .with_state(state)
@@ -4666,5 +4697,546 @@ async fn workspaces_host_allowed(
     let host = params.get("host").map(|s| s.as_str()).unwrap_or("");
     let allowed = mgr.is_host_allowed(&id, host).await;
     Json(ApiEnvelope::ok(json!({ "allowed": allowed }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Enterprise v2 handlers
+// ============================================================
+
+async fn residency_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::ResidencyManager::new();
+    let policies = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "policies": policies }), crate::models::new_id())).into_response()
+}
+
+async fn residency_set(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::ResidencyManager::new();
+    let policy: crate::enterprise_v2::ResidencyPolicy = match serde_json::from_value(payload) {
+        Ok(p) => p,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid policy: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    match mgr.set(policy).await {
+        Ok(p) => Json(ApiEnvelope::ok(json!({ "policy": p }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn sla_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::SlaManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    match mgr.get(tenant_id).await {
+        Some(a) => Json(ApiEnvelope::ok(json!({ "agreement": a }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No SLA agreement".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn sla_create(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::SlaManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let tier = match payload["tier"].as_str().unwrap_or("standard") {
+        "premium" => crate::enterprise_v2::SlaTier::Premium,
+        "mission_critical" => crate::enterprise_v2::SlaTier::MissionCritical,
+        _ => crate::enterprise_v2::SlaTier::Standard,
+    };
+    let fee = payload["monthly_fee_usd"].as_f64().unwrap_or(0.0);
+    match mgr.create(tenant_id, tier, fee).await {
+        Ok(a) => Json(ApiEnvelope::ok(json!({ "agreement": a }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn dedicated_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::DedicatedInfra::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let runners = mgr.list(tenant_id).await;
+    let slots = mgr.total_slots(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "runners": runners, "total_slots": slots }), crate::models::new_id())).into_response()
+}
+
+async fn dedicated_provision(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::DedicatedInfra::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let name = payload["name"].as_str().unwrap_or("");
+    let region = crate::enterprise_v2::Region::from_str(payload["region"].as_str().unwrap_or("us-east-1")).unwrap_or(crate::enterprise_v2::Region::UsEast);
+    let instance_type = payload["instance_type"].as_str().unwrap_or("c5.xlarge");
+    let slots = payload["agent_slots"].as_u64().unwrap_or(10) as u32;
+    match mgr.provision(tenant_id, name, region, instance_type, slots).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "runner": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn custom_models_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::CustomModelManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let models = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "models": models }), crate::models::new_id())).into_response()
+}
+
+async fn custom_model_deploy(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::CustomModelManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let name = payload["name"].as_str().unwrap_or("");
+    let base_model = payload["base_model"].as_str().unwrap_or("");
+    let vpc_id = payload["vpc_id"].as_str();
+    match mgr.deploy(tenant_id, name, base_model, vpc_id).await {
+        Ok(m) => Json(ApiEnvelope::ok(json!({ "model": m }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn white_label_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::WhiteLabelManager::new();
+    let partner_id = params.get("partner_id").map(|s| s.as_str()).unwrap_or("");
+    match mgr.get(partner_id).await {
+        Some(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No white-label config".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn white_label_configure(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::WhiteLabelManager::new();
+    let cfg: crate::enterprise_v2::WhiteLabelConfig = match serde_json::from_value(payload) {
+        Ok(c) => c,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid config: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    match mgr.configure(cfg).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn procurement_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let lib = crate::enterprise_v2::ProcurementLibrary::new();
+    let framework = params.get("framework").map(|s| s.as_str());
+    let answers = lib.list(framework);
+    Json(ApiEnvelope::ok(json!({ "answers": answers }), crate::models::new_id())).into_response()
+}
+
+async fn contracts_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::ContractManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let contracts = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "contracts": contracts }), crate::models::new_id())).into_response()
+}
+
+async fn contract_create(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::ContractManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let contract_type = payload["type"].as_str().unwrap_or("annual_prepay");
+    let total = payload["total_value_usd"].as_f64().unwrap_or(0.0);
+    let terms = payload["payment_terms"].as_str().unwrap_or("net30");
+    let po = payload["po_number"].as_str();
+    match mgr.create(tenant_id, contract_type, total, terms, po).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "contract": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn contract_activate(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::ContractManager::new();
+    match mgr.activate(&id).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "contract": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn health_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::CustomerSuccess::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    match mgr.get(tenant_id).await {
+        Some(h) => Json(ApiEnvelope::ok(json!({ "health": h }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No health score".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn health_compute(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::CustomerSuccess::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let usage = payload["usage_score"].as_f64().unwrap_or(0.0) as f32;
+    let engagement = payload["engagement_score"].as_f64().unwrap_or(0.0) as f32;
+    let support = payload["support_score"].as_f64().unwrap_or(0.0) as f32;
+    let h = mgr.compute(tenant_id, usage, engagement, support).await;
+    Json(ApiEnvelope::ok(json!({ "health": h }), crate::models::new_id())).into_response()
+}
+
+async fn partners_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::PartnerProgram::new();
+    let partners = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "partners": partners }), crate::models::new_id())).into_response()
+}
+
+async fn partner_enroll(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::PartnerProgram::new();
+    let name = payload["name"].as_str().unwrap_or("");
+    let partner_type = payload["partner_type"].as_str().unwrap_or("reseller");
+    let margin = payload["margin_pct"].as_f64().unwrap_or(20.0) as f32;
+    match mgr.enroll(name, partner_type, margin).await {
+        Ok(p) => Json(ApiEnvelope::ok(json!({ "partner": p }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn onboarding_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::OnboardingManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let engagements = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "engagements": engagements }), crate::models::new_id())).into_response()
+}
+
+async fn onboarding_schedule(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::enterprise_v2::OnboardingManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let engagement_type = payload["type"].as_str().unwrap_or("white_glove");
+    let fee = payload["fee_usd"].as_f64().unwrap_or(0.0);
+    match mgr.schedule(tenant_id, engagement_type, fee).await {
+        Ok(e) => Json(ApiEnvelope::ok(json!({ "engagement": e }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Infrastructure handlers
+// ============================================================
+
+async fn pools_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::AutoScaler::new();
+    let pools = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "pools": pools }), crate::models::new_id())).into_response()
+}
+
+async fn pool_register(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::AutoScaler::new();
+    let name = payload["name"].as_str().unwrap_or("");
+    let min = payload["min_workers"].as_u64().unwrap_or(1) as u32;
+    let max = payload["max_workers"].as_u64().unwrap_or(10) as u32;
+    let target = payload["target_queue_per_worker"].as_u64().unwrap_or(5);
+    match mgr.register(name, min, max, target).await {
+        Ok(p) => Json(ApiEnvelope::ok(json!({ "pool": p }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn pool_scale(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::AutoScaler::new();
+    let pool_id = payload["pool_id"].as_str().unwrap_or("");
+    let queue_depth = payload["queue_depth"].as_u64().unwrap_or(0);
+    match mgr.scale(pool_id, queue_depth).await {
+        Ok(p) => Json(ApiEnvelope::ok(json!({ "pool": p }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn regions_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::MultiRegion::new();
+    let regions = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "regions": regions }), crate::models::new_id())).into_response()
+}
+
+async fn region_register(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::MultiRegion::new();
+    let region = payload["region"].as_str().unwrap_or("");
+    let status = mgr.register(region).await;
+    Json(ApiEnvelope::ok(json!({ "region": status }), crate::models::new_id())).into_response()
+}
+
+async fn region_update(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::MultiRegion::new();
+    let region = payload["region"].as_str().unwrap_or("");
+    let healthy = payload["healthy"].as_bool().unwrap_or(true);
+    let latency = payload["latency_ms"].as_u64().unwrap_or(0);
+    let load = payload["load_pct"].as_f64().unwrap_or(0.0) as f32;
+    match mgr.update(region, healthy, latency, load).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "region": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn regions_rebalance(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::MultiRegion::new();
+    let regions = mgr.rebalance().await;
+    Json(ApiEnvelope::ok(json!({ "regions": regions }), crate::models::new_id())).into_response()
+}
+
+async fn router_route(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let router = crate::infra::SmartRouter::new(&state.config);
+    let min_quality = params.get("min_quality").and_then(|s| s.parse().ok()).unwrap_or(0.8);
+    match router.route(min_quality) {
+        Some(c) => Json(ApiEnvelope::ok(json!({ "candidate": c }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No candidate meets quality bar".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn queue_enqueue(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let q = crate::infra::PriorityQueue::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let priority = payload["priority"].as_u64().unwrap_or(1) as u8;
+    let job_payload = payload["payload"].clone();
+    match q.enqueue(tenant_id, agent_id, priority, job_payload).await {
+        Ok(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn queue_dequeue(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let q = crate::infra::PriorityQueue::new();
+    match q.dequeue().await {
+        Some(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Queue empty".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn queue_depth(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let q = crate::infra::PriorityQueue::new();
+    let depth = q.depth().await;
+    Json(ApiEnvelope::ok(json!({ "depth": depth }), crate::models::new_id())).into_response()
+}
+
+async fn dr_snapshots(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let dr = crate::infra::DisasterRecovery::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let snapshots = dr.list_snapshots(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "snapshots": snapshots }), crate::models::new_id())).into_response()
+}
+
+async fn dr_snapshot(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let dr = crate::infra::DisasterRecovery::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let kind = payload["kind"].as_str().unwrap_or("full");
+    let size = payload["size_bytes"].as_u64().unwrap_or(0);
+    let region = payload["region"].as_str().unwrap_or("us-east-1");
+    match dr.snapshot(tenant_id, kind, size, region).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "snapshot": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn dr_objectives(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let dr = crate::infra::DisasterRecovery::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let rpo = payload["rpo_minutes"].as_u64().unwrap_or(60) as u32;
+    let rto = payload["rto_minutes"].as_u64().unwrap_or(240) as u32;
+    let cross = payload["cross_region_replication"].as_bool().unwrap_or(false);
+    let rp = dr.set_objectives(tenant_id, rpo, rto, cross).await;
+    Json(ApiEnvelope::ok(json!({ "objectives": rp }), crate::models::new_id())).into_response()
+}
+
+async fn hpa_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::HpaManager::new();
+    let configs = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "configs": configs }), crate::models::new_id())).into_response()
+}
+
+async fn hpa_register(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::HpaManager::new();
+    let deployment = payload["deployment"].as_str().unwrap_or("");
+    let min = payload["min_replicas"].as_u64().unwrap_or(1) as u32;
+    let max = payload["max_replicas"].as_u64().unwrap_or(10) as u32;
+    let target = payload["target_cpu_pct"].as_u64().unwrap_or(70) as u32;
+    let scale_zero = payload["scale_to_zero"].as_bool().unwrap_or(false);
+    match mgr.register(deployment, min, max, target, scale_zero).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn hpa_compute(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::infra::HpaManager::new();
+    let deployment = payload["deployment"].as_str().unwrap_or("");
+    let cpu = payload["cpu_pct"].as_u64().unwrap_or(0) as u32;
+    match mgr.compute(deployment, cpu).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Ecosystem handlers
+// ============================================================
+
+async fn ecosystem_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let e = crate::ecosystem::Ecosystem::new();
+    let channels = e.list().await;
+    Json(ApiEnvelope::ok(json!({ "channels": channels }), crate::models::new_id())).into_response()
+}
+
+async fn ecosystem_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(channel): Path<String>,
+) -> impl IntoResponse {
+    let e = crate::ecosystem::Ecosystem::new();
+    match e.get(&channel).await {
+        Some(c) => Json(ApiEnvelope::ok(json!({ "channel": c }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Channel not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn ecosystem_publish(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(channel): Path<String>,
+) -> impl IntoResponse {
+    let e = crate::ecosystem::Ecosystem::new();
+    match e.publish(&channel).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "channel": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn ecosystem_terraform(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let e = crate::ecosystem::Ecosystem::new();
+    let api_key = params.get("api_key").map(|s| s.as_str()).unwrap_or("YOUR_API_KEY");
+    let region = params.get("region").map(|s| s.as_str()).unwrap_or("us-east-1");
+    let snippet = e.terraform_snippet(api_key, region);
+    Json(ApiEnvelope::ok(json!({ "snippet": snippet }), crate::models::new_id())).into_response()
 }
 

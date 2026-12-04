@@ -1274,3 +1274,182 @@ CREATE TABLE IF NOT EXISTS workspaces (
 );
 
 CREATE INDEX IF NOT EXISTS idx_workspaces_tenant ON workspaces(tenant_id, agent_id);
+
+-- ============================================================
+-- Enterprise v2 tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS residency_policies (
+    tenant_id TEXT PRIMARY KEY,
+    primary_region TEXT NOT NULL,
+    replica_regions_json TEXT NOT NULL DEFAULT '[]',
+    gdpr_compliant INTEGER NOT NULL DEFAULT 0,
+    ccpa_compliant INTEGER NOT NULL DEFAULT 0,
+    data_localization INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sla_agreements (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    monthly_fee_usd REAL NOT NULL DEFAULT 0.0,
+    uptime_guarantee_pct REAL NOT NULL,
+    credit_pct REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dedicated_runners (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    region TEXT NOT NULL,
+    instance_type TEXT NOT NULL,
+    agent_slots INTEGER NOT NULL DEFAULT 10,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_dedicated_runners_tenant ON dedicated_runners(tenant_id);
+
+CREATE TABLE IF NOT EXISTS custom_models (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    base_model TEXT NOT NULL,
+    vpc_id TEXT,
+    endpoint_url TEXT,
+    status TEXT NOT NULL DEFAULT 'deploying',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS white_label_configs (
+    partner_id TEXT PRIMARY KEY,
+    brand_name TEXT NOT NULL,
+    logo_url TEXT,
+    primary_color TEXT NOT NULL DEFAULT '#6366f1',
+    custom_domain TEXT,
+    hide_powered_by INTEGER NOT NULL DEFAULT 0,
+    annual_fee_usd REAL NOT NULL DEFAULT 0.0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS contracts (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    total_value_usd REAL NOT NULL,
+    payment_terms TEXT NOT NULL DEFAULT 'net30',
+    po_number TEXT,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contracts_tenant ON contracts(tenant_id);
+
+CREATE TABLE IF NOT EXISTS health_scores (
+    tenant_id TEXT PRIMARY KEY,
+    usage_score REAL NOT NULL DEFAULT 0,
+    engagement_score REAL NOT NULL DEFAULT 0,
+    support_score REAL NOT NULL DEFAULT 0,
+    overall REAL NOT NULL DEFAULT 0,
+    renewal_risk TEXT NOT NULL DEFAULT 'low',
+    computed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS partners (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    partner_type TEXT NOT NULL,
+    margin_pct REAL NOT NULL DEFAULT 20.0,
+    tier TEXT NOT NULL DEFAULT 'silver',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS onboarding_engagements (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    fee_usd REAL NOT NULL DEFAULT 0.0,
+    status TEXT NOT NULL DEFAULT 'scheduled',
+    milestones_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Infrastructure tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS runner_pools (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    current_workers INTEGER NOT NULL DEFAULT 1,
+    min_workers INTEGER NOT NULL DEFAULT 1,
+    max_workers INTEGER NOT NULL DEFAULT 10,
+    queue_depth INTEGER NOT NULL DEFAULT 0,
+    target_queue_per_worker INTEGER NOT NULL DEFAULT 5
+);
+
+CREATE TABLE IF NOT EXISTS region_status (
+    region TEXT PRIMARY KEY,
+    is_healthy INTEGER NOT NULL DEFAULT 1,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    load_pct REAL NOT NULL DEFAULT 0.0,
+    traffic_weight REAL NOT NULL DEFAULT 0.0
+);
+
+CREATE TABLE IF NOT EXISTS queue_jobs (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 1,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'queued',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_queue_jobs_status ON queue_jobs(status, priority);
+
+CREATE TABLE IF NOT EXISTS backup_snapshots (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    region TEXT NOT NULL,
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recovery_objectives (
+    tenant_id TEXT PRIMARY KEY,
+    rpo_minutes INTEGER NOT NULL DEFAULT 60,
+    rto_minutes INTEGER NOT NULL DEFAULT 240,
+    last_backup_at TEXT NOT NULL,
+    cross_region_replication INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS hpa_configs (
+    deployment TEXT PRIMARY KEY,
+    min_replicas INTEGER NOT NULL DEFAULT 1,
+    max_replicas INTEGER NOT NULL DEFAULT 10,
+    target_cpu_pct INTEGER NOT NULL DEFAULT 70,
+    scale_to_zero INTEGER NOT NULL DEFAULT 0,
+    current_replicas INTEGER NOT NULL DEFAULT 1
+);
+
+-- ============================================================
+-- Ecosystem tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS channel_manifests (
+    channel TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    install_command TEXT NOT NULL,
+    config_schema_json TEXT NOT NULL DEFAULT '{}',
+    is_published INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
