@@ -852,3 +852,133 @@ CREATE TABLE IF NOT EXISTS result_cache (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
 );
+
+-- ============================================================
+-- Agent message bus tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id TEXT PRIMARY KEY,
+    from_agent TEXT NOT NULL,
+    to_agent TEXT,
+    channel TEXT,
+    msg_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    priority TEXT NOT NULL DEFAULT 'normal',
+    correlation_id TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_messages_to ON agent_messages(to_agent, created_at);
+CREATE INDEX IF NOT EXISTS idx_agent_messages_channel ON agent_messages(channel, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_subscriptions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_subscriptions_agent ON agent_subscriptions(agent_id);
+
+-- ============================================================
+-- Streaming trace tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS run_traces (
+    run_id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    started_at TEXT NOT NULL,
+    completed_at TEXT,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    total_cost_usd REAL NOT NULL DEFAULT 0.0
+);
+
+CREATE TABLE IF NOT EXISTS trace_events (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES run_traces(run_id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    agent_id TEXT,
+    content TEXT NOT NULL DEFAULT '',
+    tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0.0,
+    timestamp TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_trace_events_run ON trace_events(run_id, seq);
+
+-- ============================================================
+-- Approval workflow tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS approval_requests (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    run_id TEXT,
+    action TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    risk TEXT NOT NULL DEFAULT 'high',
+    params_json TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'pending',
+    requested_by TEXT NOT NULL DEFAULT '',
+    reviewed_by TEXT,
+    review_note TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_approval_requests_tenant ON approval_requests(tenant_id, status);
+
+-- ============================================================
+-- Fine-tuning tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS finetune_jobs (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    base_model TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    num_examples INTEGER NOT NULL DEFAULT 0,
+    epochs INTEGER NOT NULL DEFAULT 3,
+    learning_rate REAL NOT NULL DEFAULT 0.00002,
+    cost_estimate_usd REAL NOT NULL DEFAULT 0.0,
+    provider_job_id TEXT,
+    fine_tuned_model TEXT,
+    error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_finetune_jobs_tenant ON finetune_jobs(tenant_id, created_at);
+
+CREATE TABLE IF NOT EXISTS finetune_examples (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT,
+    messages_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Compliance tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS compliance_reports (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    framework TEXT NOT NULL,
+    title TEXT NOT NULL,
+    overall_status TEXT NOT NULL,
+    compliant_controls INTEGER NOT NULL DEFAULT 0,
+    total_controls INTEGER NOT NULL DEFAULT 0,
+    score REAL NOT NULL DEFAULT 0.0,
+    controls_json TEXT NOT NULL DEFAULT '[]',
+    generated_at TEXT NOT NULL,
+    valid_until TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_compliance_reports_tenant ON compliance_reports(tenant_id, generated_at);

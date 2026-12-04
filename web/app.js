@@ -5601,6 +5601,15 @@ function renderDeploySection(container) {
         </h3>
         <div class="wire-deploy__grid" id="gatewayGrid"></div>
       </section>
+
+      <!-- Collaboration & Compliance Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Collaboration & Compliance
+        </h3>
+        <div class="wire-deploy__grid" id="collabGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5631,6 +5640,7 @@ function renderDeploySection(container) {
   renderMemoryPanel();
   renderIntegrationsPanel();
   renderGatewayPanel();
+  renderCollabPanel();
   renderServices();
   checkAllReposStatus();
   // Update periodically
@@ -8375,6 +8385,92 @@ async function prepayQuote() {
       const q = data.data.quote;
       $('#modalTitle').textContent = 'Annual Prepay Quote';
       $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Monthly: <strong>$${q.monthly_price_usd}</strong><br>Billed months: <strong>${q.months - q.discount_months}</strong> (${q.discount_months} free)<br>Annual total: <strong>$${q.annual_total_usd.toFixed(2)}</strong><br>Savings: <strong>$${q.savings_usd.toFixed(2)}</strong><br>Effective monthly: <strong>$${q.effective_monthly_usd.toFixed(2)}</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Collaboration & Compliance Panel
+// ============================================================
+
+async function renderCollabPanel() {
+  const grid = $('#collabGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="wire-service-card__name">Collaboration & Compliance</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Agent-to-agent message bus (pub/sub + inbox). Real-time execution trace streaming. Human-in-the-loop approvals. Fine-tuning pipeline. SOC2/ISO27001/PCI/GDPR/AI-safety compliance reporting.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="viewBus()">Message Bus</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="viewApprovals()">Approvals</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="viewFinetune()">Fine-tuning</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="viewCompliance()">Compliance</button>
+      </div>
+    </article>`;
+}
+
+async function viewBus() {
+  try {
+    const res = await fetch('/api/v1/bus/channels');
+    const data = await res.json();
+    if (data.success) {
+      const ch = data.data.channels || [];
+      $('#modalTitle').textContent = 'Agent Message Bus';
+      $('#modalBody').innerHTML = ch.length ? ch.map(([name, count]) => `<div style="padding:6px;border-bottom:1px solid var(--border-1);"><strong>#${escapeHtml(name)}</strong> — ${count} messages</div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No channels yet. Publish to /api/v1/bus/publish.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function viewApprovals() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/approvals?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const reqs = data.data.requests || [];
+      $('#modalTitle').textContent = 'Approval Requests';
+      $('#modalBody').innerHTML = reqs.length ? reqs.map(r => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(r.action)}</strong> <span style="color:${r.risk === 'critical' ? '#ef4444' : '#f59e0b'};font-size:10px;">${escapeHtml(r.risk).toUpperCase()}</span><br><span style="font-size:11px;">${escapeHtml(r.description)}</span><br><span style="font-size:10px;color:var(--text-muted);">Status: ${escapeHtml(r.status)}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No approval requests.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function viewFinetune() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/finetune/jobs?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const jobs = data.data.jobs || [];
+      $('#modalTitle').textContent = 'Fine-tuning Jobs';
+      $('#modalBody').innerHTML = jobs.length ? jobs.map(j => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(j.name)}</strong> — ${escapeHtml(j.base_model)}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(j.status)} | ${j.num_examples} examples | est. $${j.cost_estimate_usd.toFixed(4)}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No fine-tuning jobs. Ingest traces via /api/v1/finetune/ingest.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function viewCompliance() {
+  try {
+    const res = await fetch('/api/v1/compliance/frameworks');
+    const data = await res.json();
+    if (data.success) {
+      const fw = data.data.frameworks || [];
+      $('#modalTitle').textContent = 'Compliance Frameworks';
+      $('#modalBody').innerHTML = fw.map(f => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(f.id)}</strong> — ${f.controls.length} controls<br><span style="font-size:10px;color:var(--text-muted);">${f.controls.map(c => escapeHtml(c.id)).join(', ')}</span></div>`).join('');
       $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
       openModal();
     }
