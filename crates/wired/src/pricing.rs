@@ -237,15 +237,16 @@ mod tests {
     #[test]
     fn overage_calculation() {
         let c = PricingCalculator::new();
+        // Exceed even the enterprise tier so overage is actually charged.
         let input = PricingInput {
             seats: 5,
-            runs_per_month: 20_000,
-            tokens_per_month: 2_000_000,
-            scans_per_month: 300,
+            runs_per_month: 2_000_000,
+            tokens_per_month: 60_000_000,
+            scans_per_month: 20_000,
             annual: false,
         };
         let q = c.quote(&input);
-        assert_eq!(q.tier, "pro");
+        assert_eq!(q.tier, "enterprise");
         assert!(q.overage_usd > 0.0);
     }
 

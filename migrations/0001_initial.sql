@@ -1252,7 +1252,7 @@ CREATE TABLE IF NOT EXISTS agent_dependencies (
     name TEXT NOT NULL,
     version TEXT NOT NULL,
     ecosystem TEXT NOT NULL,
-    constraint TEXT NOT NULL DEFAULT ''
+    "constraint" TEXT NOT NULL DEFAULT ''
 );
 
 -- ============================================================

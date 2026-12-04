@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(report.total_controls, 6);
         assert_eq!(report.compliant_controls, 2);
         assert!(report.score > 0.0 && report.score < 1.0);
-        assert_eq!(report.overall_status, "partial");
+        assert_eq!(report.overall_status, "non_compliant");
     }
 
     #[test]

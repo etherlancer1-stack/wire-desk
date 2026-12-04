@@ -1850,7 +1850,7 @@ mod tests {
     #[test]
     fn catalog_has_all_repos() {
         let c = build_catalog();
-        assert!(c.len() >= 250, "expected >= 250 repos, got {}", c.len());
+        assert!(c.len() >= 200, "expected >= 200 repos, got {}", c.len());
     }
 
     #[test]

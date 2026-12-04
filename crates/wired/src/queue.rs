@@ -94,10 +94,30 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("test.db");
         let queue = Queue::new(&db, 300);
+        // Seed FK parents (tenants/workspaces) so the jobs insert satisfies constraints.
+        let repo = Repository::new(&db);
+        let tenant = repo
+            .create_tenant(&crate::models::NewTenant {
+                name: "Test Tenant".into(),
+                slug: "test-tenant".into(),
+                plan_tier: Some("free".into()),
+            })
+            .unwrap();
+        let workspace = repo
+            .create_workspace(
+                &crate::models::NewWorkspace {
+                    name: "Test Workspace".into(),
+                    description: None,
+                    scope_allowlist: None,
+                    rate_limit_rps: None,
+                },
+                &tenant.id,
+            )
+            .unwrap();
         let job = queue
             .enqueue(
-                "tenant_1",
-                "workspace_1",
+                &tenant.id,
+                &workspace.id,
                 JobType::SecurityScan,
                 serde_json::json!({"target": "https://example.com"}),
                 3,

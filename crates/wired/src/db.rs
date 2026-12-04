@@ -21,8 +21,13 @@ pub fn open(db_path: &Path) -> WireResult<Connection> {
 
 /// Apply the standard Wire Desk SQLite pragmas (spec #58).
 pub fn apply_pragmas(conn: &Connection) -> WireResult<()> {
+    // WAL is an optimization; some filesystems (tmpfs, certain network mounts)
+    // reject it with a disk I/O error. Attempt it but degrade gracefully to the
+    // default journal mode rather than failing to open the database.
+    if let Err(e) = conn.execute_batch("PRAGMA journal_mode = WAL;") {
+        tracing::warn!("WAL journal mode unavailable, falling back to default journal: {e}");
+    }
     let pragmas = [
-        "PRAGMA journal_mode = WAL;",
         "PRAGMA synchronous = NORMAL;",
         "PRAGMA foreign_keys = ON;",
         "PRAGMA busy_timeout = 5000;",

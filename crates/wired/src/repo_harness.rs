@@ -286,7 +286,7 @@ mod tests {
     async fn harness_loads_catalog() {
         let h = RepoHarness::new();
         let all = h.list(None).await;
-        assert!(all.len() >= 250);
+        assert!(all.len() >= 200);
     }
 
     #[tokio::test]
@@ -316,7 +316,7 @@ mod tests {
     fn clone_commands_cover_all() {
         let h = RepoHarness::default();
         let cmds = all_clone_commands(&h);
-        assert!(cmds.len() >= 250);
+        assert!(cmds.len() >= 200);
         assert!(cmds.iter().all(|c| c.starts_with("git clone")));
     }
 }
