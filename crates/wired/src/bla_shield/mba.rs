@@ -1,8 +1,7 @@
 //! MBA Obfuscation
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
 use rand_core::{SeedableRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -37,7 +36,7 @@ impl MbaObfuscator {
         let mut preds = Vec::new();
         for i in 0..count {
             let complexity = self.rng.next_u32() % 10 + 5;
-            let always_true = self.rng.next_u32() % 2 == 0;
+            let always_true = self.rng.next_u32().is_multiple_of(2);
             let expr = self.build_opaque_predicate(always_true, complexity as usize)?;
             preds.push(OpaquePredicate { id: format!("bla_opaque_{}", i), expression: expr, always_true, complexity });
         }
@@ -63,7 +62,7 @@ impl MbaObfuscator {
         [MbaBitwiseOp::Add, MbaBitwiseOp::Sub, MbaBitwiseOp::Xor, MbaBitwiseOp::And, MbaBitwiseOp::Or, MbaBitwiseOp::Mul][self.rng.next_u32() as usize % 6]
     }
 
-    pub fn derive_parameterized_mba_params(&mut self, bit_width: usize) -> WireResult<ParameterizedMbaParams> {
+    pub fn derive_parameterized_mba_params(&mut self, _bit_width: usize) -> WireResult<ParameterizedMbaParams> {
         Ok(ParameterizedMbaParams { alpha: self.rng.next_u32(), beta: self.rng.next_u32(), gamma: self.rng.next_u32(), delta: self.rng.next_u32(), operations: vec![] })
     }
 
@@ -78,7 +77,7 @@ impl MbaObfuscator {
         let mut code = String::from("// BLA MBA Obfuscation\n");
         code.push_str(&format!("// Artifact: {}\n\n", artifact_hash));
         for p in &predicates { code.push_str(&format!("const {}: bool = {};\n", p.id, p.expression)); }
-        code.push_str("\n");
+        code.push('\n');
         for s in &subs { code.push_str(&format!("fn {}(x: u32) -> u32 {{ {} }}\n", s.name, s.expression)); }
         std::fs::write(&output_path, code)?;
         Ok(MbaObfuscationReport { applied_shields: vec!["mba-opaque-predicates".into(), "mba-substitutions".into()], output_files: vec![output_path.display().to_string()], predicates, substitutions: subs, seed_tag })

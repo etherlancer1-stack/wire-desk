@@ -3,13 +3,11 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::models::{utc_now, new_id};
 use reqwest::{Client, header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE}};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::{debug, warn};
 
 /// Hermes client configuration.
 #[derive(Debug, Clone)]
@@ -80,7 +78,7 @@ struct ModelPolicy {
 }
 
 impl HermesModelAllowlist {
-    pub fn new(config: &AppConfig) -> Self {
+    pub fn new(_config: &AppConfig) -> Self {
         let mut models = HashMap::new();
         // Default policies; can be extended via config
         models.insert(

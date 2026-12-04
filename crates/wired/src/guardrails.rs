@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use uuid::Uuid;
 
 /// A guardrail policy.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,7 +124,7 @@ impl GuardrailEngine {
     }
 
     /// Check content against a single policy.
-    fn check_policy(&self, policy: &GuardrailPolicy, content: &str, context: Option<&str>) -> GuardrailResult {
+    fn check_policy(&self, policy: &GuardrailPolicy, content: &str, _context: Option<&str>) -> GuardrailResult {
         let mut triggered = false;
         let mut matches = Vec::new();
         let mut filtered = content.to_string();

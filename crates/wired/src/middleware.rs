@@ -3,7 +3,6 @@
 use crate::auth::Auth;
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::models::ApiEnvelope;
 use crate::rate_limit::{RateLimiter, RateLimitHeaders};
 use crate::security::redact_secrets;
 use axum::{
@@ -17,7 +16,7 @@ use r2d2::Pool;
 use r2d2_sqlite::SqliteConnectionManager;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tracing::{debug, warn};
+use tracing::warn;
 
 pub struct AppState {
     pub auth: Arc<Auth>,
@@ -44,7 +43,7 @@ pub async fn request_id_middleware(
         .get("X-Request-Id")
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string())
-        .unwrap_or_else(|| crate::models::new_id());
+        .unwrap_or_else(crate::models::new_id);
     request.extensions_mut().insert(request_id.clone());
     let response = next.run(request).await;
     Ok(response)
@@ -265,15 +264,15 @@ pub async fn rate_limit_middleware(
     };
 
     let (allowed, remaining, retry_after) = state.rate_limiter.check_with_limit(&key, limit, window_secs);
-    let headers = RateLimitHeaders::from_check(allowed, remaining, limit, limit);
+    let _headers = RateLimitHeaders::from_check(allowed, remaining, limit, limit);
     if !allowed {
         warn!("rate limited for key: {}", redact_secrets(&key));
-        let mut res = axum::response::Response::builder()
+        let res = axum::response::Response::builder()
             .status(StatusCode::TOO_MANY_REQUESTS)
             .header("Retry-After", retry_after.to_string())
             .header("X-RateLimit-Limit", limit.to_string())
             .header("X-RateLimit-Remaining", "0")
-            .header("X-RateLimit-Reset", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + window_secs as u64).to_string())
+            .header("X-RateLimit-Reset", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + { window_secs }).to_string())
             .body(Body::empty())
             .unwrap();
         return Ok(res);
@@ -282,7 +281,7 @@ pub async fn rate_limit_middleware(
     let h = response.headers_mut();
     let _ = h.insert("X-RateLimit-Limit", limit.to_string().parse().unwrap());
     let _ = h.insert("X-RateLimit-Remaining", remaining.to_string().parse().unwrap());
-    let _ = h.insert("X-RateLimit-Reset", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + window_secs as u64).to_string().parse().unwrap());
+    let _ = h.insert("X-RateLimit-Reset", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + { window_secs }).to_string().parse().unwrap());
     Ok(response)
 }
 

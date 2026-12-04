@@ -58,7 +58,7 @@ impl AutoScaler {
         let mut pools = self.pools.lock().await;
         let pool = pools.get_mut(pool_id).ok_or_else(|| WireError::NotFound("pool not found".into()))?;
         pool.queue_depth = queue_depth;
-        let desired = ((queue_depth + pool.target_queue_per_worker - 1) / pool.target_queue_per_worker) as u32;
+        let desired = queue_depth.div_ceil(pool.target_queue_per_worker) as u32;
         pool.current_workers = desired.clamp(pool.min_workers, pool.max_workers);
         Ok(pool.clone())
     }

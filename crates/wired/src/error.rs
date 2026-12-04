@@ -84,7 +84,7 @@ pub struct ApiErrorBody {
 
 impl From<&WireError> for ApiErrorBody {
     fn from(err: &WireError) -> Self {
-        let (code, message, details) = match err {
+        let (code, message, _details) = match err {
             WireError::Config(msg) => (ErrorCode::InternalError, msg.clone(), None::<serde_json::Value>),
             WireError::Database(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::NotFound(msg) => (ErrorCode::NotFound, msg.clone(), None),

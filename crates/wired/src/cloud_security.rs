@@ -4,7 +4,6 @@
 //! container images / K8s manifests for policy violations (roadmap tasks
 //! #25, #26).
 
-use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

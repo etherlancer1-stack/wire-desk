@@ -1,26 +1,23 @@
 //! Hermes API routes (spec #342).
 //! All routes require member+ role, rate limiting, body size caps, and DB-backed ownership verification.
 
-use crate::error::{ErrorCode, WireError, WireResult};
+use crate::error::ErrorCode;
 use futures_util::stream::StreamExt;
 use crate::hermes::{
-    derive_session_id, derive_session_key, HermesChatRequest, HermesChatResponse, HermesClient,
-    HermesCreateSessionRequest, HermesMessage, HermesMessages, HermesRun, HermesRunRequest,
-    HermesSession,
+    derive_session_id, derive_session_key, HermesChatRequest, HermesClient,
+    HermesCreateSessionRequest, HermesRunRequest,
 };
 use crate::middleware::AppState;
-use crate::models::{ApiEnvelope, new_id, utc_now};
+use crate::models::{ApiEnvelope, new_id};
 use crate::repository::Repository;
 use axum::{
     body::Body,
     extract::{Extension, Path, Query, State},
-    http::StatusCode,
     response::{IntoResponse, Json, Response, Sse},
     routing::{get, post},
     Router,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -81,7 +78,7 @@ async fn hermes_body_limit(
 async fn hermes_status_public(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
-        Err(e) => {
+        Err(_e) => {
             return Json(ApiEnvelope::ok(
                 HermesStatusPublic {
                     hermes: "configured".to_string(),
@@ -227,7 +224,7 @@ async fn hermes_chat(
 /// Streaming chat response.
 async fn hermes_chat_stream(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<HermesChatRequest>,
 ) -> Response {
     let hermes_client = match HermesClient::new(state.config.clone()) {
@@ -252,7 +249,7 @@ async fn hermes_chat_stream(
             let stream = resp.bytes_stream().map(|chunk_result| {
                 match chunk_result {
                     Ok(bytes) => Ok(axum::response::sse::Event::default().data(
-                        String::from_utf8_lossy(&bytes).to_string()
+                        &String::from_utf8_lossy(&bytes)
                     )),
                     Err(e) => {
                         error!("Stream chunk error: {}", e);
@@ -282,7 +279,7 @@ async fn hermes_chat_stream(
 /// POST /api/hermes/runs - Create a run (member+).
 async fn hermes_create_run(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<HermesRunRequest>,
 ) -> impl IntoResponse {
     if payload.model.is_empty() || payload.input.is_empty() {
@@ -332,7 +329,7 @@ async fn hermes_create_run(
 /// GET /api/hermes/runs/:id - Get a run (member+).
 async fn hermes_get_run(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Path(id): Path<String>,
 ) -> impl IntoResponse {
     let hermes_client = match HermesClient::new(state.config.clone()) {
@@ -370,7 +367,7 @@ async fn hermes_get_run(
 /// POST /api/hermes/runs/:id/stop - Stop a run (member+).
 async fn hermes_stop_run(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Path(id): Path<String>,
 ) -> impl IntoResponse {
     let hermes_client = match HermesClient::new(state.config.clone()) {
@@ -579,7 +576,7 @@ async fn hermes_list_messages(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<crate::middleware::AuthContext>,
     Path(id): Path<String>,
-    Query(query): Query<ListMessagesQuery>,
+    Query(_query): Query<ListMessagesQuery>,
 ) -> impl IntoResponse {
     let repo = Repository::new(&state.config.db_path);
 

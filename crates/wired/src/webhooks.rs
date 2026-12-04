@@ -1,17 +1,16 @@
 //! Outbound webhook dispatcher (specs #174, #277-278).
 //! Signed HMAC-SHA256 payloads with retry backoff and delivery logging.
 
-use crate::error::{WireError, WireResult};
-use crate::models::{utc_now, WebhookEndpoint};
+use crate::error::WireResult;
+use crate::models::WebhookEndpoint;
 use crate::repository::Repository;
 use crate::security::redact_secrets;
 use hmac::{Hmac, Mac};
 use sha2::{Sha256, Digest};
 use serde_json::Value;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::{error, info, warn};
+use tracing::info;
 
 type HmacSha256 = Hmac<Sha256>;
 

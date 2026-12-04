@@ -1,11 +1,10 @@
 //! Bug bounty + white-label report generation (specs #141-143, #172-173, #270-272).
 
 use crate::error::WireResult;
-use crate::models::{SecurityFinding, SecurityScan, Tenant, Workspace, utc_now};
+use crate::models::utc_now;
 use crate::repository::Repository;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
 
 pub struct ReportGenerator {
     repo: Arc<Repository>,
@@ -123,7 +122,6 @@ impl ReportGenerator {
 }
 
 use std::sync::Arc;
-use crate::error::WireError;
 
 fn map_level(severity: &str) -> String {
     match severity {

@@ -7,7 +7,6 @@ use crate::models::{Job, JobStatus, JobType};
 use crate::repository::Repository;
 use serde_json::Value;
 use std::path::Path;
-use std::time::Duration;
 
 pub struct Queue {
     repo: Repository,

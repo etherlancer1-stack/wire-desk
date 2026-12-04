@@ -7,7 +7,7 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::llm::{ChatMessage, LlmRequest, LlmResponse, LlmRouter, TaskClass};
+use crate::llm::{ChatMessage, LlmRequest, LlmResponse, LlmRouter};
 use crate::models::utc_now;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -98,7 +98,7 @@ impl AgentCiCd {
     /// Run tests for an agent.
     pub async fn run_tests(
         &self,
-        agent_id: &str,
+        _agent_id: &str,
         system_prompt: &str,
         test_cases: Vec<AgentTestCase>,
     ) -> WireResult<Vec<AgentTestResult>> {

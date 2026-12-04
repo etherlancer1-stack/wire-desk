@@ -5,13 +5,12 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::models::utc_now;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 use tokio::sync::Semaphore;
-use tracing::{error, info, warn};
+use tracing::warn;
 
 /// Unified request.
 #[derive(Debug, Clone, Serialize, Deserialize)]

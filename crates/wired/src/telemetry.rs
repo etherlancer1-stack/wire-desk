@@ -3,7 +3,7 @@
 
 use crate::error::WireResult;
 use once_cell::sync::Lazy;
-use tracing::{info, warn};
+use tracing::info;
 use tracing_subscriber::{
     layer::SubscriberExt,
     util::SubscriberInitExt,

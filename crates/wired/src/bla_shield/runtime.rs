@@ -1,13 +1,12 @@
 //! Runtime Shields
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 
 pub struct RuntimeShield { rng: ChaCha20Rng, intensity: u8, seed_hash: Hash }
 impl RuntimeShield {
@@ -46,7 +45,7 @@ pub struct MemoryRegion { pub name: String, pub start: usize, pub size: usize }
 pub struct MemoryDiffShield { rng: ChaCha20Rng, baseline_hashes: HashMap<String, String> }
 impl MemoryDiffShield {
     pub fn new(seed: &str) -> WireResult<Self> { let mut seed_bytes = [0u8; 32]; let seed_hash = blake3::hash(seed.as_bytes()); seed_bytes.copy_from_slice(&seed_hash.as_bytes()[..32]); Ok(Self { rng: ChaCha20Rng::from_seed(seed_bytes), baseline_hashes: HashMap::new() }) }
-    pub fn generate_shield(&mut self, regions: &[MemoryRegion]) -> WireResult<String> { Ok("// BLA Memory Diff Shield\n".into()) }
+    pub fn generate_shield(&mut self, _regions: &[MemoryRegion]) -> WireResult<String> { Ok("// BLA Memory Diff Shield\n".into()) }
 }
 
 pub struct SelfSealRuntime { rng: ChaCha20Rng, seed_hash: Hash, verification_count: AtomicU64 }
@@ -79,5 +78,5 @@ pub struct SidecarBindingPart { pub artifact_path: String, pub artifact_hash: St
 pub struct SidecarEntanglementRuntime { rng: ChaCha20Rng, seed_hash: Hash }
 impl SidecarEntanglementRuntime {
     pub fn new(seed: &str) -> WireResult<Self> { let mut seed_bytes = [0u8; 32]; let seed_hash = blake3::hash(seed.as_bytes()); seed_bytes.copy_from_slice(&seed_hash.as_bytes()[..32]); Ok(Self { rng: ChaCha20Rng::from_seed(seed_bytes), seed_hash }) }
-    pub fn plan_entanglement(&self, artifact_hash: &str, formats: &[crate::bla_shield::ArtifactFormat]) -> WireResult<SidecarEntanglePlan> { Ok(SidecarEntanglePlan { artifact_hash: artifact_hash.into(), bindings: vec![], seed_tag: "".into(), binding_digest: "".into(), created_at: crate::bla_shield::utc_now() }) }
+    pub fn plan_entanglement(&self, artifact_hash: &str, _formats: &[crate::bla_shield::ArtifactFormat]) -> WireResult<SidecarEntanglePlan> { Ok(SidecarEntanglePlan { artifact_hash: artifact_hash.into(), bindings: vec![], seed_tag: "".into(), binding_digest: "".into(), created_at: crate::bla_shield::utc_now() }) }
 }

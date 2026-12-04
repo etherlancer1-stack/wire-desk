@@ -1,10 +1,9 @@
 //! Weave Decoys
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -46,7 +45,7 @@ impl WeaveDecoy {
         Ok(WeaveReport { applied_shields: shields, output_files: files })
     }
 
-    fn identify_crown_jewels(&self, artifact_hash: &str, path: &Path) -> WireResult<Vec<CrownJewelCandidate>> {
+    fn identify_crown_jewels(&self, _artifact_hash: &str, path: &Path) -> WireResult<Vec<CrownJewelCandidate>> {
         Ok(vec![
             CrownJewelCandidate { id: "license".into(), name: "License validation".into(), location: format!("{}:license", path.display()), sensitivity: 0.95, entanglement_priority: 10 },
             CrownJewelCandidate { id: "crypto".into(), name: "Cryptographic keys".into(), location: format!("{}:crypto", path.display()), sensitivity: 0.9, entanglement_priority: 9 },

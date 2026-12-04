@@ -8,7 +8,7 @@ use crate::error::WireError;
 use crate::error::WireResult;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 
 /// Parsed scope allowlist (spec #121). Matches `scope_allowlist_json`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

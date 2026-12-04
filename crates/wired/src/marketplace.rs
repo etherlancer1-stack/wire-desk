@@ -5,7 +5,7 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::models::{new_id, utc_now};
+use crate::models::utc_now;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;

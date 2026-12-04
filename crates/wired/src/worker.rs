@@ -12,7 +12,6 @@ use crate::queue::Queue;
 use crate::repository::Repository;
 use crate::report::ReportGenerator;
 use crate::security::ScopeAllowlist;
-use crate::telemetry;
 use crate::webhooks::WebhookDispatcher;
 use std::path::Path;
 use std::sync::Arc;
@@ -103,7 +102,7 @@ impl Worker {
         let job_type = match JobType::from_str(&job.job_type) {
             Ok(t) => t,
             Err(_) => {
-                let _ = self.queue.fail(&job.id, "unknown job type".into(), 1);
+                let _ = self.queue.fail(&job.id, "unknown job type", 1);
                 return Ok(());
             }
         };

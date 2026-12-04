@@ -2,7 +2,6 @@
 //! Every tool runs in a sandboxed, bounded, non-shell context. No raw `sh -c`.
 //! Dependency-free (uses only `once_cell`, already in Cargo.toml).
 
-use crate::error::{WireError, WireResult};
 use crate::security::{self, ScopeAllowlist, SsrfValidator};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -11,7 +10,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
-use url::Url;
 use urlencoding;
 
 /// Tool declaration (spec #98).
@@ -133,7 +131,7 @@ impl ToolRegistry {
         // Never interpolate untrusted input into shell strings; use explicit arg array.
         // Restrict to a small allowlist of safe commands.
         let allowlist = ["echo", "cat", "ls", "pwd", "grep", "head", "tail", "wc", "file"];
-        if !allowlist.iter().any(|&a| a == cmd) {
+        if !allowlist.contains(&cmd) {
             return ToolResult { ok: false, output: String::new(), error: Some(format!("command not allowlisted: {}", cmd)), duration_ms: 0, tokens_estimate: 0 };
         }
         // Confine every path-like argument to the workspace root (specs #144, #99).
@@ -735,7 +733,7 @@ impl ToolRegistry {
 
 fn scan_directory_for_issues(root: &Path) -> Vec<Value> {
     let mut findings = Vec::new();
-    let _ = walk_dir(root, &mut |path| {
+    walk_dir(root, &mut |path| {
         if let Ok(contents) = std::fs::read_to_string(path) {
             for (line_no, line) in contents.lines().enumerate() {
                 for (rule, pattern) in SAST_RULES.iter() {

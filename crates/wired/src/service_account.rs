@@ -3,13 +3,11 @@
 
 use crate::error::{WireError, WireResult};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{DateTime, Utc};
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use pkcs8::DecodePrivateKey;
 use reqwest::Client;
-use rsa::{pkcs1v15::SigningKey, sha2::Sha256, Pkcs1v15Encrypt, RsaPrivateKey};
+use rsa::{pkcs1v15::SigningKey, sha2::Sha256, RsaPrivateKey};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256 as Sha256Digest};
+use sha2::Digest;
 use signature::{Signer, SignatureEncoding};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -163,7 +161,7 @@ impl ServiceAccountAuth {
         let signing_input = format!("{}.{}", header_b64, claims_b64);
 
         // Sign with RSA-PKCS1v15-SHA256
-        let signature = self.signing_key.try_sign(&signing_input.as_bytes())
+        let signature = self.signing_key.try_sign(signing_input.as_bytes())
             .map_err(|e| WireError::Internal(format!("signing failed: {}", e)))?;
         let signature_b64 = Self::base64url_encode(&signature.to_vec());
 

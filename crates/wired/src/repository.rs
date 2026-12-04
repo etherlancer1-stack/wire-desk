@@ -10,7 +10,6 @@ use crate::models::{
 };
 use crate::security::ScopeAllowlist;
 use rusqlite::Connection;
-use serde_json::json;
 use std::path::Path;
 use uuid::Uuid;
 
@@ -58,7 +57,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_tenant(&row)))
+            Ok(Some(row_to_tenant(row)))
         } else {
             Ok(None)
         }
@@ -73,7 +72,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![slug])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_tenant(&row)))
+            Ok(Some(row_to_tenant(row)))
         } else {
             Ok(None)
         }
@@ -132,7 +131,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         let row = rows.next()?.unwrap();
-        Ok(row_to_user(&row))
+        Ok(row_to_user(row))
     }
 
     pub fn get_user_by_email(&self, email: &str) -> WireResult<Option<User>> {
@@ -143,7 +142,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![email])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_user(&row)))
+            Ok(Some(row_to_user(row)))
         } else {
             Ok(None)
         }
@@ -157,7 +156,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_user(&row)))
+            Ok(Some(row_to_user(row)))
         } else {
             Ok(None)
         }
@@ -215,7 +214,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_workspace(&row)))
+            Ok(Some(row_to_workspace(row)))
         } else {
             Ok(None)
         }
@@ -231,7 +230,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![tenant_id])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_workspace(&row));
+            out.push(row_to_workspace(row));
         }
         Ok(out)
     }
@@ -289,7 +288,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_agent_run(&row)))
+            Ok(Some(row_to_agent_run(row)))
         } else {
             Ok(None)
         }
@@ -308,7 +307,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![tenant_id, limit, offset])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_agent_run(&row));
+            out.push(row_to_agent_run(row));
         }
         Ok(out)
     }
@@ -357,7 +356,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![run_id])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_agent_step(&row));
+            out.push(row_to_agent_step(row));
         }
         Ok(out)
     }
@@ -410,7 +409,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_security_scan(&row)))
+            Ok(Some(row_to_security_scan(row)))
         } else {
             Ok(None)
         }
@@ -449,7 +448,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![tenant_id, limit, offset])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_security_scan(&row));
+            out.push(row_to_security_scan(row));
         }
         Ok(out)
     }
@@ -487,7 +486,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![workspace_id, fingerprint])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_security_finding(&row)))
+            Ok(Some(row_to_security_finding(row)))
         } else {
             Ok(None)
         }
@@ -505,7 +504,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![workspace_id, limit, offset])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_security_finding(&row));
+            out.push(row_to_security_finding(row));
         }
         Ok(out)
     }
@@ -549,7 +548,7 @@ impl Repository {
         )?;
         let mut rows = stmt.query(rusqlite::params![id])?;
         if let Some(row) = rows.next()? {
-            Ok(Some(row_to_job(&row)))
+            Ok(Some(row_to_job(row)))
         } else {
             Ok(None)
         }
@@ -603,16 +602,16 @@ impl Repository {
 
     pub fn fail_job(&self, id: &str, error: &str, max_attempts: i64) -> WireResult<JobStatus> {
         let conn = self.conn()?;
-        let mut job = self.get_job_by_id(id)?.ok_or_else(|| WireError::NotFound("job not found".into()))?;
+        let job = self.get_job_by_id(id)?.ok_or_else(|| WireError::NotFound("job not found".into()))?;
         let attempts = job.attempts + 1;
         let now = crate::models::utc_now();
-        let status = if attempts >= max_attempts {
+        let _status = if attempts >= max_attempts {
             "dead_letter"
         } else {
             // Requeue with backoff: run_after_at = now + backoff(attempts)
             let backoff = backoff_seconds(attempts);
             let run_after = chrono::Utc::now()
-                .checked_add_signed(chrono::Duration::seconds(backoff as i64))
+                .checked_add_signed(chrono::Duration::seconds(backoff))
                 .map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
                 .unwrap_or(now.clone());
             conn.execute(
@@ -642,7 +641,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![tenant_id, limit, offset])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_job(&row));
+            out.push(row_to_job(row));
         }
         Ok(out)
     }
@@ -758,7 +757,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![tenant_id])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_webhook_endpoint(&row));
+            out.push(row_to_webhook_endpoint(row));
         }
         Ok(out)
     }
@@ -797,7 +796,7 @@ impl Repository {
         limit: i64, offset: i64,
     ) -> WireResult<Vec<AuditLog>> {
         let conn = self.conn()?;
-        let (sql, has_action) = match action_filter {
+        let (sql, _has_action) = match action_filter {
             Some(_) => (
                 "SELECT id, tenant_id, actor_user_id, action, resource_type, resource_id,
                         metadata_json, ip_hash, created_at
@@ -820,7 +819,7 @@ impl Repository {
         };
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_audit_log(&row));
+            out.push(row_to_audit_log(row));
         }
         Ok(out)
     }
@@ -1030,7 +1029,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_kali_tool(&row));
+            out.push(row_to_kali_tool(row));
         }
         Ok(out)
     }
@@ -1075,7 +1074,7 @@ impl Repository {
         let mut rows = stmt.query(rusqlite::params![])?;
         let mut out = Vec::new();
         while let Some(row) = rows.next()? {
-            out.push(row_to_kali_install(&row));
+            out.push(row_to_kali_install(row));
         }
         Ok(out)
     }
@@ -1113,7 +1112,7 @@ fn row_to_kali_install(row: &rusqlite::Row) -> KaliInstall {
 impl Repository {
 /// Create a Hermes session mapping.
 pub fn create_hermes_session(&self, session: &crate::models::NewHermesSession) -> WireResult<()> {
-    let mut conn = self.conn()?;
+    let conn = self.conn()?;
     conn.execute(
         "INSERT INTO hermes_sessions (id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1134,7 +1133,7 @@ pub fn create_hermes_session(&self, session: &crate::models::NewHermesSession) -
 
 /// Get a Hermes session by ID with ownership verification.
 pub fn get_hermes_session(&self, id: &str, tenant_id: &str, user_id: &str) -> WireResult<Option<crate::models::HermesSession>> {
-    let mut conn = self.conn()?;
+    let conn = self.conn()?;
     let mut stmt = conn.prepare(
         "SELECT id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at
          FROM hermes_sessions WHERE id = ? AND tenant_id = ? AND user_id = ?"
@@ -1159,7 +1158,7 @@ pub fn get_hermes_session(&self, id: &str, tenant_id: &str, user_id: &str) -> Wi
 
 /// List Hermes sessions for a tenant/user.
 pub fn list_hermes_sessions(&self, tenant_id: &str, user_id: &str, limit: usize, offset: usize) -> WireResult<Vec<crate::models::HermesSession>> {
-    let mut conn = self.conn()?;
+    let conn = self.conn()?;
     let mut stmt = conn.prepare(
         "SELECT id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at
          FROM hermes_sessions WHERE tenant_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"

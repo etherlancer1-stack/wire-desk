@@ -1,11 +1,10 @@
 //! Exhaustion Shields
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use crate::bla_shield::mba::MbaObfuscator;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -23,7 +22,7 @@ impl ExhaustionShield {
     }
 
     pub fn generate(&mut self, path: &Path, output_dir: &Path) -> WireResult<ExhaustionReport> {
-        let data = std::fs::read(path)?; let artifact_hash = blake3::hash(&data).to_hex().to_string();
+        let data = std::fs::read(path)?; let _artifact_hash = blake3::hash(&data).to_hex().to_string();
         let mut shields = Vec::new(); let mut files = Vec::new();
         let mba_r = self.mba_obfuscator.obfuscate(path, output_dir)?; shields.extend(mba_r.applied_shields); files.extend(mba_r.output_files);
         shields.push("exhaustion-mba-amplifier".into());
@@ -58,8 +57,8 @@ impl ExhaustionShield {
         Ok(crate::bla_shield::BlaAuditReport { target: path.display().to_string(), format: crate::bla_shield::FormatDetector::detect_static(path)?, timestamp: crate::bla_shield::utc_now(), findings, risk_score: risk.min(100.0), recommendations: vec!["Deploy exhaustion shields".into()] })
     }
 
-    pub fn audit_javascript(&self, target: &Path) -> WireResult<crate::bla_shield::formats::FormatAuditReport> { Ok(crate::bla_shield::formats::FormatAuditReport { format: crate::bla_shield::ArtifactFormat::JavaScript, findings: vec![], risk_score: 0.0 }) }
-    pub fn audit_python(&self, target: &Path) -> WireResult<crate::bla_shield::formats::FormatAuditReport> { Ok(crate::bla_shield::formats::FormatAuditReport { format: crate::bla_shield::ArtifactFormat::Python, findings: vec![], risk_score: 0.0 }) }
+    pub fn audit_javascript(&self, _target: &Path) -> WireResult<crate::bla_shield::formats::FormatAuditReport> { Ok(crate::bla_shield::formats::FormatAuditReport { format: crate::bla_shield::ArtifactFormat::JavaScript, findings: vec![], risk_score: 0.0 }) }
+    pub fn audit_python(&self, _target: &Path) -> WireResult<crate::bla_shield::formats::FormatAuditReport> { Ok(crate::bla_shield::formats::FormatAuditReport { format: crate::bla_shield::ArtifactFormat::Python, findings: vec![], risk_score: 0.0 }) }
 
     fn derive_seed_tag(&self, context: &str) -> WireResult<String> { let mut h = Hasher::new(); h.update(b"BLA_EXHAUSTION_SEED"); h.update(self.seed_hash.as_bytes()); h.update(context.as_bytes()); Ok(h.finalize().to_hex()[..16].to_string()) }
 }

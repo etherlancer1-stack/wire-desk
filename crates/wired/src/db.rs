@@ -4,7 +4,6 @@
 //! `tokio::task::spawn_blocking` (rusqlite is synchronous).
 
 use crate::error::{WireError, WireResult};
-use crate::models::utc_now;
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 

@@ -8,7 +8,7 @@
 //! Runs tools sequentially to keep the RAM footprint low.
 
 use crate::error::{WireError, WireResult};
-use crate::kali::{CatalogTool, KaliCatalog, KaliManager};
+use crate::kali::{KaliCatalog, KaliManager};
 use crate::models::{NewSecurityScan, SecurityFinding, SecurityScan, utc_now, new_id};
 use crate::repository::Repository;
 use crate::security::{ScopeAllowlist, TargetVerdict, validate_target};

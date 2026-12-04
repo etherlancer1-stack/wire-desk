@@ -263,11 +263,10 @@ pub fn validate(schema: &JsonSchema, value: &serde_json::Value) -> Vec<String> {
                 errors.push("expected number".to_string());
             }
         }
-        "boolean" => {
-            if !value.is_boolean() {
+        "boolean"
+            if !value.is_boolean() => {
                 errors.push("expected boolean".to_string());
             }
-        }
         _ => {}
     }
     errors

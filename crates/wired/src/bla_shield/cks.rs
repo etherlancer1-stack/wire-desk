@@ -1,8 +1,7 @@
 //! CKS Entropy
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
 use rand_core::{SeedableRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -24,7 +23,7 @@ impl CksEntropy {
     }
 
     pub fn generate(&mut self, path: &Path, output_dir: &Path) -> WireResult<CksReport> {
-        let data = std::fs::read(path)?; let artifact_hash = blake3::hash(&data).to_hex().to_string();
+        let data = std::fs::read(path)?; let _artifact_hash = blake3::hash(&data).to_hex().to_string();
         let mut master_key = vec![0u8; 64]; self.rng.fill_bytes(&mut master_key);
         let master_path = output_dir.join(format!("{}.bla_master.key", path.file_stem().unwrap().to_string_lossy()));
         std::fs::write(&master_path, &master_key)?;

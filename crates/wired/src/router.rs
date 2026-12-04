@@ -3,15 +3,14 @@
 //! (or WaitingApproval / Failed). Max iteration cap (spec #97).
 
 use crate::error::WireResult;
-use crate::llm::{LlmRouter, LlmRequest, ChatMessage, TaskClass};
+use crate::llm::{LlmRouter, LlmRequest, ChatMessage};
 use crate::models::{RunStatus, StepPhase, utc_now};
 use crate::prompt::PromptRegistry;
 use crate::repository::Repository;
 use crate::tools::{ToolRegistry, ToolResult};
 use serde_json::Value;
-use std::path::Path;
 use std::sync::Arc;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 /// Agent execution state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,7 +150,7 @@ impl AgentRouter {
                                 state = AgentState::ScopeAndPolicyCheck;
                                 // Stash the plan steps for sequential execution by storing in trace context.
                                 // For simplicity, pop the first step and execute.
-                                if let Some(first) = steps.get(0) {
+                                if let Some(first) = steps.first() {
                                     let tool_name = first.get("tool_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
                                     let input = first.get("input_json").cloned().unwrap_or(Value::Null);
                                     // Execute immediately in this loop iteration.

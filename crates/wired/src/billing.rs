@@ -74,11 +74,10 @@ impl Billing {
                     return Err(WireError::QuotaExceeded(format!("AI run quota exceeded for tier {}", tier.as_str())));
                 }
             }
-            MetricType::Scans => {
-                if scans + quantity > tier.monthly_scan_quota() {
+            MetricType::Scans
+                if scans + quantity > tier.monthly_scan_quota() => {
                     return Err(WireError::QuotaExceeded(format!("scan quota exceeded for tier {}", tier.as_str())));
                 }
-            }
             _ => {}
         }
         Ok(())

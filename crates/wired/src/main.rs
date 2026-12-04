@@ -4,23 +4,17 @@
 use clap::{Parser, Subcommand};
 use wired::{
     config::AppConfig,
-    db::{open, run_seed},
+    db::open,
     error::{WireError, WireResult},
     repository::Repository,
     telemetry,
-    queue::Queue,
     worker::Worker,
-    billing::Billing,
-    report::ReportGenerator,
-    webhooks::WebhookDispatcher,
     middleware::AppState,
     auth::Auth,
 };
 use wired::kali::KaliManager;
 use wired::offensive_agent::OffensiveAgent;
 use wired::security::ScopeAllowlist;
-use r2d2::Pool;
-use r2d2_sqlite::SqliteConnectionManager;
 use std::sync::Arc;
 use std::path::PathBuf;
 use tracing::{error, info};
@@ -188,7 +182,7 @@ fn cmd_init(db: &PathBuf, scope: &PathBuf, seed: bool) -> WireResult<()> {
     Ok(())
 }
 
-async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResult<()> {
+async fn cmd_serve(config: Arc<AppConfig>, _host: String, _port: u16) -> WireResult<()> {
     let db_path = config.db_path.clone();
     // Step 4: Connect to DB, apply pragmas, run migrations (spec #42).
     let conn = open(&db_path)?;
@@ -327,7 +321,7 @@ fn cmd_migrate(db: &PathBuf, seed: bool) -> WireResult<()> {
 
 fn cmd_backup(db: &PathBuf, out: &PathBuf) -> WireResult<()> {
     std::fs::create_dir_all(out)?;
-    let timestamp = wired::models::utc_now().replace(':', "-").replace('.', "-");
+    let timestamp = wired::models::utc_now().replace([':', '.'], "-");
     let backup_name = format!("wire-desk-{}.db", timestamp);
     let backup_path = out.join(&backup_name);
     // File-copy backup (simple, reliable; DB should be quiescent during backup).

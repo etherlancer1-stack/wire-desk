@@ -13,7 +13,7 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use crate::models::{new_id, utc_now};
+use crate::models::utc_now;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -377,7 +377,7 @@ impl OrchestrationEngine {
             .cloned()
             .ok_or_else(|| WireError::Validation("Workflow not found".into()))?;
 
-        let mut node_executions: Vec<NodeExecution> = workflow
+        let node_executions: Vec<NodeExecution> = workflow
             .nodes
             .iter()
             .map(|n| NodeExecution {

@@ -2,10 +2,9 @@
 
 use crate::error::{WireError, WireResult};
 use crate::bla_shield::mba::MbaObfuscator;
-use blake3::{Hasher, Hash};
-use rand::Rng;
+use blake3::Hash;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -34,6 +33,12 @@ impl FormatDetector {
     }
 }
 
+impl Default for FormatDetector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FormatHardenResult { pub applied_shields: Vec<String>, pub output_files: Vec<String> }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,7 +51,7 @@ impl WasmProtection {
         Ok(Self { rng: ChaCha20Rng::from_seed(seed_bytes), intensity, seed_hash, mba_obfuscator: MbaObfuscator::new(seed, intensity)? })
     }
     pub fn harden(&mut self, path: &Path, output_dir: &Path) -> WireResult<FormatHardenResult> {
-        let data = std::fs::read(path)?; let artifact_hash = blake3::hash(&data).to_hex().to_string();
+        let data = std::fs::read(path)?; let _artifact_hash = blake3::hash(&data).to_hex().to_string();
         let mut shields = vec!["wasm-strip-debug".into()]; let mut files = Vec::new();
         let mba_r = self.mba_obfuscator.obfuscate(path, output_dir)?; shields.extend(mba_r.applied_shields); files.extend(mba_r.output_files);
         Ok(FormatHardenResult { applied_shields: shields, output_files: files })
@@ -68,13 +73,13 @@ impl SqliteProtection {
         let mut seed_bytes = [0u8; 32]; let seed_hash = blake3::hash(seed.as_bytes()); seed_bytes.copy_from_slice(&seed_hash.as_bytes()[..32]);
         Ok(Self { rng: ChaCha20Rng::from_seed(seed_bytes), intensity, seed_hash })
     }
-    pub fn harden(&mut self, path: &Path, output_dir: &Path) -> WireResult<FormatHardenResult> {
+    pub fn harden(&mut self, _path: &Path, _output_dir: &Path) -> WireResult<FormatHardenResult> {
         Ok(FormatHardenResult { applied_shields: vec!["sqlite-integrity-triggers".into(), "sqlite-encryption-pragma".into()], output_files: vec![] })
     }
-    pub fn verify(&self, path: &Path) -> WireResult<crate::bla_shield::BlaVerifyCheck> {
+    pub fn verify(&self, _path: &Path) -> WireResult<crate::bla_shield::BlaVerifyCheck> {
         Ok(crate::bla_shield::BlaVerifyCheck { name: "sqlite-protection".into(), passed: true, details: "SQLite verified".into() })
     }
-    pub fn audit(&self, path: &Path) -> WireResult<FormatAuditReport> {
+    pub fn audit(&self, _path: &Path) -> WireResult<FormatAuditReport> {
         Ok(FormatAuditReport { format: ArtifactFormat::Sqlite, findings: vec![], risk_score: 0.0 })
     }
 }

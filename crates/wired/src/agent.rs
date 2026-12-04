@@ -4,8 +4,7 @@
 use crate::config::AppConfig;
 use crate::error::WireResult;
 use crate::llm::LlmRouter;
-use crate::models::{AgentRun, RunStatus, utc_now};
-use crate::prompt::PromptRegistry;
+use crate::models::AgentRun;
 use crate::repository::Repository;
 use crate::router::{AgentRouter, AgentOutcome};
 use crate::tools::ToolRegistry;

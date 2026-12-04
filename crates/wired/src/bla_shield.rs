@@ -12,27 +12,22 @@ pub mod tarpit;
 pub mod cks;
 pub mod entropy;
 
-use self::mba::{MbaObfuscator, OpaquePredicate};
-use self::sidecar::{SidecarEntangler, SidecarBinding, SidecarPlan};
+use self::mba::MbaObfuscator;
+use self::sidecar::SidecarEntangler;
 pub use self::formats::{FormatDetector, WasmProtection, SqliteProtection, ArtifactFormat};
 use self::deception::DeceptionShield;
 use self::exhaustion::ExhaustionShield;
 use self::integrity::{IntegrityCoverage, SelfSeal};
 use self::weave::WeaveDecoy;
-use self::runtime::{RuntimeShield, SelfSealRuntime, SidecarEntanglementRuntime};
 use self::tarpit::TarpitGenerator;
 use self::cks::CksEntropy;
 use self::entropy::EntropyAnalyzer;
 
-use crate::error::{WireError, WireResult};
-use blake3::{Hasher, Hash};
-use rand::Rng;
+use crate::error::WireResult;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlaShieldConfig {

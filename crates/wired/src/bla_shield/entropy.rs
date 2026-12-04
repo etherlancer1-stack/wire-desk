@@ -1,10 +1,9 @@
 //! Entropy Analysis
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -33,7 +32,7 @@ impl EntropyAnalyzer {
     }
 
     pub fn analyze_and_inject(&mut self, path: &Path, output_dir: &Path) -> WireResult<EntropyReport> {
-        let data = std::fs::read(path)?; let artifact_hash = blake3::hash(&data).to_hex().to_string();
+        let data = std::fs::read(path)?; let _artifact_hash = blake3::hash(&data).to_hex().to_string();
         let metrics = self.calculate_metrics(&data)?;
         let metrics_path = output_dir.join(format!("{}.bla_entropy.json", path.file_stem().unwrap().to_string_lossy()));
         std::fs::write(&metrics_path, serde_json::to_string_pretty(&metrics)?)?;

@@ -3,7 +3,6 @@
 //! Interactive, usage-based pricing estimation and an ROI calculator for the
 //! sales funnel (roadmap task #85).
 
-use crate::error::{WireError, WireResult};
 use crate::models::PlanTier;
 use serde::{Deserialize, Serialize};
 

@@ -131,7 +131,7 @@ impl BountyManager {
         if let Some(c) = cve {
             s.cve = Some(c.to_string());
         }
-        let result = s.clone();
+        let _result = s.clone();
         drop(subs);
         // Auto-set payout when accepted.
         if status == "accepted" {

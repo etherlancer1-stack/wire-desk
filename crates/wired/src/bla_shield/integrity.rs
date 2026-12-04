@@ -1,13 +1,11 @@
 //! Integrity Coverage and Self-Seal
 
-use crate::error::{WireError, WireResult};
+use crate::error::WireResult;
 use blake3::{Hasher, Hash};
-use rand::Rng;
 use rand_chacha::ChaCha20Rng;
-use rand_core::{SeedableRng, RngCore};
+use rand_core::SeedableRng;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SelfSealReport { pub applied_shields: Vec<String>, pub output_files: Vec<String>, pub artifact_hash: String, pub seed_tag: String, pub expected_digest: String }
@@ -91,7 +89,7 @@ impl IntegrityCoverage {
 
     pub fn apply(&mut self, path: &Path, output_dir: &Path) -> WireResult<IntegrityCoverageReport> {
         let data = std::fs::read(path)?; let artifact_hash = blake3::hash(&data).to_hex().to_string();
-        let mut points = Vec::new(); let mut shields = vec!["integrity-coverage-matrix".into()]; let mut files = Vec::new();
+        let mut points = Vec::new(); let shields = vec!["integrity-coverage-matrix".into()]; let mut files = Vec::new();
         let chunks = 20; let len = data.len();
         for i in 0..chunks {
             let start = (i * len) / chunks; let end = ((i + 1) * len / chunks).min(len);

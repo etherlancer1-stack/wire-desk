@@ -1,22 +1,20 @@
 //! REST API route definitions (specs #201-207, #175-179).
 //! Consistent API envelope (spec #194), request ID propagation (spec #196).
 
-use crate::auth::{Auth, OAuthProviderConfig, OAuthTokenResponse, OAuthUserInfo};
-use crate::config::AppConfig;
+use crate::auth::{Auth, OAuthProviderConfig};
 use crate::error::{ErrorCode, WireError, WireResult};
 use crate::hermes_routes::hermes_router as hermes_routes_router;
 use crate::middleware::AppState;
-use crate::models::{ApiEnvelope, utc_now, NewOAuthAccount, NewOAuthState, NewTenant, NewUser, OAuthAccount, OAuthProvider, OAuthState, User};
+use crate::models::{ApiEnvelope, utc_now, NewTenant, NewUser, OAuthAccount, OAuthProvider, OAuthState, User};
 use axum::{
     extract::{Extension, Path, State, Query},
-    response::{Html, IntoResponse, Json, Redirect},
+    response::{IntoResponse, Json, Redirect},
     routing::{get, post, patch, put, delete},
     Router,
 };
 use chrono::{Duration, Utc};
-use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
@@ -675,7 +673,7 @@ async fn list_oauth_providers(State(state): State<Arc<AppState>>) -> impl IntoRe
 
     match providers {
         Ok(list) => Json(ApiEnvelope::ok(list, crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(vec![], crate::models::new_id())).into_response(),
+        Err(_e) => Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(vec![], crate::models::new_id())).into_response(),
     }
 }
 
@@ -1371,7 +1369,7 @@ pub struct KaliSyncReq { pub force: Option<bool> }
 
 async fn kali_sync(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(_payload): Json<KaliSyncReq>,
 ) -> impl IntoResponse {
     let repo = crate::repository::Repository::new(&state.config.db_path);
@@ -1390,7 +1388,7 @@ async fn kali_sync(
 
 async fn kali_install(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<KaliInstallReq>,
 ) -> impl IntoResponse {
     let repo = crate::repository::Repository::new(&state.config.db_path);
@@ -1404,25 +1402,25 @@ async fn kali_install(
 // ----- ARTEX proxy handlers -----
 
 async fn artex_skills(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     proxy_artex("/api/skills").await
 }
 
 async fn artex_status(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     proxy_artex("/api/health").await
 }
 
 async fn artex_intercept(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     proxy_artex("/api/intercept/status").await
 }
 
 async fn artex_traffic(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     proxy_artex("/api/traffic/status").await
 }
@@ -1431,7 +1429,7 @@ async fn artex_traffic(
 struct ArtexLoadSkillReq { pub skill: String }
 
 async fn artex_load_skill(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<ArtexLoadSkillReq>,
 ) -> impl IntoResponse {
     let artex_path = std::env::var("ARTEX_PATH").unwrap_or_else(|_| "./artex".to_string());
@@ -1475,7 +1473,7 @@ async fn artex_load_skill(
 struct ArtexRunSkillReq { pub skill: String, pub args: Option<String> }
 
 async fn artex_run_skill(
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<ArtexRunSkillReq>,
 ) -> impl IntoResponse {
     let mut args = vec!["hermes".to_string(), "skill".to_string(), "run".to_string(), payload.skill];
@@ -1652,128 +1650,128 @@ async fn proxy_artex_put(path: &str, body: serde_json::Value) -> impl IntoRespon
 // ARTEX Proxy Handlers (all endpoints)
 // ============================================================
 
-async fn artex_health(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/health").await }
-async fn artex_ready(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/ready").await }
-async fn artex_stats(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/stats").await }
-async fn artex_logs(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs").await }
-async fn artex_logs_history(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/history").await }
-async fn artex_logs_stream(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/stream").await }
+async fn artex_health(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/health").await }
+async fn artex_ready(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/ready").await }
+async fn artex_stats(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/stats").await }
+async fn artex_logs(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs").await }
+async fn artex_logs_history(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/history").await }
+async fn artex_logs_stream(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/stream").await }
 
-async fn artex_list_tasks(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/tasks").await }
-async fn artex_create_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks", payload).await }
-async fn artex_get_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}", id)).await }
-async fn artex_task_outcome(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/outcome", id)).await }
-async fn artex_task_lessons(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/lessons", id)).await }
-async fn artex_extract_lessons(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/lessons/extract", id), payload).await }
+async fn artex_list_tasks(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/tasks").await }
+async fn artex_create_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks", payload).await }
+async fn artex_get_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}", id)).await }
+async fn artex_task_outcome(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/outcome", id)).await }
+async fn artex_task_lessons(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/lessons", id)).await }
+async fn artex_extract_lessons(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/lessons/extract", id), payload).await }
 
-async fn artex_list_intercept_rules(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intercept-rules", id)).await }
-async fn artex_create_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules", id), payload).await }
-async fn artex_update_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/intercept-rules/{}", id, rid), payload).await }
-async fn artex_delete_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/intercept-rules/{}", id, rid)).await }
-async fn artex_toggle_intercept_rule(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules/{}/toggle", id, rid), payload).await }
+async fn artex_list_intercept_rules(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intercept-rules", id)).await }
+async fn artex_create_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules", id), payload).await }
+async fn artex_update_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/intercept-rules/{}", id, rid), payload).await }
+async fn artex_delete_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/intercept-rules/{}", id, rid)).await }
+async fn artex_toggle_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules/{}/toggle", id, rid), payload).await }
 
-async fn artex_list_target_pins(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/target-pins", id)).await }
-async fn artex_revoke_target_pin(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, pid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/target-pins/{}/revoke", id, pid), payload).await }
+async fn artex_list_target_pins(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/target-pins", id)).await }
+async fn artex_revoke_target_pin(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, pid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/target-pins/{}/revoke", id, pid), payload).await }
 
-async fn artex_list_credentials(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/credentials", id)).await }
-async fn artex_add_credential(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/credentials", id), payload).await }
-async fn artex_delete_credential(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/credentials/{}", id, cid)).await }
+async fn artex_list_credentials(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/credentials", id)).await }
+async fn artex_add_credential(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/credentials", id), payload).await }
+async fn artex_delete_credential(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/credentials/{}", id, cid)).await }
 
-async fn artex_archive_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/archive", id), payload).await }
+async fn artex_archive_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/archive", id), payload).await }
 
-async fn artex_task_coverage(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage", id)).await }
-async fn artex_task_coverage_graph(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage-graph", id)).await }
+async fn artex_task_coverage(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage", id)).await }
+async fn artex_task_coverage_graph(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage-graph", id)).await }
 
-async fn artex_task_asset_refs(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/asset-refs", id)).await }
-async fn artex_attach_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/assets", id), payload).await }
-async fn artex_detach_asset(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, asset_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/assets/{}", id, asset_id)).await }
+async fn artex_task_asset_refs(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/asset-refs", id)).await }
+async fn artex_attach_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/assets", id), payload).await }
+async fn artex_detach_asset(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, asset_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/assets/{}", id, asset_id)).await }
 
-async fn artex_task_intent_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intent-assets", id)).await }
+async fn artex_task_intent_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intent-assets", id)).await }
 
-async fn artex_task_scope_list(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/scope", id)).await }
-async fn artex_task_scope_add(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/scope", id), payload).await }
-async fn artex_task_scope_delete(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, sid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/scope/{}", id, sid)).await }
+async fn artex_task_scope_list(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/scope", id)).await }
+async fn artex_task_scope_add(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/scope", id), payload).await }
+async fn artex_task_scope_delete(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, sid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/scope/{}", id, sid)).await }
 
-async fn artex_list_goals(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/goals", id)).await }
-async fn artex_add_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/goals", id), payload).await }
-async fn artex_edit_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/goals/{}", id, gid), payload).await }
-async fn artex_delete_goal(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/goals/{}", id, gid)).await }
+async fn artex_list_goals(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/goals", id)).await }
+async fn artex_add_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/goals", id), payload).await }
+async fn artex_edit_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/goals/{}", id, gid), payload).await }
+async fn artex_delete_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/goals/{}", id, gid)).await }
 
-async fn artex_list_constraints(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/constraints", id)).await }
-async fn artex_add_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/constraints", id), payload).await }
-async fn artex_edit_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/constraints/{}", id, cid), payload).await }
-async fn artex_delete_constraint(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/constraints/{}", id, cid)).await }
+async fn artex_list_constraints(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/constraints", id)).await }
+async fn artex_add_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/constraints", id), payload).await }
+async fn artex_edit_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/constraints/{}", id, cid), payload).await }
+async fn artex_delete_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/constraints/{}", id, cid)).await }
 
-async fn artex_control_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/control", id), payload).await }
-async fn artex_retarget_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/retarget", id), payload).await }
-async fn artex_extend_task(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/extend", id), payload).await }
+async fn artex_control_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/control", id), payload).await }
+async fn artex_retarget_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/retarget", id), payload).await }
+async fn artex_extend_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/extend", id), payload).await }
 
-async fn artex_update_task_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/llm", id), payload).await }
-async fn artex_task_llm_resolution(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/llm/resolution", id)).await }
+async fn artex_update_task_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/llm", id), payload).await }
+async fn artex_task_llm_resolution(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/llm/resolution", id)).await }
 
-async fn artex_control_intent(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/control", id, iid), payload).await }
-async fn artex_send_worker_message(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/messages", id, iid), payload).await }
-async fn artex_rerun_intent(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/rerun", id, iid), payload).await }
-async fn artex_rerun_blocked(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/rerun-blocked", id), payload).await }
+async fn artex_control_intent(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/control", id, iid), payload).await }
+async fn artex_send_worker_message(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/messages", id, iid), payload).await }
+async fn artex_rerun_intent(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/rerun", id, iid), payload).await }
+async fn artex_rerun_blocked(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/rerun-blocked", id), payload).await }
 
-async fn artex_list_categories(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-categories").await }
-async fn artex_create_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-categories", payload).await }
-async fn artex_rename_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-categories/{}", id), payload).await }
-async fn artex_delete_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-categories/{}", id)).await }
+async fn artex_list_categories(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-categories").await }
+async fn artex_create_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-categories", payload).await }
+async fn artex_rename_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-categories/{}", id), payload).await }
+async fn artex_delete_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-categories/{}", id)).await }
 
-async fn artex_list_templates(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-templates").await }
-async fn artex_create_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-templates", payload).await }
-async fn artex_update_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-templates/{}", id), payload).await }
-async fn artex_delete_template(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-templates/{}", id)).await }
+async fn artex_list_templates(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-templates").await }
+async fn artex_create_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-templates", payload).await }
+async fn artex_update_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-templates/{}", id), payload).await }
+async fn artex_delete_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-templates/{}", id)).await }
 
-async fn artex_batch_update_category(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/category/batch", payload).await }
-async fn artex_batch_control(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/control/batch", payload).await }
+async fn artex_batch_update_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/category/batch", payload).await }
+async fn artex_batch_control(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/control/batch", payload).await }
 
-async fn artex_list_archives(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-archives").await }
-async fn artex_get_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/task-archives/{}", id)).await }
-async fn artex_restore_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/task-archives/{}/restore", id), payload).await }
-async fn artex_delete_archive(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-archives/{}", id)).await }
+async fn artex_list_archives(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-archives").await }
+async fn artex_get_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/task-archives/{}", id)).await }
+async fn artex_restore_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/task-archives/{}/restore", id), payload).await }
+async fn artex_delete_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-archives/{}", id)).await }
 
-async fn artex_set_active(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/active", payload).await }
+async fn artex_set_active(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/active", payload).await }
 
-async fn artex_get_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/llm").await }
-async fn artex_set_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm", payload).await }
-async fn artex_test_llm(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm/test", payload).await }
+async fn artex_get_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/llm").await }
+async fn artex_set_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm", payload).await }
+async fn artex_test_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm/test", payload).await }
 
-async fn artex_list_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets").await }
-async fn artex_insert_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await }
-async fn artex_delete_assets(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await } // DELETE with body
-async fn artex_asset_counts(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets/counts").await }
+async fn artex_list_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets").await }
+async fn artex_insert_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await }
+async fn artex_delete_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await } // DELETE with body
+async fn artex_asset_counts(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets/counts").await }
 
-async fn artex_list_companies(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/companies").await }
-async fn artex_create_company(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/companies", payload).await }
+async fn artex_list_companies(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/companies").await }
+async fn artex_create_company(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/companies", payload).await }
 
-async fn artex_ws_list(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/workspace/list").await }
-async fn artex_ws_read(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
+async fn artex_ws_list(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/workspace/list").await }
+async fn artex_ws_read(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
     let path = params.get("path").map(|p| format!("/api/workspace/read?path={}", p)).unwrap_or_else(|| "/api/workspace/read".to_string());
     proxy_artex(&path).await 
 }
-async fn artex_ws_write(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/write", payload).await }
-async fn artex_ws_mkdir(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/mkdir", payload).await }
-async fn artex_ws_delete(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/delete", payload).await }
-async fn artex_ws_download(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
+async fn artex_ws_write(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/write", payload).await }
+async fn artex_ws_mkdir(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/mkdir", payload).await }
+async fn artex_ws_delete(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/delete", payload).await }
+async fn artex_ws_download(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
     let path = params.get("path").map(|p| format!("/api/workspace/download?path={}", p)).unwrap_or_else(|| "/api/workspace/download".to_string());
     proxy_artex(&path).await 
 }
-async fn artex_ws_upload(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/upload", payload).await }
+async fn artex_ws_upload(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/upload", payload).await }
 
-async fn artex_auth_status(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/auth/status").await }
-async fn artex_auth_init(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/init", payload).await }
-async fn artex_auth_login(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/login", payload).await }
-async fn artex_auth_change_password(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/change-password", payload).await }
+async fn artex_auth_status(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/auth/status").await }
+async fn artex_auth_init(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/init", payload).await }
+async fn artex_auth_login(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/login", payload).await }
+async fn artex_auth_change_password(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/change-password", payload).await }
 
-async fn artex_side_events(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/side-questions/{}/events", request_id)).await }
-async fn artex_cancel_side_request(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/side-questions/{}/cancel", request_id), payload).await }
+async fn artex_side_events(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/side-questions/{}/events", request_id)).await }
+async fn artex_cancel_side_request(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/side-questions/{}/cancel", request_id), payload).await }
 
-async fn artex_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic", id)).await }
-async fn artex_bind_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/findings/{}/traffic", id), payload).await }
-async fn artex_edit_finding_traffic(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/findings/{}/traffic/{}", id, binding_id), payload).await }
-async fn artex_finding_traffic_body(State(state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic/{}/body", id, binding_id)).await }
+async fn artex_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic", id)).await }
+async fn artex_bind_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/findings/{}/traffic", id), payload).await }
+async fn artex_edit_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/findings/{}/traffic/{}", id, binding_id), payload).await }
+async fn artex_finding_traffic_body(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic/{}/body", id, binding_id)).await }
 
 fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
@@ -1809,7 +1807,7 @@ async fn list_embedded_repos(
 }
 
 async fn add_embedded_repo(
-    State(state): State<Arc<AppState>>,
+    State(_state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<AddEmbeddedRepoReq>,
 ) -> impl IntoResponse {
@@ -1826,7 +1824,7 @@ async fn add_embedded_repo(
 }
 
 async fn remove_embedded_repo(
-    State(state): State<Arc<AppState>>,
+    State(_state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
     Path(name): Path<String>,
 ) -> impl IntoResponse {
@@ -1854,12 +1852,12 @@ async fn tor_status(
     // Test Tor connection via SOCKS5
     let proxy = &state.config.tor_socks5_proxy;
     let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10));
-    let client = match reqwest::Proxy::all(&format!("socks5://{}", proxy)) {
+    let client = match reqwest::Proxy::all(format!("socks5://{}", proxy)) {
         Ok(p) => builder.proxy(p).build(),
         Err(_) => builder.build(),
     };
     
-    let (connected, ip, circuit): (bool, String, Option<String>) = match client {
+    let (connected, ip, _circuit): (bool, String, Option<String>) = match client {
         Ok(c) => {
             match c.get("https://check.torproject.org/api/ip").send().await {
                 Ok(resp) => {
@@ -2117,7 +2115,7 @@ async fn tor_test_proxy(
     let start = std::time::Instant::now();
 
     let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15));
-    let client = match reqwest::Proxy::all(&format!("socks5://{}", proxy)) {
+    let client = match reqwest::Proxy::all(format!("socks5://{}", proxy)) {
         Ok(p) => builder.proxy(p).build(),
         Err(_) => builder.build(),
     };
@@ -2184,7 +2182,7 @@ async fn tor_get_config(
 
 async fn kali_tools(
     State(state): State<Arc<AppState>>,
-    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     let repo = crate::repository::Repository::new(&state.config.db_path);
     let manager = crate::kali::KaliManager::new(repo);
@@ -2604,7 +2602,7 @@ async fn list_credits(
     State(state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
-    let billing = crate::billing_v2::BillingManager::new(&state.config);
+    let _billing = crate::billing_v2::BillingManager::new(&state.config);
     // Return empty list for now
     Json(ApiEnvelope::ok(json!({ "credits": [] }), crate::models::new_id())).into_response()
 }
@@ -2631,7 +2629,7 @@ async fn list_usage(
     State(state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
-    let billing = crate::billing_v2::BillingManager::new(&state.config);
+    let _billing = crate::billing_v2::BillingManager::new(&state.config);
     // Return empty list for now
     Json(ApiEnvelope::ok(json!({ "usage": [] }), crate::models::new_id())).into_response()
 }

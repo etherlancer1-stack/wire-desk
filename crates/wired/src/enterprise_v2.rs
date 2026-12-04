@@ -480,7 +480,7 @@ impl CustomerSuccess {
         let usage = usage.clamp(0.0, 100.0);
         let engagement = engagement.clamp(0.0, 100.0);
         let support = support.clamp(0.0, 100.0);
-        let overall = (usage * 0.5 + engagement * 0.3 + support * 0.2);
+        let overall = usage * 0.5 + engagement * 0.3 + support * 0.2;
         let renewal_risk = if overall >= 70.0 { "low" } else if overall >= 40.0 { "medium" } else { "high" };
         let score = HealthScore {
             tenant_id: tenant_id.to_string(),
