@@ -1169,3 +1169,108 @@ CREATE TABLE IF NOT EXISTS exploit_verifications (
 );
 
 CREATE INDEX IF NOT EXISTS idx_exploit_verifications_tenant ON exploit_verifications(tenant_id, verified_at);
+
+-- ============================================================
+-- Prompt lab tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS prompt_revisions (
+    id TEXT PRIMARY KEY,
+    prompt_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    template TEXT NOT NULL,
+    model TEXT,
+    params_json TEXT NOT NULL DEFAULT '{}',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_prompt_revisions_prompt ON prompt_revisions(prompt_id, version);
+
+CREATE TABLE IF NOT EXISTS prompt_variants (
+    id TEXT PRIMARY KEY,
+    experiment_id TEXT NOT NULL,
+    revision_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    weight REAL NOT NULL DEFAULT 0.5,
+    runs INTEGER NOT NULL DEFAULT 0,
+    quality_sum REAL NOT NULL DEFAULT 0.0
+);
+
+CREATE INDEX IF NOT EXISTS idx_prompt_variants_experiment ON prompt_variants(experiment_id);
+
+-- ============================================================
+-- Code generation tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS repo_contexts (
+    id TEXT PRIMARY KEY,
+    repo TEXT NOT NULL,
+    files_json TEXT NOT NULL DEFAULT '[]',
+    languages_json TEXT NOT NULL DEFAULT '[]',
+    architecture_summary TEXT NOT NULL DEFAULT '',
+    entry_points_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+
+-- ============================================================
+-- Profiling & debugging tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS profile_samples (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    span TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0.0,
+    timestamp TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_profile_samples_run ON profile_samples(run_id);
+
+CREATE TABLE IF NOT EXISTS breakpoints (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    location TEXT NOT NULL,
+    condition TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    hit_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS debug_snapshots (
+    id TEXT PRIMARY KEY,
+    breakpoint_id TEXT NOT NULL,
+    variables_json TEXT NOT NULL DEFAULT '{}',
+    call_stack_json TEXT NOT NULL DEFAULT '[]',
+    captured_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_dependencies (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    ecosystem TEXT NOT NULL,
+    constraint TEXT NOT NULL DEFAULT ''
+);
+
+-- ============================================================
+-- Multimodal & workspace tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    root_path TEXT NOT NULL,
+    cpu_limit_pct INTEGER NOT NULL DEFAULT 50,
+    memory_limit_mb INTEGER NOT NULL DEFAULT 512,
+    disk_limit_mb INTEGER NOT NULL DEFAULT 1024,
+    network_policy TEXT NOT NULL DEFAULT 'deny_all',
+    allowed_hosts_json TEXT NOT NULL DEFAULT '[]',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_workspaces_tenant ON workspaces(tenant_id, agent_id);

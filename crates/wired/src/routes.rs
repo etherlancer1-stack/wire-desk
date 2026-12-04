@@ -328,6 +328,33 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/pentest/runs/:id/advance", post(pentest_advance))
         .route("/api/v1/exploit/verify", post(exploit_verify))
         .route("/api/v1/exploit/verifications", get(exploit_list))
+        // Prompt lab routes
+        .route("/api/v1/prompt-lab/revisions", get(prompt_revisions).post(prompt_commit))
+        .route("/api/v1/prompt-lab/experiment", post(prompt_experiment))
+        .route("/api/v1/prompt-lab/pick", get(prompt_pick))
+        .route("/api/v1/prompt-lab/quality", post(prompt_quality))
+        .route("/api/v1/prompt-lab/results", get(prompt_results))
+        .route("/api/v1/prompt-lab/validate", post(prompt_validate))
+        .route("/api/v1/prompt-lab/mock", post(prompt_mock))
+        // Code generation routes
+        .route("/api/v1/codegen/index", post(codegen_index))
+        .route("/api/v1/codegen/generate", post(codegen_generate))
+        .route("/api/v1/codegen/docs", post(codegen_docs))
+        .route("/api/v1/codegen/contexts", get(codegen_contexts))
+        // Profiling & debugging routes
+        .route("/api/v1/profiling/record", post(profiling_record))
+        .route("/api/v1/profiling/report", get(profiling_report))
+        .route("/api/v1/debug/breakpoints", get(debug_breakpoints).post(debug_set_breakpoint))
+        .route("/api/v1/debug/capture", post(debug_capture))
+        .route("/api/v1/debug/snapshots", get(debug_snapshots))
+        .route("/api/v1/deps/manifest", post(deps_set_manifest))
+        .route("/api/v1/deps/resolve", get(deps_resolve))
+        // Multimodal & workspace routes
+        .route("/api/v1/multimodal/process", post(multimodal_process))
+        .route("/api/v1/workspaces", get(workspaces_list).post(workspaces_create))
+        .route("/api/v1/workspaces/:id", get(workspaces_get).delete(workspaces_destroy))
+        .route("/api/v1/workspaces/:id/allow-host", post(workspaces_allow_host))
+        .route("/api/v1/workspaces/:id/host-allowed", get(workspaces_host_allowed))
         // Static file serving for frontend (must be last for catch-all)
         .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
         .with_state(state)
@@ -4250,5 +4277,394 @@ async fn exploit_list(
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let verifications = mgr.list(tenant_id).await;
     Json(ApiEnvelope::ok(json!({ "verifications": verifications }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Prompt lab handlers
+// ============================================================
+
+async fn prompt_revisions(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let prompt_id = params.get("prompt_id").map(|s| s.as_str()).unwrap_or("");
+    let revisions = lab.revisions(prompt_id).await;
+    Json(ApiEnvelope::ok(json!({ "revisions": revisions }), crate::models::new_id())).into_response()
+}
+
+async fn prompt_commit(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let prompt_id = payload["prompt_id"].as_str().unwrap_or("");
+    let template = payload["template"].as_str().unwrap_or("");
+    let model = payload["model"].as_str();
+    let note = payload["note"].as_str().unwrap_or("");
+    match lab.commit(prompt_id, template, model, note).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "revision": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn prompt_experiment(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let experiment_id = payload["experiment_id"].as_str().unwrap_or("");
+    let revision_a = payload["revision_a"].as_str().unwrap_or("");
+    let revision_b = payload["revision_b"].as_str().unwrap_or("");
+    let split = payload["split"].as_f64().unwrap_or(0.5) as f32;
+    match lab.create_experiment(experiment_id, revision_a, revision_b, split).await {
+        Ok(v) => Json(ApiEnvelope::ok(json!({ "variants": v }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn prompt_pick(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let experiment_id = params.get("experiment_id").map(|s| s.as_str()).unwrap_or("");
+    let roll = params.get("roll").and_then(|s| s.parse().ok()).unwrap_or(0.5);
+    match lab.pick(experiment_id, roll).await {
+        Some(v) => Json(ApiEnvelope::ok(json!({ "variant": v }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No variants".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn prompt_quality(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let variant_id = payload["variant_id"].as_str().unwrap_or("");
+    let quality = payload["quality"].as_f64().unwrap_or(0.0) as f32;
+    match lab.record_quality(variant_id, quality).await {
+        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn prompt_results(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let lab = crate::prompt_lab::PromptLab::new();
+    let experiment_id = params.get("experiment_id").map(|s| s.as_str()).unwrap_or("");
+    let result = lab.results(experiment_id).await;
+    Json(ApiEnvelope::ok(json!({ "result": result }), crate::models::new_id())).into_response()
+}
+
+async fn prompt_validate(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let schema: crate::prompt_lab::JsonSchema = match serde_json::from_value(payload["schema"].clone()) {
+        Ok(s) => s,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid schema: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    let value = &payload["value"];
+    let errors = crate::prompt_lab::validate(&schema, value);
+    Json(ApiEnvelope::ok(json!({ "valid": errors.is_empty(), "errors": errors }), crate::models::new_id())).into_response()
+}
+
+async fn prompt_mock(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let provider = crate::prompt_lab::MockProvider::new();
+    let input = payload["input"].as_str().unwrap_or("");
+    let resp = provider.complete(input);
+    Json(ApiEnvelope::ok(json!({ "response": resp }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Code generation handlers
+// ============================================================
+
+async fn codegen_index(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let engine = crate::codegen::CodeGenEngine::new(&state.config);
+    let repo = payload["repo"].as_str().unwrap_or("");
+    let files: Vec<crate::codegen::RepoFile> = payload["files"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    match engine.index_repo(repo, files).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "context": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn codegen_generate(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let engine = crate::codegen::CodeGenEngine::new(&state.config);
+    let description = payload["description"].as_str().unwrap_or("");
+    let language = payload["language"].as_str().unwrap_or("");
+    let context_id = payload["context_id"].as_str();
+    match engine.generate(description, language, context_id).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn codegen_docs(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let engine = crate::codegen::CodeGenEngine::default();
+    let repo = payload["repo"].as_str().unwrap_or("");
+    let symbols: Vec<crate::codegen::DocEntry> = payload["symbols"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    match engine.generate_docs(repo, symbols).await {
+        Ok(d) => Json(ApiEnvelope::ok(json!({ "docs": d }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn codegen_contexts(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let engine = crate::codegen::CodeGenEngine::new(&state.config);
+    let contexts = engine.list_contexts().await;
+    Json(ApiEnvelope::ok(json!({ "contexts": contexts }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Profiling & debugging handlers
+// ============================================================
+
+async fn profiling_record(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let profiler = crate::profiling::Profiler::new();
+    let sample: crate::profiling::ProfileSample = match serde_json::from_value(payload) {
+        Ok(s) => s,
+        Err(e) => return Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid sample: {}", e), details: None }, crate::models::new_id())).into_response(),
+    };
+    match profiler.record(sample).await {
+        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn profiling_report(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let profiler = crate::profiling::Profiler::new();
+    let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
+    let report = profiler.report(run_id).await;
+    Json(ApiEnvelope::ok(json!({ "report": report }), crate::models::new_id())).into_response()
+}
+
+async fn debug_breakpoints(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let dbg = crate::profiling::Debugger::new();
+    let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
+    let bps = dbg.breakpoints(run_id).await;
+    Json(ApiEnvelope::ok(json!({ "breakpoints": bps }), crate::models::new_id())).into_response()
+}
+
+async fn debug_set_breakpoint(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let dbg = crate::profiling::Debugger::new();
+    let run_id = payload["run_id"].as_str().unwrap_or("");
+    let location = payload["location"].as_str().unwrap_or("");
+    let condition = payload["condition"].as_str();
+    match dbg.set_breakpoint(run_id, location, condition).await {
+        Ok(b) => Json(ApiEnvelope::ok(json!({ "breakpoint": b }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn debug_capture(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let dbg = crate::profiling::Debugger::new();
+    let breakpoint_id = payload["breakpoint_id"].as_str().unwrap_or("");
+    let variables: HashMap<String, String> = payload["variables"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let call_stack: Vec<String> = payload["call_stack"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    match dbg.capture(breakpoint_id, variables, call_stack).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "snapshot": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn debug_snapshots(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let dbg = crate::profiling::Debugger::new();
+    let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
+    let snaps = dbg.snapshots(run_id).await;
+    Json(ApiEnvelope::ok(json!({ "snapshots": snaps }), crate::models::new_id())).into_response()
+}
+
+async fn deps_set_manifest(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let dm = crate::profiling::DependencyManager::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let deps: Vec<crate::profiling::Dependency> = payload["dependencies"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    match dm.set_manifest(agent_id, deps).await {
+        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn deps_resolve(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let dm = crate::profiling::DependencyManager::new();
+    let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
+    let res = dm.resolve(agent_id).await;
+    let install = crate::profiling::DependencyManager::install_command(&res.resolved);
+    Json(ApiEnvelope::ok(json!({ "resolution": res, "install_command": install }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Multimodal & workspace handlers
+// ============================================================
+
+async fn multimodal_process(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let proc = crate::multimodal::MultiModalProcessor::new();
+    let parts: Vec<crate::multimodal::ContentPart> = payload["parts"]
+        .as_array()
+        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    match proc.process(parts).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn workspaces_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let workspaces = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "workspaces": workspaces }), crate::models::new_id())).into_response()
+}
+
+async fn workspaces_create(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let cpu = payload["cpu_limit_pct"].as_u64().unwrap_or(50) as u32;
+    let mem = payload["memory_limit_mb"].as_u64().unwrap_or(512);
+    let disk = payload["disk_limit_mb"].as_u64().unwrap_or(1024);
+    let policy = match payload["network_policy"].as_str().unwrap_or("deny_all") {
+        "allow_all" => crate::multimodal::NetworkPolicy::AllowAll,
+        "allow_listed" => crate::multimodal::NetworkPolicy::AllowListed,
+        _ => crate::multimodal::NetworkPolicy::DenyAll,
+    };
+    match mgr.create(agent_id, tenant_id, cpu, mem, disk, policy).await {
+        Ok(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn workspaces_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    match mgr.get(&id).await {
+        Some(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Workspace not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn workspaces_destroy(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    let removed = mgr.destroy(&id).await;
+    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+}
+
+async fn workspaces_allow_host(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    let host = payload["host"].as_str().unwrap_or("");
+    match mgr.allow_host(&id, host).await {
+        Ok(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn workspaces_host_allowed(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::multimodal::WorkspaceManager::new();
+    let host = params.get("host").map(|s| s.as_str()).unwrap_or("");
+    let allowed = mgr.is_host_allowed(&id, host).await;
+    Json(ApiEnvelope::ok(json!({ "allowed": allowed }), crate::models::new_id())).into_response()
 }
 

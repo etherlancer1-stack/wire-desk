@@ -5619,6 +5619,15 @@ function renderDeploySection(container) {
         </h3>
         <div class="wire-deploy__grid" id="secopsGrid"></div>
       </section>
+
+      <!-- Developer Tools Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          Developer Tools
+        </h3>
+        <div class="wire-deploy__grid" id="devtoolsGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5651,6 +5660,7 @@ function renderDeploySection(container) {
   renderGatewayPanel();
   renderCollabPanel();
   renderSecOpsPanel();
+  renderDevToolsPanel();
   renderServices();
   checkAllReposStatus();
   // Update periodically
@@ -8584,6 +8594,101 @@ async function secopsAsm() {
       const s = data.data.summary;
       $('#modalTitle').textContent = 'Attack Surface';
       $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Total assets: <strong>${s.total_assets}</strong><br>Shadow IT: <strong>${s.shadow_it}</strong><br>Public exposure: <strong>${s.public_exposure}</strong><br>Avg risk: <strong>${s.avg_risk_score.toFixed(1)}</strong></div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Developer Tools Panel
+// ============================================================
+
+async function renderDevToolsPanel() {
+  const grid = $('#devtoolsGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span class="wire-service-card__name">Developer Tools</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>READY</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">Prompt versioning & A/B testing. JSON schema validation. Mock provider for offline dev. Code generation with repo understanding. Documentation generator. Performance profiler & debugging. Dependency manager. Multi-modal processing. Workspace isolation.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="devtoolsPromptLab()">Prompt Lab</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="devtoolsCodegen()">Code Gen</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="devtoolsProfiler()">Profiler</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="devtoolsWorkspaces()">Workspaces</button>
+      </div>
+    </article>`;
+}
+
+async function devtoolsPromptLab() {
+  const promptId = prompt('Prompt ID:', 'p1');
+  if (!promptId) return;
+  try {
+    const res = await fetch(`/api/v1/prompt-lab/revisions?prompt_id=${encodeURIComponent(promptId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const revs = data.data.revisions || [];
+      $('#modalTitle').textContent = 'Prompt Revisions';
+      $('#modalBody').innerHTML = revs.length ? revs.map(r => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>v${r.version}</strong> — ${escapeHtml(r.note)}<br><code style="font-size:10px;">${escapeHtml(r.template.slice(0, 120))}</code></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No revisions. POST to /api/v1/prompt-lab/revisions.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function devtoolsCodegen() {
+  const desc = prompt('Describe the code to generate:');
+  if (!desc) return;
+  const lang = prompt('Language:', 'rust') || 'rust';
+  try {
+    showToast('Generating code...', 'info');
+    const res = await fetch('/api/v1/codegen/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ description: desc, language: lang }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      const r = data.data.result;
+      $('#modalTitle').textContent = 'Generated Code';
+      $('#modalBody').innerHTML = `<p style="font-size:12px;margin-bottom:8px;">${escapeHtml(r.explanation)}</p><pre style="font-size:11px;padding:10px;background:var(--surface-1);border-radius:4px;overflow:auto;max-height:300px;"><code>${escapeHtml(r.code)}</code></pre><div style="font-size:10px;color:var(--text-muted);margin-top:8px;">Tokens: ${r.tokens_used} | Cost: $${r.cost_usd.toFixed(6)}</div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    } else { showToast(`Error: ${data.error?.message}`, 'error'); }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function devtoolsProfiler() {
+  const runId = prompt('Run ID:', 'r1');
+  if (!runId) return;
+  try {
+    const res = await fetch(`/api/v1/profiling/report?run_id=${encodeURIComponent(runId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const r = data.data.report;
+      $('#modalTitle').textContent = 'Profile Report';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Total: <strong>${r.total_ms} ms</strong> | Cost: <strong>$${r.total_cost_usd.toFixed(4)}</strong><br>Bottlenecks: <strong>${(r.bottlenecks || []).map(escapeHtml).join(', ') || 'none'}</strong><br><br>${(r.spans || []).map(s => `<div style="padding:4px;border-bottom:1px solid var(--border-1);">${escapeHtml(s.span)} — ${s.count}x, avg ${s.avg_ms}ms, max ${s.max_ms}ms</div>`).join('')}</div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function devtoolsWorkspaces() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/workspaces?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const ws = data.data.workspaces || [];
+      $('#modalTitle').textContent = 'Isolated Workspaces';
+      $('#modalBody').innerHTML = ws.length ? ws.map(w => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(w.agent_id)}</strong> — ${escapeHtml(w.network_policy)}<br><span style="font-size:10px;color:var(--text-muted);">CPU ${w.cpu_limit_pct}% | Mem ${w.memory_limit_mb}MB | Disk ${w.disk_limit_mb}MB</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No workspaces. POST to /api/v1/workspaces.</div>';
       $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
       openModal();
     }
