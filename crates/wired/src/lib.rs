@@ -51,6 +51,8 @@ pub mod prompt_lab;
 pub mod queue;
 pub mod rate_limit;
 pub mod redteam;
+pub mod repo_catalog;
+pub mod repo_harness;
 pub mod report;
 pub mod repository;
 pub mod router;

@@ -27,6 +27,8 @@ pub struct AppState {
     /// OAuth client secrets cached at startup (provider_id -> client_secret).
     /// Never read from env at request time.
     pub oauth_client_secrets: std::sync::Arc<std::collections::HashMap<String, String>>,
+    /// Repo catalog & clone harness (250+ embedded repositories).
+    pub repo_harness: Arc<crate::repo_harness::RepoHarness>,
 }
 
 /// Request ID + logging middleware (specs #41, #196).

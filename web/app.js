@@ -5497,6 +5497,34 @@ function renderDeploySection(container) {
         <div class="wire-deploy__grid" id="embeddedReposGrid"></div>
       </section>
 
+      <!-- Repo Catalog Panel (250+ curated repos re-coded as features) -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 4v16"/></svg>
+          Repo Catalog &amp; Feature Harness
+          <span class="wire-badge" id="repoCatalogCount" style="font-size:10px;background:var(--surface-2);border:1px solid var(--border-1);">250+</span>
+        </h3>
+        <div class="wire-deploy__grid" id="repoCatalogGrid"></div>
+      </section>
+
+      <!-- AI Category Overview -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+          AI Capability Categories
+        </h3>
+        <div class="wire-deploy__grid" id="aiCategoryGrid"></div>
+      </section>
+
+      <!-- Security Category Overview -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Security Capability Categories
+        </h3>
+        <div class="wire-deploy__grid" id="securityCategoryGrid"></div>
+      </section>
+
       <!-- Tor Network Panel -->
       <section class="wire-deploy__section" style="margin-bottom:24px;">
         <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
@@ -6924,6 +6952,140 @@ function removeEmbeddedRepo(name) {
   if (confirm(`Remove embedded repository "${name}"?`)) {
     showToast('Repository removed (requires backend persistence)', 'info');
     // In a real implementation, this would call an API to remove the repo
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Repo Catalog & Feature Harness panels (250+ curated open-source repos,
+// each re-coded as a native wire-desk feature).
+// ---------------------------------------------------------------------------
+async function renderCloneAllReposPanel() {
+  const grid = $('#repoCatalogGrid');
+  if (!grid) return;
+  grid.innerHTML = `<article class="wire-service-card" style="grid-column: 1 / -1;"><p style="font-size:12px;color:var(--text-secondary);">Loading repo catalog…</p></article>`;
+  try {
+    const [statsResp, listResp] = await Promise.all([
+      api.request('GET', '/api/v1/repos/catalog/stats'),
+      api.request('GET', '/api/v1/repos/catalog'),
+    ]);
+    const stats = statsResp?.data || {};
+    const repos = listResp?.data?.repos || [];
+    window.repoCatalog = repos;
+    const countEl = $('#repoCatalogCount');
+    if (countEl) countEl.textContent = `${stats.total ?? repos.length} repos`;
+    const byState = stats.by_state || {};
+    const summary = Object.entries(byState)
+      .map(([k, v]) => `<span class="wire-badge" style="font-size:9px;background:var(--surface-2);border:1px solid var(--border-1);">${escapeHtml(k)}: ${v}</span>`)
+      .join(' ');
+    const cards = repos.slice(0, 60).map((r) => `
+      <article class="wire-service-card">
+        <div class="wire-service-card__header">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span class="wire-service-card__name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.name)}</span>
+          </div>
+          <div class="wire-service-card__status">
+            <span class="wire-service-card__status-dot" style="background:${r.state === 'scaffolded' ? '#22c55e' : r.state === 'failed' ? '#ef4444' : '#eab308'}"></span>
+            ${escapeHtml(String(r.state || '').toUpperCase())}
+          </div>
+        </div>
+        <p style="font-size:11px;color:var(--text-secondary);margin-bottom:4px;">${escapeHtml(r.category)} · ${escapeHtml(r.lang)}</p>
+        <p style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">${escapeHtml(r.feature_module)}</p>
+        <div class="wire-service-card__actions">
+          <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="repoEnqueue('${escapeHtml(r.id)}')">Queue Clone</button>
+          <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="repoScaffold('${escapeHtml(r.id)}')">Scaffold</button>
+        </div>
+      </article>
+    `).join('');
+    grid.innerHTML = `
+      <article class="wire-service-card" style="grid-column: 1 / -1;">
+        <div class="wire-service-card__header">
+          <span class="wire-service-card__name">Catalog Summary</span>
+          <div class="wire-service-card__actions">
+            <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="repoCloneAll()">Show All Clone Commands</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${summary}</div>
+        <p style="font-size:11px;color:var(--text-muted);margin-top:8px;">Base dir: ${escapeHtml(stats.base_dir || 'embedded-repos')} · Concurrency: ${stats.max_concurrent ?? 4}</p>
+      </article>
+      ${cards || `<article class="wire-service-card" style="grid-column: 1 / -1;"><p style="font-size:12px;color:var(--text-secondary);">No repositories in catalog.</p></article>`}
+    `;
+  } catch (err) {
+    grid.innerHTML = `<article class="wire-service-card" style="grid-column: 1 / -1;"><p style="font-size:12px;color:var(--danger,#ef4444);">Failed to load repo catalog: ${escapeHtml(err.message || String(err))}</p></article>`;
+  }
+}
+
+async function repoEnqueue(id) {
+  try {
+    const resp = await api.request('POST', `/api/v1/repos/catalog/${encodeURIComponent(id)}/enqueue`);
+    showToast(`Queued ${resp?.data?.repo?.name || id} for cloning`, 'success');
+    renderCloneAllReposPanel();
+  } catch (err) {
+    showToast(`Queue failed: ${err.message || err}`, 'error');
+  }
+}
+
+async function repoScaffold(id) {
+  try {
+    await api.request('POST', `/api/v1/repos/catalog/${encodeURIComponent(id)}/scaffold`);
+    showToast('Feature scaffold generated', 'success');
+    renderCloneAllReposPanel();
+  } catch (err) {
+    showToast(`Scaffold failed: ${err.message || err}`, 'error');
+  }
+}
+
+async function repoCloneAll() {
+  try {
+    const resp = await api.request('GET', '/api/v1/repos/clone-all');
+    const cmds = resp?.data?.commands || [];
+    $('#modalTitle').textContent = `Clone All Repositories (${cmds.length})`;
+    $('#modalBody').innerHTML = `<pre style="font-family:var(--font-mono);font-size:11px;white-space:pre-wrap;max-height:50vh;overflow:auto;">${escapeHtml(cmds.join('\n'))}</pre>`;
+    $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+    openModal();
+  } catch (err) {
+    showToast(`Failed to build clone commands: ${err.message || err}`, 'error');
+  }
+}
+
+async function renderAICategoryPanel() {
+  const grid = $('#aiCategoryGrid');
+  if (!grid) return;
+  try {
+    const resp = await api.request('GET', '/api/v1/repos/catalog/stats');
+    const cats = (resp?.data?.by_category || []).filter((c) =>
+      ['orchestration', 'inference', 'rag_memory', 'mcp_browser', 'frontend'].includes(c.category));
+    grid.innerHTML = cats.map((c) => `
+      <article class="wire-service-card">
+        <div class="wire-service-card__header">
+          <span class="wire-service-card__name">${escapeHtml(c.label)}</span>
+          <span class="wire-badge" style="font-size:10px;">${c.count}</span>
+        </div>
+        <p style="font-size:11px;color:var(--text-muted);margin-top:6px;">${escapeHtml(c.category)}</p>
+      </article>
+    `).join('') || `<article class="wire-service-card"><p style="font-size:12px;color:var(--text-secondary);">No AI categories.</p></article>`;
+  } catch (err) {
+    grid.innerHTML = `<article class="wire-service-card"><p style="font-size:12px;color:var(--danger,#ef4444);">Failed to load categories.</p></article>`;
+  }
+}
+
+async function renderSecurityCategoryPanel() {
+  const grid = $('#securityCategoryGrid');
+  if (!grid) return;
+  try {
+    const resp = await api.request('GET', '/api/v1/repos/catalog/stats');
+    const cats = (resp?.data?.by_category || []).filter((c) =>
+      ['sandbox', 'guardrails', 'auth_crypto', 'rust_core'].includes(c.category));
+    grid.innerHTML = cats.map((c) => `
+      <article class="wire-service-card">
+        <div class="wire-service-card__header">
+          <span class="wire-service-card__name">${escapeHtml(c.label)}</span>
+          <span class="wire-badge" style="font-size:10px;">${c.count}</span>
+        </div>
+        <p style="font-size:11px;color:var(--text-muted);margin-top:6px;">${escapeHtml(c.category)}</p>
+      </article>
+    `).join('') || `<article class="wire-service-card"><p style="font-size:12px;color:var(--text-secondary);">No security categories.</p></article>`;
+  } catch (err) {
+    grid.innerHTML = `<article class="wire-service-card"><p style="font-size:12px;color:var(--danger,#ef4444);">Failed to load categories.</p></article>`;
   }
 }
 

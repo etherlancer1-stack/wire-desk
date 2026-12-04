@@ -1590,3 +1590,25 @@ CREATE TABLE IF NOT EXISTS bounty_submissions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bounty_submissions_program ON bounty_submissions(program_id, status);
+
+-- Repo catalog & clone harness: 250+ embedded open-source repositories
+-- re-coded as native wire-desk features. State tracks the clone lifecycle.
+CREATE TABLE IF NOT EXISTS repo_catalog (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    category TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    feature_module TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'catalogued',
+    local_path TEXT,
+    error TEXT,
+    cloned_at TEXT,
+    scaffolded_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_repo_catalog_category ON repo_catalog(category, state);
+CREATE INDEX IF NOT EXISTS idx_repo_catalog_state ON repo_catalog(state);

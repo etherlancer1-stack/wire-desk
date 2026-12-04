@@ -386,6 +386,13 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/ecosystem/channels/:channel", get(ecosystem_get))
         .route("/api/v1/ecosystem/channels/:channel/publish", post(ecosystem_publish))
         .route("/api/v1/ecosystem/terraform-snippet", get(ecosystem_terraform))
+        // Repo catalog & harness routes
+        .route("/api/v1/repos/catalog", get(repo_catalog_list))
+        .route("/api/v1/repos/catalog/stats", get(repo_catalog_stats))
+        .route("/api/v1/repos/catalog/:id", get(repo_catalog_get))
+        .route("/api/v1/repos/catalog/:id/enqueue", post(repo_enqueue))
+        .route("/api/v1/repos/catalog/:id/scaffold", post(repo_scaffold))
+        .route("/api/v1/repos/clone-all", get(repo_clone_all))
         // Red team & attack simulation routes
         .route("/api/v1/redteam/exercises", get(redteam_list).post(redteam_start))
         .route("/api/v1/redteam/exercises/:id", get(redteam_get))
@@ -5693,3 +5700,137 @@ async fn bounty_pay(
     }
 }
 
+
+// ============================================================================
+// Repo Catalog & Harness handlers
+// ============================================================================
+
+async fn repo_catalog_list(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> impl IntoResponse {
+    let category = params.get("category").map(|s| s.as_str());
+    let records = state.repo_harness.list(category).await;
+    Json(ApiEnvelope::ok(
+        json!({ "repos": records, "count": records.len() }),
+        crate::models::new_id(),
+    ))
+    .into_response()
+}
+
+async fn repo_catalog_stats(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let all = state.repo_harness.list(None).await;
+    let catalog = crate::repo_catalog::build_catalog();
+    let stats = crate::repo_catalog::stats(&catalog);
+    let by_state = {
+        let mut m: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for r in &all {
+            *m.entry(r.state.as_str()).or_insert(0) += 1;
+        }
+        m
+    };
+    Json(ApiEnvelope::ok(
+        json!({
+            "total": stats.total,
+            "by_category": stats.by_category,
+            "by_lang": stats.by_lang,
+            "by_state": by_state,
+            "base_dir": state.repo_harness.base_dir().display().to_string(),
+            "max_concurrent": state.repo_harness.max_concurrent(),
+        }),
+        crate::models::new_id(),
+    ))
+    .into_response()
+}
+
+async fn repo_catalog_get(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.repo_harness.get(&id).await {
+        Some(rec) => {
+            let scaffold = state.repo_harness.scaffold(&rec);
+            Json(ApiEnvelope::ok(
+                json!({ "repo": rec, "scaffold": scaffold }),
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
+        None => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: format!("repo '{}' not found", id),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
+    }
+}
+
+async fn repo_enqueue(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.repo_harness.enqueue(&id).await {
+        Ok(rec) => Json(ApiEnvelope::ok(
+            json!({ "repo": rec, "clone_command": state.repo_harness.clone_command(&rec) }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
+    }
+}
+
+async fn repo_scaffold(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.repo_harness.get(&id).await {
+        Some(rec) => {
+            let scaffold = state.repo_harness.scaffold(&rec);
+            let _ = state.repo_harness.mark_scaffolded(&id).await;
+            Json(ApiEnvelope::ok(
+                json!({ "scaffold": scaffold }),
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
+        None => Json(ApiEnvelope::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: format!("repo '{}' not found", id),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
+    }
+}
+
+async fn repo_clone_all(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let cmds = crate::repo_harness::all_clone_commands(&state.repo_harness);
+    Json(ApiEnvelope::ok(
+        json!({ "count": cmds.len(), "commands": cmds }),
+        crate::models::new_id(),
+    ))
+    .into_response()
+}

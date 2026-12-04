@@ -229,6 +229,7 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
         db_pool,
         config: config.clone(),
         oauth_client_secrets,
+        repo_harness: Arc::new(wired::repo_harness::RepoHarness::new()),
     });
 
     // Step 6: Start HTTP server + worker loop (spec #46).
