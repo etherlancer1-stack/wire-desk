@@ -120,7 +120,7 @@ impl AgentCiCd {
             ];
 
             let req = LlmRequest {
-                model: self.config.model_fast.clone().unwrap_or_else(|| "deepseek-chat".into()),
+                model: self.config.model_fast.clone(),
                 messages,
                 temperature: Some(0.7),
                 max_tokens: Some(tc.max_tokens),
@@ -332,13 +332,13 @@ impl AgentPlayground {
             content: message.to_string(),
         });
 
-        let messages = vec![
+        let mut messages = vec![
             ChatMessage { role: "system".into(), content: session.system_prompt.clone() },
-            ...session.messages.clone(),
         ];
+        messages.extend(session.messages.clone());
 
         let req = LlmRequest {
-            model: self.config.model_fast.clone().unwrap_or_else(|| "deepseek-chat".into()),
+            model: self.config.model_fast.clone(),
             messages,
             temperature: Some(0.7),
             max_tokens: Some(4096),

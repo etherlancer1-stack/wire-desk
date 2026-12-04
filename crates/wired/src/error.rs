@@ -53,6 +53,7 @@ pub enum ErrorCode {
     RateLimited,
     InternalError,
     PaymentRequired,
+    UpstreamError,
 }
 
 impl ErrorCode {
@@ -67,6 +68,7 @@ impl ErrorCode {
             ErrorCode::RateLimited => "RATE_LIMITED",
             ErrorCode::InternalError => "INTERNAL_ERROR",
             ErrorCode::PaymentRequired => "PAYMENT_REQUIRED",
+            ErrorCode::UpstreamError => "UPSTREAM_ERROR",
         }
     }
 }

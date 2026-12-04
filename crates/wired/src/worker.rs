@@ -38,9 +38,10 @@ impl Worker {
         let scope_allowlist = ScopeAllowlist::default();
         let queue = Queue::new(db_path, config.job_lease_ttl_seconds);
         let agent_engine = AgentEngine::new(config.clone(), repo.clone());
-        let offensive_agent = OffensiveAgent::new(config.clone(), repo.clone());
-        let webhook_dispatcher = WebhookDispatcher::new(config.clone(), repo.clone());
-        let report_generator = ReportGenerator::new(config.clone(), repo.clone());
+        let kali = crate::kali::KaliManager::new(repo.clone());
+        let offensive_agent = OffensiveAgent::new(repo.clone(), kali, scope_allowlist.clone());
+        let webhook_dispatcher = WebhookDispatcher::new(repo.clone());
+        let report_generator = ReportGenerator::new(repo.clone());
         Ok(Self {
             config: config.clone(),
             queue,
@@ -162,36 +163,15 @@ impl Worker {
         let target = payload.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let workspace_id = payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
         let scan_type = payload.get("scan_type").and_then(|v| v.as_str()).unwrap_or("passive_recon").to_string();
-        let scan = self.repo.create_security_scan(&job.tenant_id, &crate::models::NewSecurityScan {
-            target: target.clone(),
-            workspace_id,
-            scan_type: scan_type.clone(),
-        })?;
-
-        // Validate target against scope allowlist
-        if !self.scope_allowlist.is_allowed(&target) {
-            let _ = self.repo.update_security_scan_status(&scan.id, "failed", 0, 0, 0);
-            return Err(crate::error::WireError::Validation(format!("target '{}' not in scope allowlist", target)));
-        }
-
-        // Dispatch to OffensiveAgent based on scan type
-        let result = match scan_type.as_str() {
-            "passive_recon" => self.offensive_agent.run_passive_recon(&scan, &target).await,
-            "active_scan" => self.offensive_agent.run_active_scan(&scan, &target).await,
-            "vuln_scan" => self.offensive_agent.run_vuln_scan(&scan, &target).await,
-            "full_audit" => self.offensive_agent.run_full_audit(&scan, &target).await,
-            other => Err(crate::error::WireError::Validation(format!("unknown scan type: {}", other))),
-        };
+        // OffensiveAgent::run performs scope/SSRF validation, creates the scan
+        // record, runs the selected tools, parses findings, and updates status.
+        let result = self
+            .offensive_agent
+            .run(&target, &scan_type, &workspace_id, &job.tenant_id);
 
         match result {
-            Ok(_) => {
-                let _ = self.repo.update_security_scan_status(&scan.id, "completed", 0, 0, 0);
-                Ok(())
-            }
-            Err(e) => {
-                let _ = self.repo.update_security_scan_status(&scan.id, "failed", 0, 0, 0);
-                Err(e)
-            }
+            Ok(_) => Ok(()),
+            Err(e) => Err(e),
         }
     }
 
@@ -205,7 +185,10 @@ impl Worker {
             return Err(crate::error::WireError::Validation("webhook_id and event_type required".into()));
         }
 
-        self.webhook_dispatcher.dispatch(&job.tenant_id, &webhook_id, &event_type, &event_data).await
+        // Deliver the signed event to all active endpoints for the tenant.
+        self.webhook_dispatcher
+            .deliver(&job.tenant_id, &event_type, &event_data)
+            .await
     }
 
     async fn process_report_export(&self, job: &crate::models::Job) -> WireResult<()> {
@@ -218,7 +201,15 @@ impl Worker {
             return Err(crate::error::WireError::Validation("scan_id and output_path required".into()));
         }
 
-        self.report_generator.generate(&job.tenant_id, &scan_id, &format, &output_path).await
+        // Build the report body for the requested format, then persist it.
+        let report_value = match format.as_str() {
+            "sarif" => self.report_generator.export_sarif(&scan_id)?,
+            "bug_bounty" => self.report_generator.generate_bug_bounty_report(&scan_id)?,
+            _ => self.report_generator.generate_white_label_report(&scan_id, &std::collections::HashMap::new())?,
+        };
+        let body = serde_json::to_string_pretty(&report_value)?;
+        std::fs::write(&output_path, body)?;
+        Ok(())
     }
 }
 

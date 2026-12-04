@@ -1,7 +1,7 @@
 //! Axum HTTP server + graceful shutdown (specs #45, #176, #177, #298, #299).
 
 use crate::config::AppConfig;
-use crate::middleware::{AppState, cors_middleware, rate_limit_middleware, request_id_middleware, security_headers_middleware};
+use crate::middleware::{AppState, auth_middleware, cors_middleware, rate_limit_middleware, request_id_middleware, security_headers_middleware};
 use crate::routes::router;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -13,10 +13,13 @@ pub async fn run(config: Arc<AppConfig>, state: Arc<AppState>, _db_ready: bool) 
     let app = router(state.clone())
         .layer(TraceLayer::new_for_http())
         .layer(RequestBodyLimitLayer::new(1024 * 1024)) // spec #197: 1MB body limit
-        .layer(axum::middleware::from_fn(security_headers_middleware))
+        // Tower wraps outside-in: last added runs first. Order:
+        // request_id -> cors -> security_headers -> auth -> rate_limit -> handler.
+        .layer(axum::middleware::from_fn_with_state(state.clone(), rate_limit_middleware))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), security_headers_middleware))
         .layer(axum::middleware::from_fn_with_state(state.clone(), cors_middleware))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), request_id_middleware))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), rate_limit_middleware));
+        .layer(axum::middleware::from_fn_with_state(state.clone(), request_id_middleware));
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port).parse()
         .expect("invalid bind address");

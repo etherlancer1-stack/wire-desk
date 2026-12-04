@@ -22,7 +22,7 @@ services:
       WIREDESK_WEBHOOK_SECRET: ${WIREDESK_WEBHOOK_SECRET}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
-      WIREDESK_OFFLINE_MOCK: "true"
+      WIREDESK_OFFLINE_MOCK: "false"
     volumes:
       - wire-desk-data:/app/data
       - wire-desk-logs:/app/logs

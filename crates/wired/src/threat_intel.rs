@@ -85,10 +85,10 @@ impl ThreatIntelManager {
                     "domain" | "url" if asset_type == "domain" && ind.value.contains(asset_id) => {
                         Some(format!("domain indicator {} matches asset", ind.value))
                     }
-                    "ip" if asset_type == "host" && ind.value == asset_id => {
+                    "ip" if asset_type == "host" && ind.value == *asset_id => {
                         Some("IP indicator matches host".to_string())
                     }
-                    "cve" if asset_type == "service" && ind.value == asset_id => {
+                    "cve" if asset_type == "service" && ind.value == *asset_id => {
                         Some("CVE indicator matches service".to_string())
                     }
                     _ => None,

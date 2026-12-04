@@ -7,14 +7,15 @@ use crate::models::ApiEnvelope;
 use crate::rate_limit::{RateLimiter, RateLimitHeaders};
 use crate::security::redact_secrets;
 use axum::{
-    extract::State,
-    http::{HeaderMap, Request, StatusCode},
+    extract::{ConnectInfo, State},
+    http::{Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
     body::Body,
 };
 use r2d2::Pool;
 use r2d2_sqlite::SqliteConnectionManager;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tracing::{debug, warn};
 
@@ -24,6 +25,8 @@ pub struct AppState {
     pub allowed_origins: Vec<String>,
     pub db_pool: Pool<SqliteConnectionManager>,
     pub config: Arc<AppConfig>,
+    /// Filesystem path to the SQLite database (for blocking Repository calls).
+    pub db_path: std::path::PathBuf,
     /// OAuth client secrets cached at startup (provider_id -> client_secret).
     /// Never read from env at request time.
     pub oauth_client_secrets: std::sync::Arc<std::collections::HashMap<String, String>>,
@@ -96,50 +99,115 @@ pub async fn cors_middleware(
             || origin.starts_with("http://127.0.0.1")
     };
     
+    // Preflight: answer OPTIONS directly with 204 and the CORS headers.
+    if request.method() == axum::http::Method::OPTIONS {
+        let mut res = StatusCode::NO_CONTENT.into_response();
+        if allowed && !origin.is_empty() {
+            let h = res.headers_mut();
+            h.insert("Access-Control-Allow-Origin", origin.parse().unwrap());
+            h.insert("Access-Control-Allow-Credentials", "true".parse().unwrap());
+            h.insert("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS".parse().unwrap());
+            h.insert("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-Id".parse().unwrap());
+            h.insert("Access-Control-Max-Age", "86400".parse().unwrap());
+        }
+        return Ok(res);
+    }
+
     let mut response = next.run(request).await;
     if allowed && !origin.is_empty() {
         response.headers_mut().insert("Access-Control-Allow-Origin", origin.parse().unwrap());
         response.headers_mut().insert("Access-Control-Allow-Credentials", "true".parse().unwrap());
-        response.headers_mut().insert("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS".parse().unwrap());
+        response.headers_mut().insert("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS".parse().unwrap());
         response.headers_mut().insert("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Request-Id".parse().unwrap());
         response.headers_mut().insert("Access-Control-Max-Age", "86400".parse().unwrap());
     }
     Ok(response)
 }
 
-/// Auth middleware: validates Bearer JWT or API key (specs #162, #300).
+/// Returns true for routes that must be reachable without authentication.
+fn is_public_path(path: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "/healthz",
+        "/readyz",
+        "/api/v1/status",
+        "/api/v1/openapi.json",
+        "/api/v1/config/public",
+        "/api/v1/auth/register",
+        "/api/v1/auth/login",
+        "/api/v1/auth/oauth",
+        "/api/v1/auth/callback",
+        "/api/v1/auth/google",
+        "/api/v1/webhooks/stripe",
+        "/api/v1/public/",
+        "/api/hermes/status",
+    ];
+    if path == "/" || PREFIXES.iter().any(|p| path.starts_with(p)) {
+        return true;
+    }
+    if !path.starts_with("/api/") {
+        let looks_like_file = path.rsplit('/').next().map(|s| s.contains('.')).unwrap_or(false);
+        if looks_like_file {
+            return true;
+        }
+    }
+    false
+}
+
+/// Auth middleware: validates a real API key (SHA-256 lookup) or a JWT session.
 pub async fn auth_middleware(
     State(state): State<Arc<AppState>>,
     mut request: Request<Body>,
     next: Next,
 ) -> Result<Response, Response> {
+    let path = request.uri().path().to_string();
+    if is_public_path(&path) {
+        return Ok(next.run(request).await);
+    }
     let auth_header = request.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     if let Some(token) = auth_header.strip_prefix("Bearer ") {
-        // API key: wd_live_...
         if token.starts_with("wd_live_") {
-            // API key lookup happens in route handlers via repo; here just mark as authenticated.
-            request.extensions_mut().insert(AuthContext { kind: AuthKind::ApiKey, user_id: "api_key".into(), tenant_id: "".into(), role: "analyst".into() });
-            return Ok(next.run(request).await);
+            let (_prefix, hash) = Auth::hash_api_key(token);
+            let pool = state.db_pool.clone();
+            let lookup = tokio::task::spawn_blocking(move || -> Result<Option<(String, String, String)>, String> {
+                let conn = pool.get().map_err(|e| e.to_string())?;
+                let mut stmt = conn
+                    .prepare("SELECT id, tenant_id, role, is_active FROM users WHERE api_key_hash = ?1")
+                    .map_err(|e| e.to_string())?;
+                let mut rows = stmt.query(rusqlite::params![hash]).map_err(|e| e.to_string())?;
+                match rows.next().map_err(|e| e.to_string())? {
+                    Some(r) => {
+                        let active: i64 = r.get(3).map_err(|e| e.to_string())?;
+                        if active == 0 { return Ok(None); }
+                        let uid: String = r.get(0).map_err(|e| e.to_string())?;
+                        let tid: String = r.get(1).map_err(|e| e.to_string())?;
+                        let role: String = r.get(2).map_err(|e| e.to_string())?;
+                        Ok(Some((uid, tid, role)))
+                    }
+                    None => Ok(None),
+                }
+            }).await;
+            match lookup {
+                Ok(Ok(Some((uid, tid, role)))) => {
+                    request.extensions_mut().insert(AuthContext { kind: AuthKind::ApiKey, user_id: uid, tenant_id: tid, role });
+                    return Ok(next.run(request).await);
+                }
+                _ => return Ok(StatusCode::UNAUTHORIZED.into_response()),
+            }
         }
-        // JWT session.
-        match state.auth.verify_token(&token) {
+        match state.auth.verify_token(token) {
             Ok(claims) => {
                 request.extensions_mut().insert(AuthContext { kind: AuthKind::Session, user_id: claims.sub, tenant_id: claims.tenant_id, role: claims.role });
                 Ok(next.run(request).await)
             }
-            Err(_) => {
-                let response = StatusCode::UNAUTHORIZED.into_response();
-                Ok(response)
-            }
+            Err(_) => Ok(StatusCode::UNAUTHORIZED.into_response()),
         }
     } else {
-        let response = StatusCode::UNAUTHORIZED.into_response();
-        Ok(response)
+        Ok(StatusCode::UNAUTHORIZED.into_response())
     }
 }
 
 #[derive(Debug, Clone)]
-enum AuthKind { Session, ApiKey }
+pub enum AuthKind { Session, ApiKey }
 
 #[derive(Debug, Clone)]
 pub struct AuthContext {
@@ -160,22 +228,19 @@ pub fn auth_context(request: &Request<Body>) -> WireResult<AuthContext> {
 /// Keys on IP + user ID (or role bucket) for proper separation.
 pub async fn rate_limit_middleware(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     request: Request<Body>,
     next: Next,
 ) -> Result<Response, Response> {
-    // Extract client IP (consider X-Forwarded-For for proxied setups)
-    let ip = request.headers()
+    // Only trust proxy headers when the direct peer is loopback (local reverse proxy).
+    let peer_ip = peer.ip().to_string();
+    let forwarded = request
+        .headers()
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.split(',').next())
-        .map(|s| s.trim().to_string())
-        .or_else(|| {
-            request.headers()
-                .get("x-real-ip")
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string());
+        .map(|s| s.trim().to_string());
+    let ip = if peer.ip().is_loopback() { forwarded.unwrap_or(peer_ip) } else { peer_ip };
 
     // Extract auth context for user/role-based bucketing
     let auth_ctx = request.extensions().get::<AuthContext>();
@@ -194,7 +259,7 @@ pub async fn rate_limit_middleware(
     // Different limits per role
     let (limit, window_secs) = match role.as_str() {
         "admin" | "owner" => (200, 60),      // Higher limits for admins
-        "analyst" | "member" => (100, 60),   // Standard limits
+        "analyst" | "member" | "viewer" => (100, 60), // Standard limits
         "api_key" => (500, 60),              // API keys get higher limits
         _ => (20, 60),                       // Anonymous: strict
     };
@@ -205,7 +270,7 @@ pub async fn rate_limit_middleware(
         warn!("rate limited for key: {}", redact_secrets(&key));
         let mut res = axum::response::Response::builder()
             .status(StatusCode::TOO_MANY_REQUESTS)
-            .header("Retry-After", retry_after.unwrap_or(window_secs as u64).to_string())
+            .header("Retry-After", retry_after.to_string())
             .header("X-RateLimit-Limit", limit.to_string())
             .header("X-RateLimit-Remaining", "0")
             .header("X-RateLimit-Reset", (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + window_secs as u64).to_string())

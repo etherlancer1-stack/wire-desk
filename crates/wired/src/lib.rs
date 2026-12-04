@@ -20,7 +20,6 @@ pub mod codegen;
 pub mod compliance;
 pub mod config;
 pub mod db;
-pub mod deepseek;
 pub mod devmode;
 pub mod ecosystem;
 pub mod enterprise;

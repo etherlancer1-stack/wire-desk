@@ -62,7 +62,7 @@ assert.ok(domainInScope("example.com", ["*.example.com"]), "wildcard matches ape
 assert.ok(!domainInScope("evil.com", ["*.example.com"]), "wildcard rejects unrelated domain");
 
 // Exact domain.
-assert.ok(domainInScope("example.com", []), "exact handled by caller (placeholder)");
+assert.ok(!domainInScope("example.com", []), "empty wildcard list matches nothing");
 assert.ok(!domainInScope("other.com", ["*.example.com"]), "no wildcard for other.com");
 
 // CIDR IPv4.

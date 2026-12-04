@@ -18,7 +18,7 @@ services:
       - key: WIREDESK_LOG_FORMAT
         value: json
       - key: WIREDESK_OFFLINE_MOCK
-        value: "true"
+        value: "false"
       - key: WIREDESK_JWT_SECRET
         generate: true
       - key: WIREDESK_WEBHOOK_SECRET

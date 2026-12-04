@@ -28,12 +28,16 @@ const http = require('http');
 const url = require('url');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 // ============================================================================
 // CONFIGURATION (via environment variables)
 // ============================================================================
 const CONFIG = {
+  host: process.env.HOST || '127.0.0.1',
   port: parseInt(process.env.PORT || '8085', 10),
+  // Shared bearer token required on all /bridge/* routes. Fail closed if unset.
+  bridgeToken: process.env.HERMES_BRIDGE_TOKEN || '',
   hermesPath: process.env.HERMES_PATH || path.join(process.env.HOME || '/root', '.hermes', 'hermes-agent'),
   hermesHome: process.env.HERMES_HOME || path.join(process.env.HOME || '/root', '.hermes'),
   workspacePath: process.env.WORKSPACE_PATH || process.cwd(),
@@ -94,14 +98,36 @@ const SPAWN_ENV = {
 /**
  * Send JSON response with proper headers
  */
-function sendJson(res, data, statusCode = 200) {
-  res.writeHead(statusCode, { 
-    'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': CONFIG.corsOrigin === 'same-origin' ? '*' : CONFIG.corsOrigin,
+function corsHeaders() {
+  // Never emit a wildcard for same-origin; only reflect an explicit allowlisted origin.
+  const h = {
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  });
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+  if (CONFIG.corsOrigin && CONFIG.corsOrigin !== 'same-origin') {
+    h['Access-Control-Allow-Origin'] = CONFIG.corsOrigin;
+  }
+  return h;
+}
+
+function sendJson(res, data, statusCode = 200) {
+  const headers = Object.assign({ 'Content-Type': 'application/json' }, corsHeaders());
+  res.writeHead(statusCode, headers);
   res.end(JSON.stringify(data));
+}
+
+/**
+ * Constant-time bearer token check for /bridge/* routes.
+ * Fails closed when HERMES_BRIDGE_TOKEN is unset.
+ */
+function isAuthorized(req) {
+  if (!CONFIG.bridgeToken) return false;
+  const header = req.headers['authorization'] || '';
+  const expected = `Bearer ${CONFIG.bridgeToken}`;
+  const a = Buffer.from(header);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 /**
@@ -275,12 +301,14 @@ async function handleRequest(req, res) {
 
   // CORS preflight
   if (req.method === 'OPTIONS') {
-    res.writeHead(200, {
-      'Access-Control-Allow-Origin': CONFIG.corsOrigin === 'same-origin' ? '*' : CONFIG.corsOrigin,
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-    });
+    res.writeHead(204, corsHeaders());
     res.end();
+    return;
+  }
+
+  // Authenticate /bridge/* routes (health check above is exempt).
+  if (pathname.startsWith('/bridge/') && !isAuthorized(req)) {
+    sendJson(res, { success: false, error: 'Unauthorized' }, 401);
     return;
   }
 
@@ -521,9 +549,12 @@ Usage: hermes --model <provider/model> --provider <provider>`;
       const body = await parseBody(req);
       const { headless = false, userDataDir = './browser-profile', args = [] } = body;
       
-      // Validate userDataDir (prevent path traversal)
+      // Validate userDataDir (prevent path traversal / absolute escapes).
       const resolvedDir = path.resolve(CONFIG.workspacePath, userDataDir);
-      if (!resolvedDir.startsWith(CONFIG.workspacePath)) {
+      const rel = path.relative(CONFIG.workspacePath, resolvedDir);
+      if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+        // resolvedDir is inside the workspace root.
+      } else {
         sendJson(res, { success: false, error: 'Invalid userDataDir path' }, 400);
         return;
       }
@@ -799,8 +830,8 @@ function fetchFromArtex(endpoint, timeoutMs = 5000) {
 
 const server = http.createServer(handleRequest);
 
-server.listen(CONFIG.port, () => {
-  console.log(`Hermes Bridge Server running on http://localhost:${CONFIG.port}`);
+server.listen(CONFIG.port, CONFIG.host, () => {
+  console.log(`Hermes Bridge Server running on http://${CONFIG.host}:${CONFIG.port}`);
   console.log('Configuration:');
   console.log(`  Hermes Path: ${CONFIG.hermesPath}`);
   console.log(`  Hermes Home: ${CONFIG.hermesHome}`);

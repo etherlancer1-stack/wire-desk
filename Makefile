@@ -21,30 +21,30 @@ build-ts: ## Typecheck the TypeScript layer.
 	cd $(TS_DIR) && npx tsc --noEmit -p tsconfig.json 2>/dev/null || npx tsc --noEmit tsconfig.json
 
 init: ## Initialize local config, .env template, workspace scope file, and DB.
-	./wired init --db data/wire-desk.db --scope data/scope.allowlist.json
+	$(RUST_BIN) init --db data/wire-desk.db --scope data/scope.allowlist.json
 
 migrate: ## Run database migrations (idempotent).
-	./wired migrate --db data/wire-desk.db
+	$(RUST_BIN) migrate --db data/wire-desk.db
 
 seed: ## Load idempotent seed data.
-	./wired migrate --db data/wire-desk.db --seed
+	$(RUST_BIN) migrate --db data/wire-desk.db --seed
 
 serve: ## Start the API server and background worker loop.
-	./wired serve --db data/wire-desk.db --host 0.0.0.0 --port 8080
+	$(RUST_BIN) serve --db data/wire-desk.db --host 0.0.0.0 --port 8080
 
 doctor: ## Run diagnostics on OS, RAM, disk, SQLite, env, and connectivity.
-	./wired doctor --db data/wire-desk.db
+	$(RUST_BIN) doctor --db data/wire-desk.db
 
 agent: ## Submit an agent goal (args: --goal "...").
-	./wired agent $(filter-out agent,$(MAKECMDGOALS))
+	$(RUST_BIN) agent $(filter-out agent,$(MAKECMDGOALS))
 
 scan: ## Run a scoped security scan (args: --target ... --type passive|headers|sast|deps).
-	./wired scan $(filter-out scan,$(MAKECMDGOALS))
+	$(RUST_BIN) scan $(filter-out scan,$(MAKECMDGOALS))
 
 test: ## Run unit + integration tests and smoke test.
 	cargo test --manifest-path crates/wired/Cargo.toml
-	cd $(TS_DIR) && npm test 2>/dev/null || true
-	./scripts/smoke_test.sh
+	npm test 2>/dev/null || true
+	bash deployment/scripts/smoke_test.sh
 
 lint: ## Run Rust clippy + TypeScript lint.
 	cargo clippy --manifest-path crates/wired/Cargo.toml -- -D warnings
@@ -64,7 +64,7 @@ docker-down: ## Stop docker-compose.
 	docker compose down
 
 backup: ## Run a safe DB + workspace backup.
-	./scripts/backup.sh
+	deployment/scripts/backup.sh
 
 clean: ## Remove build artifacts and local data (keeps source).
 	cargo clean --manifest-path crates/wired/Cargo.toml 2>/dev/null || true

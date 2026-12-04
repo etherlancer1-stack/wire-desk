@@ -124,9 +124,9 @@ impl MultiRegion {
     /// Recompute traffic weights: healthy regions weighted inversely by latency+load.
     pub async fn rebalance(&self) -> Vec<RegionStatus> {
         let mut regions = self.regions.lock().await;
-        let healthy: Vec<&mut RegionStatus> = regions.values_mut().filter(|r| r.is_healthy).collect();
+        let mut healthy: Vec<&mut RegionStatus> = regions.values_mut().filter(|r| r.is_healthy).collect();
         let weight_sum: f32 = healthy.iter().map(|r| 1.0 / (1.0 + r.latency_ms as f32 / 100.0 + r.load_pct / 100.0)).sum();
-        for r in &healthy {
+        for r in healthy.iter_mut() {
             let w = 1.0 / (1.0 + r.latency_ms as f32 / 100.0 + r.load_pct / 100.0);
             r.traffic_weight = if weight_sum > 0.0 { w / weight_sum } else { 0.0 };
         }

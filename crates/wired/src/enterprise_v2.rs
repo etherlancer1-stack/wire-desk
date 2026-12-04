@@ -164,7 +164,7 @@ impl SlaManager {
         if actual_uptime_pct >= agreement.uptime_guarantee_pct {
             0.0
         } else {
-            agreement.monthly_fee_usd * (agreement.credit_pct / 100.0)
+            agreement.monthly_fee_usd * ((agreement.credit_pct / 100.0) as f64)
         }
     }
 
@@ -393,7 +393,7 @@ impl Default for ProcurementLibrary {
 pub struct Contract {
     pub id: String,
     pub tenant_id: String,
-    pub type: String, // "annual_prepay" | "po_based" | "custom"
+    pub r#type: String, // "annual_prepay" | "po_based" | "custom"
     pub total_value_usd: f64,
     pub payment_terms: String, // "net30" | "net60" | "net90"
     pub po_number: Option<String>,
@@ -421,7 +421,7 @@ impl ContractManager {
         let c = Contract {
             id: Uuid::new_v4().to_string(),
             tenant_id: tenant_id.to_string(),
-            type: contract_type.to_string(),
+            r#type: contract_type.to_string(),
             total_value_usd: total,
             payment_terms: terms.to_string(),
             po_number: po.map(String::from),
@@ -567,7 +567,7 @@ impl Default for PartnerProgram {
 pub struct OnboardingEngagement {
     pub id: String,
     pub tenant_id: String,
-    pub type: String, // "white_glove" | "custom_training" | "migration"
+    pub r#type: String, // "white_glove" | "custom_training" | "migration"
     pub fee_usd: f64,
     pub status: String, // "scheduled" | "in_progress" | "completed"
     pub milestones: Vec<String>,
@@ -590,7 +590,7 @@ impl OnboardingManager {
         let e = OnboardingEngagement {
             id: Uuid::new_v4().to_string(),
             tenant_id: tenant_id.to_string(),
-            type: engagement_type.to_string(),
+            r#type: engagement_type.to_string(),
             fee_usd: fee.max(0.0),
             status: "scheduled".to_string(),
             milestones: vec!["kickoff".into(), "setup".into(), "training".into(), "handoff".into()],

@@ -73,13 +73,12 @@ impl PromptLab {
         if prompt_id.is_empty() || template.is_empty() {
             return Err(WireError::Validation("prompt_id and template required".into()));
         }
-        let revs: Vec<&PromptRevision> = {
+        let next = {
             let map = self.revisions.lock().await;
             let mut v: Vec<&PromptRevision> = map.values().filter(|r| r.prompt_id == prompt_id).collect();
             v.sort_by_key(|r| r.version);
-            v
+            v.last().map(|r| r.version + 1).unwrap_or(1)
         };
-        let next = revs.last().map(|r| r.version + 1).unwrap_or(1);
         let rev = PromptRevision {
             id: Uuid::new_v4().to_string(),
             prompt_id: prompt_id.to_string(),

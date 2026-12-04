@@ -5,6 +5,7 @@
 //! variables (spec #47) and never logged.
 
 use crate::error::{WireError, WireResult};
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::path::PathBuf;
@@ -183,8 +184,6 @@ pub struct AppConfig {
     pub lmstudio_url: String,
     pub custom_api_url: Option<String>,
     pub custom_api_key: Option<String>,
-    /// Google OAuth client ID (for PKCE token exchange)
-    pub google_client_id: Option<String>,
     pub model_fast: String,
     pub model_strong: String,
     pub model_coding: String,
@@ -458,12 +457,11 @@ impl AppConfig {
             lmstudio_url: env_or("WIREDESK_LMSTUDIO_URL", "http://localhost:1234/v1"),
             custom_api_url: env_opt("WIREDESK_CUSTOM_API_URL"),
             custom_api_key: env_opt("WIREDESK_CUSTOM_API_KEY"),
-            google_client_id: env_opt("WIREDESK_GOOGLE_CLIENT_ID"),
             model_fast: env_or("WIREDESK_MODEL_FAST", "deepseek-chat"),
             model_strong: env_or("WIREDESK_MODEL_STRONG", "openrouter/auto"),
             model_coding: env_or("WIREDESK_MODEL_CODING", "openrouter/deepseek/deepseek-coder"),
             model_reasoning: env_or("WIREDESK_MODEL_REASONING", "openrouter/anthropic/claude-3.5-sonnet"),
-            offline_mock: env_bool("WIREDESK_OFFLINE_MOCK", true),
+            offline_mock: env_bool("WIREDESK_OFFLINE_MOCK", false),
             llm_connect_timeout_ms: env_u64("WIREDESK_LLM_CONNECT_TIMEOUT_MS", 5000),
             llm_read_timeout_ms: env_u64("WIREDESK_LLM_READ_TIMEOUT_MS", 30000),
             llm_max_retries: env_u32("WIREDESK_LLM_MAX_RETRIES", 3),
@@ -671,6 +669,15 @@ impl AppConfig {
                         .to_string(),
                 ));
             }
+            let oauth_state_weak = self.oauth_state_secret == "change-me-in-production-min-32-chars"
+                || self.oauth_state_secret == "change-me-in-development"
+                || self.oauth_state_secret.len() < 32;
+            if oauth_state_weak {
+                return Err(WireError::Config(
+                    "WIREDESK_OAUTH_STATE_SECRET must be >= 32 chars and not the default in production"
+                        .to_string(),
+                ));
+            }
             if self.feature_public_routes && !self.authorized_use_acknowledged {
                 return Err(WireError::Config(
                     "WIREDESK_AUTHORIZED_USE_ACKNOWLEDGED must be true when public routes are enabled in production"
@@ -769,7 +776,6 @@ impl Default for AppConfig {
             lmstudio_url: "http://localhost:1234/v1".into(),
             custom_api_url: None,
             custom_api_key: None,
-            google_client_id: None,
             model_fast: "deepseek-chat".into(),
             model_strong: "openrouter/auto".into(),
             model_coding: "openrouter/deepseek/deepseek-coder".into(),

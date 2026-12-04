@@ -2,7 +2,7 @@
 //! Catalog sync and listing for pre-installed tools only (no auto-install via apt).
 
 use crate::error::{WireError, WireResult};
-use crate::models::{KaliTool};
+use crate::models::{KaliInstall, KaliTool, NewKaliInstall};
 use crate::repository::Repository;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -81,5 +81,35 @@ impl KaliManager {
         } else {
             Ok(false)
         }
+    }
+
+    /// Verify (and record) that a catalog tool is installed in this environment.
+    /// Wire Desk only supports pre-installed Kali tooling (no apt auto-install).
+    /// Runs `which <command>` (command resolved from the trusted embedded catalog,
+    /// never from user input), persists a `kali_installs` record, and returns it.
+    pub fn install_tool(&self, name: &str) -> WireResult<KaliInstall> {
+        let tools = self.repo.list_kali_tools()?;
+        let tool = tools
+            .into_iter()
+            .find(|t| t.name == name)
+            .ok_or_else(|| WireError::NotFound(format!("kali tool not found: {}", name)))?;
+
+        let install = self.repo.create_kali_install(&NewKaliInstall {
+            tool_name: tool.name.clone(),
+            command_json: serde_json::json!({ "command": tool.command }).to_string(),
+        })?;
+
+        let output = std::process::Command::new("which").arg(&tool.command).output();
+        let (status, exit_code, output_text) = match output {
+            Ok(o) => {
+                let code = o.status.code();
+                let text = String::from_utf8_lossy(&o.stdout).to_string();
+                if o.status.success() { ("installed".to_string(), code, text) }
+                else { ("missing".to_string(), code, text) }
+            }
+            Err(e) => ("error".to_string(), None, e.to_string()),
+        };
+        self.repo.update_kali_install(&install.id, &status, &output_text, exit_code)?;
+        Ok(KaliInstall { status, output: output_text, exit_code, ..install })
     }
 }

@@ -208,7 +208,7 @@ impl VulnerabilityTriage {
         ];
 
         let req = crate::llm::LlmRequest {
-            model: self.config.model_fast.clone().unwrap_or_else(|| "deepseek-chat".into()),
+            model: self.config.model_fast.clone(),
             messages,
             temperature: Some(0.1),
             max_tokens: Some(1000),

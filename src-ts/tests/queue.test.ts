@@ -12,7 +12,7 @@ function backoffSeconds(attempt: number): number {
 assert.strictEqual(backoffSeconds(1), 2);
 assert.strictEqual(backoffSeconds(2), 4);
 assert.strictEqual(backoffSeconds(3), 8);
-assert.strictEqual(backoffSeconds(12), 3600); // capped
+assert.strictEqual(backoffSeconds(12), 1024); // 2^10, exponent capped at 10
 
 // Job state transitions.
 type JobStatus = "pending" | "running" | "completed" | "failed" | "dead_letter";

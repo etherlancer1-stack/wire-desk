@@ -191,7 +191,7 @@ impl RepoHarness {
             ),
             panel_stub: format!(
                 "async function render{}Panel() {{ const g = $('#{}Grid'); if (!g) return; g.innerHTML = `<article class=\"wire-service-card\"><div class=\"wire-service-card__header\"><span class=\"wire-service-card__name\">{}</span></div><p style=\"font-size:12px;color:var(--text-secondary);\">{}</p></article>`; }}",
-                to_pascal(&module), module, rec.name, rec.description
+                to_pascal(&module), module, rec.name, rec.category
             ),
             migration_stub: format!(
                 "CREATE TABLE IF NOT EXISTS {} (\n    id TEXT PRIMARY KEY,\n    tenant_id TEXT NOT NULL,\n    data_json TEXT NOT NULL DEFAULT '{{}}',\n    created_at TEXT NOT NULL\n);",

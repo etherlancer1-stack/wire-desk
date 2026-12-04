@@ -1108,7 +1108,9 @@ fn row_to_kali_install(row: &rusqlite::Row) -> KaliInstall {
         completed_at: row.get(7).unwrap(),
         created_at: row.get(8).unwrap(),
     }
+}
 
+impl Repository {
 /// Create a Hermes session mapping.
 pub fn create_hermes_session(&self, session: &crate::models::NewHermesSession) -> WireResult<()> {
     let mut conn = self.conn()?;
@@ -1116,7 +1118,7 @@ pub fn create_hermes_session(&self, session: &crate::models::NewHermesSession) -
         "INSERT INTO hermes_sessions (id, tenant_id, user_id, conversation_id, hermes_session_id, hermes_session_key, title, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         rusqlite::params![
-            session.id,
+            crate::models::new_id(),
             session.tenant_id,
             session.user_id,
             session.conversation_id,
@@ -1178,6 +1180,7 @@ pub fn list_hermes_sessions(&self, tenant_id: &str, user_id: &str, limit: usize,
         });
     }
     Ok(out)
+}
 }
 
 fn backoff_seconds(attempt: i64) -> i64 {

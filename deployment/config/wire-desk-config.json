@@ -21,7 +21,7 @@
   "googleOAuth": {
     "clientId": "YOUR_GOOGLE_CLIENT_ID",
     "projectId": "deep-lore-516214-e8",
-    "redirectUri": "http://localhost:8080/api/auth/callback/google",
+    "redirectUri": "http://localhost:8080/api/v1/auth/callback/google",
     "scopes": [
       "openid",
       "email",

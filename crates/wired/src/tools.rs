@@ -136,6 +136,20 @@ impl ToolRegistry {
         if !allowlist.iter().any(|&a| a == cmd) {
             return ToolResult { ok: false, output: String::new(), error: Some(format!("command not allowlisted: {}", cmd)), duration_ms: 0, tokens_estimate: 0 };
         }
+        // Confine every path-like argument to the workspace root (specs #144, #99).
+        for a in &args {
+            let path_like = a == ".." || a.starts_with("../") || a.contains("/../") || a.starts_with('/') || a.contains('/');
+            if !path_like { continue; }
+            let p = PathBuf::from(a);
+            if security::contains_traversal(&p) {
+                return ToolResult { ok: false, output: String::new(), error: Some("path traversal rejected".into()), duration_ms: 0, tokens_estimate: 0 };
+            }
+            let full = if p.is_absolute() { p.clone() } else { self.workspace_root.join(&p) };
+            match security::is_path_within_root(&full, &self.workspace_root) {
+                Ok(true) => {}
+                _ => return ToolResult { ok: false, output: String::new(), error: Some("path outside workspace root".into()), duration_ms: 0, tokens_estimate: 0 },
+            }
+        }
         let mut command = Command::new(cmd);
         command.args(&args);
         command.stdout(Stdio::piped());

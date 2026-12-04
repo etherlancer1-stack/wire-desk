@@ -150,7 +150,7 @@ impl CodeGenEngine {
         };
 
         let req = LlmRequest {
-            model: self.config.model_fast.clone().unwrap_or_else(|| "deepseek-coder".into()),
+            model: self.config.model_fast.clone(),
             messages: vec![
                 ChatMessage { role: "system".into(), content: system },
                 ChatMessage { role: "user".into(), content: user },

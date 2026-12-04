@@ -2,6 +2,7 @@
 //! All routes require member+ role, rate limiting, body size caps, and DB-backed ownership verification.
 
 use crate::error::{ErrorCode, WireError, WireResult};
+use futures_util::stream::StreamExt;
 use crate::hermes::{
     derive_session_id, derive_session_key, HermesChatRequest, HermesChatResponse, HermesClient,
     HermesCreateSessionRequest, HermesMessage, HermesMessages, HermesRun, HermesRunRequest,
@@ -48,7 +49,8 @@ pub struct HermesStatusPublic {
 }
 
 /// Build the Hermes router with all endpoints.
-pub fn hermes_router(state: Arc<AppState>) -> Router {
+pub fn hermes_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
+    let _ = state;
     Router::new()
         // Public status endpoint (for health checks, no auth)
         .route("/api/hermes/status", get(hermes_status_public))
@@ -58,14 +60,12 @@ pub fn hermes_router(state: Arc<AppState>) -> Router {
         .route("/api/hermes/runs", post(hermes_create_run))
         .route("/api/hermes/runs/:id", get(hermes_get_run))
         .route("/api/hermes/runs/:id/stop", post(hermes_stop_run))
-        .route("/api/hermes/sessions", post(hermes_create_session))
-        .route("/api/hermes/sessions", get(hermes_list_sessions))
+        .route("/api/hermes/sessions", post(hermes_create_session).get(hermes_list_sessions))
         .route("/api/hermes/sessions/:id", get(hermes_get_session))
         .route(
             "/api/hermes/sessions/:id/messages",
             get(hermes_list_messages),
         )
-        .with_state(state)
 }
 
 /// Body size limit middleware for Hermes routes (spec #197).
@@ -127,7 +127,7 @@ async fn hermes_capabilities(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -143,11 +143,11 @@ async fn hermes_capabilities(
         Ok(caps) => Json(ApiEnvelope::ok(caps, new_id())).into_response(),
         Err(e) => {
             error!("Hermes capabilities failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Failed to fetch Hermes capabilities".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -164,7 +164,7 @@ async fn hermes_chat(
 ) -> impl IntoResponse {
     // Validate request
     if payload.model.is_empty() {
-        return Json(ApiEnvelope::err(
+        return Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::ValidationError,
                 message: "model is required".into(),
@@ -176,7 +176,7 @@ async fn hermes_chat(
     }
 
     if payload.messages.is_empty() {
-        return Json(ApiEnvelope::err(
+        return Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::ValidationError,
                 message: "messages cannot be empty".into(),
@@ -190,7 +190,7 @@ async fn hermes_chat(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -211,11 +211,11 @@ async fn hermes_chat(
         Ok(response) => Json(ApiEnvelope::ok(response, new_id())).into_response(),
         Err(e) => {
             error!("Hermes chat failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Hermes chat completion failed".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -234,7 +234,7 @@ async fn hermes_chat_stream(
         Ok(c) => c,
         Err(e) => {
             error!("Hermes client init failed: {}", e);
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -266,11 +266,11 @@ async fn hermes_chat_stream(
         }
         Err(e) => {
             error!("Hermes chat stream failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Hermes chat stream failed".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -286,7 +286,7 @@ async fn hermes_create_run(
     Json(payload): Json<HermesRunRequest>,
 ) -> impl IntoResponse {
     if payload.model.is_empty() || payload.input.is_empty() {
-        return Json(ApiEnvelope::err(
+        return Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::ValidationError,
                 message: "model and input are required".into(),
@@ -300,7 +300,7 @@ async fn hermes_create_run(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -316,11 +316,11 @@ async fn hermes_create_run(
         Ok(run) => Json(ApiEnvelope::ok(run, new_id())).into_response(),
         Err(e) => {
             error!("Hermes create run failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Failed to create Hermes run".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -338,7 +338,7 @@ async fn hermes_get_run(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -354,11 +354,11 @@ async fn hermes_get_run(
         Ok(run) => Json(ApiEnvelope::ok(run, new_id())).into_response(),
         Err(e) => {
             error!("Hermes get run failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Failed to get Hermes run".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -376,7 +376,7 @@ async fn hermes_stop_run(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -392,11 +392,11 @@ async fn hermes_stop_run(
         Ok(run) => Json(ApiEnvelope::ok(run, new_id())).into_response(),
         Err(e) => {
             error!("Hermes stop run failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Failed to stop Hermes run".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -417,25 +417,22 @@ async fn hermes_create_session(
 
     // Store mapping in DB
     let repo = Repository::new(&state.config.db_path);
-    let hermes_session = crate::models::HermesSession {
-        id: new_id(),
+    let hermes_session = crate::models::NewHermesSession {
         tenant_id: auth.tenant_id.clone(),
         user_id: auth.user_id.clone(),
         conversation_id: payload.user_id.clone(),
         hermes_session_id: session_id.clone(),
         hermes_session_key: session_key.clone(),
         title: "Hermes Session".to_string(),
-        created_at: utc_now(),
-        updated_at: utc_now(),
     };
 
     if let Err(e) = repo.create_hermes_session(&hermes_session) {
         error!("Failed to store Hermes session: {}", e);
-        return Json(ApiEnvelope::err(
+        return Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::InternalError,
                 message: "Failed to store session".into(),
-                details: Some(e.to_string()),
+                details: Some(serde_json::json!(e.to_string())),
             },
             new_id(),
         ))
@@ -445,7 +442,7 @@ async fn hermes_create_session(
     let hermes_client = match HermesClient::new(state.config.clone()) {
         Ok(c) => c,
         Err(e) => {
-            return Json(ApiEnvelope::err(
+            return Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: format!("Hermes client init failed: {}", e),
@@ -471,11 +468,11 @@ async fn hermes_create_session(
         Ok(session) => Json(ApiEnvelope::ok(session, new_id())).into_response(),
         Err(e) => {
             error!("Hermes create session failed: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::UpstreamError,
                     message: "Failed to create Hermes session".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -498,11 +495,11 @@ async fn hermes_list_sessions(
         Ok(sessions) => Json(ApiEnvelope::ok(sessions, new_id())).into_response(),
         Err(e) => {
             error!("Failed to list Hermes sessions: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: "Failed to list sessions".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -525,7 +522,7 @@ async fn hermes_get_session(
             let hermes_client = match HermesClient::new(state.config.clone()) {
                 Ok(c) => c,
                 Err(e) => {
-                    return Json(ApiEnvelope::err(
+                    return Json(ApiEnvelope::<serde_json::Value>::err(
                         crate::error::ApiErrorBody {
                             code: ErrorCode::InternalError,
                             message: format!("Hermes client init failed: {}", e),
@@ -541,11 +538,11 @@ async fn hermes_get_session(
                 Ok(hsession) => Json(ApiEnvelope::ok(hsession, new_id())).into_response(),
                 Err(e) => {
                     error!("Hermes get session failed: {}", e);
-                    Json(ApiEnvelope::err(
+                    Json(ApiEnvelope::<serde_json::Value>::err(
                         crate::error::ApiErrorBody {
                             code: ErrorCode::UpstreamError,
                             message: "Failed to get Hermes session".into(),
-                            details: Some(e.to_string()),
+                            details: Some(serde_json::json!(e.to_string())),
                         },
                         new_id(),
                     ))
@@ -553,7 +550,7 @@ async fn hermes_get_session(
                 }
             }
         }
-        Ok(None) => Json(ApiEnvelope::err(
+        Ok(None) => Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::NotFound,
                 message: "Session not found".into(),
@@ -564,11 +561,11 @@ async fn hermes_get_session(
         .into_response(),
         Err(e) => {
             error!("Failed to get Hermes session: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: "Failed to get session".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))
@@ -592,7 +589,7 @@ async fn hermes_list_messages(
             let hermes_client = match HermesClient::new(state.config.clone()) {
                 Ok(c) => c,
                 Err(e) => {
-                    return Json(ApiEnvelope::err(
+                    return Json(ApiEnvelope::<serde_json::Value>::err(
                         crate::error::ApiErrorBody {
                             code: ErrorCode::InternalError,
                             message: format!("Hermes client init failed: {}", e),
@@ -608,11 +605,11 @@ async fn hermes_list_messages(
                 Ok(messages) => Json(ApiEnvelope::ok(messages, new_id())).into_response(),
                 Err(e) => {
                     error!("Hermes list messages failed: {}", e);
-                    Json(ApiEnvelope::err(
+                    Json(ApiEnvelope::<serde_json::Value>::err(
                         crate::error::ApiErrorBody {
                             code: ErrorCode::UpstreamError,
                             message: "Failed to list messages".into(),
-                            details: Some(e.to_string()),
+                            details: Some(serde_json::json!(e.to_string())),
                         },
                         new_id(),
                     ))
@@ -620,7 +617,7 @@ async fn hermes_list_messages(
                 }
             }
         }
-        Ok(None) => Json(ApiEnvelope::err(
+        Ok(None) => Json(ApiEnvelope::<serde_json::Value>::err(
             crate::error::ApiErrorBody {
                 code: ErrorCode::NotFound,
                 message: "Session not found".into(),
@@ -631,11 +628,11 @@ async fn hermes_list_messages(
         .into_response(),
         Err(e) => {
             error!("Failed to get Hermes session: {}", e);
-            Json(ApiEnvelope::err(
+            Json(ApiEnvelope::<serde_json::Value>::err(
                 crate::error::ApiErrorBody {
                     code: ErrorCode::InternalError,
                     message: "Failed to get session".into(),
-                    details: Some(e.to_string()),
+                    details: Some(serde_json::json!(e.to_string())),
                 },
                 new_id(),
             ))

@@ -228,6 +228,7 @@ async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResul
         allowed_origins: config.allowed_origins.clone(),
         db_pool,
         config: config.clone(),
+        db_path: db_path.clone(),
         oauth_client_secrets,
         repo_harness: Arc::new(wired::repo_harness::RepoHarness::new()),
     });

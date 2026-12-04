@@ -107,14 +107,15 @@ impl SecretsScanner {
 
     /// Mark a rotation complete.
     pub async fn complete_rotation(&self, job_id: &str) -> WireResult<RotationJob> {
-        let mut rotations = self.rotations.lock().await;
-        let job = rotations.iter_mut().find(|j| j.id == job_id).ok_or_else(|| WireError::NotFound("job not found".into()))?;
-        job.status = "completed".to_string();
-        job.completed_at = Some(utc_now());
-        let result = job.clone();
-        drop(rotations);
+        let (result, finding_id) = {
+            let mut rotations = self.rotations.lock().await;
+            let job = rotations.iter_mut().find(|j| j.id == job_id).ok_or_else(|| WireError::NotFound("job not found".into()))?;
+            job.status = "completed".to_string();
+            job.completed_at = Some(utc_now());
+            (job.clone(), job.finding_id.clone())
+        };
         // Update the finding status.
-        if let Some(f) = self.findings.lock().await.iter_mut().find(|f| f.id == job.finding_id) {
+        if let Some(f) = self.findings.lock().await.iter_mut().find(|f| f.id == finding_id) {
             f.status = "rotated".to_string();
         }
         Ok(result)

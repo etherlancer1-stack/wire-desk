@@ -59,7 +59,7 @@ impl HermesConfig {
 
         Ok(Self {
             base_url,
-            api_key,
+            api_key: api_key.to_string(),
             connect_timeout_ms,
             read_timeout_ms,
             max_retries,
@@ -268,10 +268,11 @@ impl HermesClient {
             .map_err(|e| WireError::External(format!("stream request failed: {e}")))?;
 
         if !resp.status().is_success() {
+            let status = resp.status();
             let err_body = resp.text().await.unwrap_or_default();
             return Err(WireError::External(format!(
                 "Hermes stream error: {} - {}",
-                resp.status(),
+                status,
                 err_body
             )));
         }
