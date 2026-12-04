@@ -3,14 +3,15 @@
 
 use crate::error::{WireError, WireResult};
 use crate::models::Role;
+use argon2::password_hash::{rand_core::OsRng, SaltString};
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
-use argon2::password_hash::{SaltString, rand_core::OsRng};
 use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const TOKEN_TTL_SECONDS: i64 = 7 * 24 * 3600; // 7 days
+#[allow(dead_code)]
 const OAUTH_STATE_TTL_SECONDS: i64 = 10 * 60; // 10 minutes
 
 /// OAuth provider configuration (GitHub, Google, etc.)
@@ -61,7 +62,10 @@ impl OAuthProviderConfig {
 
         if !res.status().is_success() {
             let err_text = res.text().await.unwrap_or_default();
-            return Err(WireError::Internal(format!("oauth token exchange failed: {}", err_text)));
+            return Err(WireError::Internal(format!(
+                "oauth token exchange failed: {}",
+                err_text
+            )));
         }
 
         res.json::<OAuthTokenResponse>()
@@ -81,7 +85,10 @@ impl OAuthProviderConfig {
 
         if !res.status().is_success() {
             let err_text = res.text().await.unwrap_or_default();
-            return Err(WireError::Internal(format!("oauth user info fetch failed: {}", err_text)));
+            return Err(WireError::Internal(format!(
+                "oauth user info fetch failed: {}",
+                err_text
+            )));
         }
 
         res.json::<OAuthUserInfo>()
@@ -138,7 +145,9 @@ pub fn verify_oauth_secret(secret: &str, hash: &str) -> WireResult<bool> {
     let argon2 = Argon2::default();
     let parsed_hash = argon2::password_hash::PasswordHash::new(hash)
         .map_err(|e| WireError::Internal(format!("parse hash failed: {}", e)))?;
-    Ok(argon2.verify_password(secret.as_bytes(), &parsed_hash).is_ok())
+    Ok(argon2
+        .verify_password(secret.as_bytes(), &parsed_hash)
+        .is_ok())
 }
 
 /// Generate a secure random OAuth state token.
@@ -162,7 +171,7 @@ pub fn verify_oauth_state(state: &str, _expected_provider: &str) -> WireResult<(
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Claims {
-    pub sub: String,   // user id
+    pub sub: String, // user id
     pub tenant_id: String,
     pub email: String,
     pub role: String,
@@ -176,14 +185,17 @@ pub struct Auth {
 
 impl Auth {
     pub fn new(jwt_secret: &str) -> Self {
-        Self { jwt_secret: jwt_secret.as_bytes().to_vec() }
+        Self {
+            jwt_secret: jwt_secret.as_bytes().to_vec(),
+        }
     }
 
     /// Hash a password with Argon2id (spec #148).
     pub fn hash_password(password: &str) -> WireResult<String> {
         let salt = SaltString::generate(OsRng);
         let argon2 = Argon2::default();
-        let hash = argon2.hash_password(password.as_bytes(), &salt)
+        let hash = argon2
+            .hash_password(password.as_bytes(), &salt)
             .map_err(|e| WireError::Internal(format!("argon2 hash failed: {}", e)))?;
         Ok(hash.to_string())
     }
@@ -193,12 +205,23 @@ impl Auth {
         let argon2 = Argon2::default();
         let parsed_hash = argon2::password_hash::PasswordHash::new(hash)
             .map_err(|e| WireError::Internal(format!("parse hash failed: {}", e)))?;
-        Ok(argon2.verify_password(password.as_bytes(), &parsed_hash).is_ok())
+        Ok(argon2
+            .verify_password(password.as_bytes(), &parsed_hash)
+            .is_ok())
     }
 
     /// Issue a JWT session token.
-    pub fn issue_token(&self, user_id: &str, tenant_id: &str, email: &str, role: &str) -> WireResult<String> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    pub fn issue_token(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        email: &str,
+        role: &str,
+    ) -> WireResult<String> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
         let claims = Claims {
             sub: user_id.to_string(),
             tenant_id: tenant_id.to_string(),
@@ -207,15 +230,23 @@ impl Auth {
             exp: now + TOKEN_TTL_SECONDS,
             iat: now,
         };
-        encode(&Header::default(), &claims, &EncodingKey::from_secret(&self.jwt_secret))
-            .map_err(|e| WireError::Internal(format!("jwt encode failed: {}", e)))
+        encode(
+            &Header::default(),
+            &claims,
+            &EncodingKey::from_secret(&self.jwt_secret),
+        )
+        .map_err(|e| WireError::Internal(format!("jwt encode failed: {}", e)))
     }
 
     /// Verify and decode a JWT token.
     pub fn verify_token(&self, token: &str) -> WireResult<Claims> {
         let validation = Validation::default();
-        let token_data = decode::<Claims>(token, &DecodingKey::from_secret(&self.jwt_secret), &validation)
-            .map_err(|_| WireError::Unauthorized)?;
+        let token_data = decode::<Claims>(
+            token,
+            &DecodingKey::from_secret(&self.jwt_secret),
+            &validation,
+        )
+        .map_err(|_| WireError::Unauthorized)?;
         Ok(token_data.claims)
     }
 
@@ -271,4 +302,6 @@ pub struct ApiKeyResponse {
 }
 
 /// Re-export service account authentication for server-to-server OAuth.
-pub use crate::service_account::{ServiceAccountAuth, ServiceAccountCredentials, TokenResponse, from_key_file, from_json, scopes};
+pub use crate::service_account::{
+    from_json, from_key_file, scopes, ServiceAccountAuth, ServiceAccountCredentials, TokenResponse,
+};

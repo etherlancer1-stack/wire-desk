@@ -60,6 +60,7 @@ pub struct SsoSession {
 
 /// SSO manager.
 pub struct SsoManager {
+    #[allow(dead_code)]
     config: AppConfig,
     providers: Arc<Mutex<HashMap<String, SsoProvider>>>,
     sessions: Arc<Mutex<HashMap<String, SsoSession>>>,
@@ -77,7 +78,9 @@ impl SsoManager {
     /// Register an SSO provider.
     pub async fn register_provider(&self, mut provider: SsoProvider) -> WireResult<SsoProvider> {
         if provider.name.is_empty() || provider.name.len() > 200 {
-            return Err(WireError::Validation("Provider name must be 1-200 chars".into()));
+            return Err(WireError::Validation(
+                "Provider name must be 1-200 chars".into(),
+            ));
         }
         if provider.tenant_id.is_empty() {
             return Err(WireError::Validation("Tenant ID required".into()));
@@ -106,7 +109,10 @@ impl SsoManager {
         }
         provider.updated_at = utc_now();
 
-        self.providers.lock().await.insert(provider.id.clone(), provider.clone());
+        self.providers
+            .lock()
+            .await
+            .insert(provider.id.clone(), provider.clone());
         Ok(provider)
     }
 
@@ -161,7 +167,10 @@ impl SsoManager {
             created_at: utc_now(),
         };
 
-        self.sessions.lock().await.insert(session.id.clone(), session.clone());
+        self.sessions
+            .lock()
+            .await
+            .insert(session.id.clone(), session.clone());
         Ok(session)
     }
 
@@ -184,10 +193,19 @@ impl SsoManager {
     }
 
     /// Build OIDC authorization URL.
-    pub fn build_oidc_auth_url(&self, provider: &SsoProvider, redirect_uri: &str, state: &str) -> WireResult<String> {
-        let client_id = provider.client_id.as_ref()
+    pub fn build_oidc_auth_url(
+        &self,
+        provider: &SsoProvider,
+        redirect_uri: &str,
+        state: &str,
+    ) -> WireResult<String> {
+        let client_id = provider
+            .client_id
+            .as_ref()
             .ok_or_else(|| WireError::Validation("OIDC client_id missing".into()))?;
-        let auth_endpoint = provider.authorization_endpoint.as_ref()
+        let auth_endpoint = provider
+            .authorization_endpoint
+            .as_ref()
             .or(provider.issuer_url.as_ref())
             .ok_or_else(|| WireError::Validation("OIDC authorization endpoint missing".into()))?;
 
@@ -286,69 +304,119 @@ impl RbacManager {
         let mut roles = HashMap::new();
 
         // System roles
-        roles.insert("owner".to_string(), Role {
-            id: "owner".to_string(),
-            name: "Owner".to_string(),
-            description: "Full access to everything".to_string(),
-            permissions: vec![
-                Permission::AgentRead, Permission::AgentWrite, Permission::AgentExecute, Permission::AgentDelete,
-                Permission::WorkflowRead, Permission::WorkflowWrite, Permission::WorkflowExecute, Permission::WorkflowDelete,
-                Permission::ScanRead, Permission::ScanWrite, Permission::ScanExecute,
-                Permission::FindingRead, Permission::FindingWrite, Permission::FindingTriage,
-                Permission::MarketplaceBrowse, Permission::MarketplacePublish, Permission::MarketplacePurchase,
-                Permission::BillingRead, Permission::BillingWrite,
-                Permission::UserManage, Permission::TenantManage, Permission::SsoManage,
-                Permission::AuditRead, Permission::SettingsManage,
-            ],
-            is_system: true,
-            created_at: utc_now(),
-        });
+        roles.insert(
+            "owner".to_string(),
+            Role {
+                id: "owner".to_string(),
+                name: "Owner".to_string(),
+                description: "Full access to everything".to_string(),
+                permissions: vec![
+                    Permission::AgentRead,
+                    Permission::AgentWrite,
+                    Permission::AgentExecute,
+                    Permission::AgentDelete,
+                    Permission::WorkflowRead,
+                    Permission::WorkflowWrite,
+                    Permission::WorkflowExecute,
+                    Permission::WorkflowDelete,
+                    Permission::ScanRead,
+                    Permission::ScanWrite,
+                    Permission::ScanExecute,
+                    Permission::FindingRead,
+                    Permission::FindingWrite,
+                    Permission::FindingTriage,
+                    Permission::MarketplaceBrowse,
+                    Permission::MarketplacePublish,
+                    Permission::MarketplacePurchase,
+                    Permission::BillingRead,
+                    Permission::BillingWrite,
+                    Permission::UserManage,
+                    Permission::TenantManage,
+                    Permission::SsoManage,
+                    Permission::AuditRead,
+                    Permission::SettingsManage,
+                ],
+                is_system: true,
+                created_at: utc_now(),
+            },
+        );
 
-        roles.insert("admin".to_string(), Role {
-            id: "admin".to_string(),
-            name: "Admin".to_string(),
-            description: "Administrative access, no billing".to_string(),
-            permissions: vec![
-                Permission::AgentRead, Permission::AgentWrite, Permission::AgentExecute, Permission::AgentDelete,
-                Permission::WorkflowRead, Permission::WorkflowWrite, Permission::WorkflowExecute, Permission::WorkflowDelete,
-                Permission::ScanRead, Permission::ScanWrite, Permission::ScanExecute,
-                Permission::FindingRead, Permission::FindingWrite, Permission::FindingTriage,
-                Permission::MarketplaceBrowse, Permission::MarketplacePublish,
-                Permission::BillingRead,
-                Permission::UserManage, Permission::AuditRead, Permission::SettingsManage,
-            ],
-            is_system: true,
-            created_at: utc_now(),
-        });
+        roles.insert(
+            "admin".to_string(),
+            Role {
+                id: "admin".to_string(),
+                name: "Admin".to_string(),
+                description: "Administrative access, no billing".to_string(),
+                permissions: vec![
+                    Permission::AgentRead,
+                    Permission::AgentWrite,
+                    Permission::AgentExecute,
+                    Permission::AgentDelete,
+                    Permission::WorkflowRead,
+                    Permission::WorkflowWrite,
+                    Permission::WorkflowExecute,
+                    Permission::WorkflowDelete,
+                    Permission::ScanRead,
+                    Permission::ScanWrite,
+                    Permission::ScanExecute,
+                    Permission::FindingRead,
+                    Permission::FindingWrite,
+                    Permission::FindingTriage,
+                    Permission::MarketplaceBrowse,
+                    Permission::MarketplacePublish,
+                    Permission::BillingRead,
+                    Permission::UserManage,
+                    Permission::AuditRead,
+                    Permission::SettingsManage,
+                ],
+                is_system: true,
+                created_at: utc_now(),
+            },
+        );
 
-        roles.insert("analyst".to_string(), Role {
-            id: "analyst".to_string(),
-            name: "Analyst".to_string(),
-            description: "Security analyst, can triage and scan".to_string(),
-            permissions: vec![
-                Permission::AgentRead, Permission::AgentExecute,
-                Permission::WorkflowRead, Permission::WorkflowExecute,
-                Permission::ScanRead, Permission::ScanExecute,
-                Permission::FindingRead, Permission::FindingWrite, Permission::FindingTriage,
-                Permission::MarketplaceBrowse, Permission::MarketplacePurchase,
-                Permission::BillingRead,
-            ],
-            is_system: true,
-            created_at: utc_now(),
-        });
+        roles.insert(
+            "analyst".to_string(),
+            Role {
+                id: "analyst".to_string(),
+                name: "Analyst".to_string(),
+                description: "Security analyst, can triage and scan".to_string(),
+                permissions: vec![
+                    Permission::AgentRead,
+                    Permission::AgentExecute,
+                    Permission::WorkflowRead,
+                    Permission::WorkflowExecute,
+                    Permission::ScanRead,
+                    Permission::ScanExecute,
+                    Permission::FindingRead,
+                    Permission::FindingWrite,
+                    Permission::FindingTriage,
+                    Permission::MarketplaceBrowse,
+                    Permission::MarketplacePurchase,
+                    Permission::BillingRead,
+                ],
+                is_system: true,
+                created_at: utc_now(),
+            },
+        );
 
-        roles.insert("viewer".to_string(), Role {
-            id: "viewer".to_string(),
-            name: "Viewer".to_string(),
-            description: "Read-only access".to_string(),
-            permissions: vec![
-                Permission::AgentRead, Permission::WorkflowRead,
-                Permission::ScanRead, Permission::FindingRead,
-                Permission::MarketplaceBrowse, Permission::BillingRead,
-            ],
-            is_system: true,
-            created_at: utc_now(),
-        });
+        roles.insert(
+            "viewer".to_string(),
+            Role {
+                id: "viewer".to_string(),
+                name: "Viewer".to_string(),
+                description: "Read-only access".to_string(),
+                permissions: vec![
+                    Permission::AgentRead,
+                    Permission::WorkflowRead,
+                    Permission::ScanRead,
+                    Permission::FindingRead,
+                    Permission::MarketplaceBrowse,
+                    Permission::BillingRead,
+                ],
+                is_system: true,
+                created_at: utc_now(),
+            },
+        );
 
         Self {
             roles: Arc::new(Mutex::new(roles)),
@@ -359,7 +427,9 @@ impl RbacManager {
     /// Create a custom role.
     pub async fn create_role(&self, name: &str, permissions: Vec<Permission>) -> WireResult<Role> {
         if name.is_empty() || name.len() > 100 {
-            return Err(WireError::Validation("Role name must be 1-100 chars".into()));
+            return Err(WireError::Validation(
+                "Role name must be 1-100 chars".into(),
+            ));
         }
 
         let role = Role {
@@ -371,12 +441,21 @@ impl RbacManager {
             created_at: utc_now(),
         };
 
-        self.roles.lock().await.insert(role.id.clone(), role.clone());
+        self.roles
+            .lock()
+            .await
+            .insert(role.id.clone(), role.clone());
         Ok(role)
     }
 
     /// Assign a role to a user.
-    pub async fn assign_role(&self, user_id: &str, role_id: &str, tenant_id: &str, assigned_by: &str) -> WireResult<RoleAssignment> {
+    pub async fn assign_role(
+        &self,
+        user_id: &str,
+        role_id: &str,
+        tenant_id: &str,
+        assigned_by: &str,
+    ) -> WireResult<RoleAssignment> {
         // Verify role exists
         if !self.roles.lock().await.contains_key(role_id) {
             return Err(WireError::Validation("Role not found".into()));

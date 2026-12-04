@@ -4,6 +4,7 @@
 //! - Debugging: breakpoints, step-through, variable inspection.
 //! - Dependency manager: resolves agent dependencies like npm/pip.
 //! (roadmap tasks #66, #72, #74)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
@@ -52,7 +53,9 @@ pub struct Profiler {
 
 impl Profiler {
     pub fn new() -> Self {
-        Self { samples: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            samples: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
     pub async fn record(&self, sample: ProfileSample) -> WireResult<()> {
@@ -83,15 +86,21 @@ impl Profiler {
                 span: span.clone(),
                 count,
                 total_ms: total,
-                avg_ms: if count > 0 { total / count } else { 0 },
+                avg_ms: total.checked_div(count).unwrap_or(0),
                 max_ms: max,
                 total_cost_usd: cost,
             })
             .collect();
-        spans.sort_by(|a, b| b.total_ms.cmp(&a.total_ms));
+        spans.sort_by_key(|s| std::cmp::Reverse(s.total_ms));
         let bottlenecks: Vec<String> = spans.iter().take(3).map(|s| s.span.clone()).collect();
 
-        ProfileReport { run_id: run_id.to_string(), total_ms, total_cost_usd: total_cost, spans, bottlenecks }
+        ProfileReport {
+            run_id: run_id.to_string(),
+            total_ms,
+            total_cost_usd: total_cost,
+            spans,
+            bottlenecks,
+        }
     }
 }
 
@@ -136,7 +145,12 @@ impl Debugger {
         }
     }
 
-    pub async fn set_breakpoint(&self, run_id: &str, location: &str, condition: Option<&str>) -> WireResult<Breakpoint> {
+    pub async fn set_breakpoint(
+        &self,
+        run_id: &str,
+        location: &str,
+        condition: Option<&str>,
+    ) -> WireResult<Breakpoint> {
         if run_id.is_empty() || location.is_empty() {
             return Err(WireError::Validation("run_id and location required".into()));
         }
@@ -148,14 +162,24 @@ impl Debugger {
             enabled: true,
             hit_count: 0,
         };
-        self.breakpoints.lock().await.insert(bp.id.clone(), bp.clone());
+        self.breakpoints
+            .lock()
+            .await
+            .insert(bp.id.clone(), bp.clone());
         Ok(bp)
     }
 
     /// Capture a snapshot when a breakpoint is hit.
-    pub async fn capture(&self, breakpoint_id: &str, variables: HashMap<String, String>, call_stack: Vec<String>) -> WireResult<DebugSnapshot> {
+    pub async fn capture(
+        &self,
+        breakpoint_id: &str,
+        variables: HashMap<String, String>,
+        call_stack: Vec<String>,
+    ) -> WireResult<DebugSnapshot> {
         let mut bps = self.breakpoints.lock().await;
-        let bp = bps.get_mut(breakpoint_id).ok_or_else(|| WireError::NotFound("breakpoint not found".into()))?;
+        let bp = bps
+            .get_mut(breakpoint_id)
+            .ok_or_else(|| WireError::NotFound("breakpoint not found".into()))?;
         bp.hit_count += 1;
         let snap = DebugSnapshot {
             breakpoint_id: breakpoint_id.to_string(),
@@ -170,13 +194,29 @@ impl Debugger {
 
     pub async fn snapshots(&self, run_id: &str) -> Vec<DebugSnapshot> {
         let bps = self.breakpoints.lock().await;
-        let bp_ids: Vec<String> = bps.values().filter(|b| b.run_id == run_id).map(|b| b.id.clone()).collect();
+        let bp_ids: Vec<String> = bps
+            .values()
+            .filter(|b| b.run_id == run_id)
+            .map(|b| b.id.clone())
+            .collect();
         drop(bps);
-        self.snapshots.lock().await.iter().filter(|s| bp_ids.contains(&s.breakpoint_id)).cloned().collect()
+        self.snapshots
+            .lock()
+            .await
+            .iter()
+            .filter(|s| bp_ids.contains(&s.breakpoint_id))
+            .cloned()
+            .collect()
     }
 
     pub async fn breakpoints(&self, run_id: &str) -> Vec<Breakpoint> {
-        self.breakpoints.lock().await.values().filter(|b| b.run_id == run_id).cloned().collect()
+        self.breakpoints
+            .lock()
+            .await
+            .values()
+            .filter(|b| b.run_id == run_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -212,14 +252,19 @@ pub struct DependencyManager {
 
 impl DependencyManager {
     pub fn new() -> Self {
-        Self { manifests: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            manifests: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub async fn set_manifest(&self, agent_id: &str, deps: Vec<Dependency>) -> WireResult<()> {
         if agent_id.is_empty() {
             return Err(WireError::Validation("agent_id required".into()));
         }
-        self.manifests.lock().await.insert(agent_id.to_string(), deps);
+        self.manifests
+            .lock()
+            .await
+            .insert(agent_id.to_string(), deps);
         Ok(())
     }
 
@@ -231,7 +276,10 @@ impl DependencyManager {
 
         let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
         for d in &deps {
-            by_name.entry(d.name.clone()).or_default().push(d.constraint.clone());
+            by_name
+                .entry(d.name.clone())
+                .or_default()
+                .push(d.constraint.clone());
         }
         let conflicts: Vec<String> = by_name
             .iter()
@@ -239,7 +287,9 @@ impl DependencyManager {
                 let unique: Vec<&String> = constraints.iter().collect();
                 unique.len() > 1
             })
-            .map(|(name, constraints)| format!("conflicting constraints for {}: {:?}", name, constraints))
+            .map(|(name, constraints)| {
+                format!("conflicting constraints for {}: {:?}", name, constraints)
+            })
             .collect();
 
         DependencyResolution {
@@ -254,7 +304,10 @@ impl DependencyManager {
     pub fn install_command(deps: &[Dependency]) -> String {
         let mut by_eco: HashMap<String, Vec<String>> = HashMap::new();
         for d in deps {
-            by_eco.entry(d.ecosystem.clone()).or_default().push(format!("{}@{}", d.name, d.version));
+            by_eco
+                .entry(d.ecosystem.clone())
+                .or_default()
+                .push(format!("{}@{}", d.name, d.version));
         }
         by_eco
             .into_iter()
@@ -283,8 +336,26 @@ mod tests {
     #[tokio::test]
     async fn profiler_finds_bottleneck() {
         let p = Profiler::new();
-        p.record(ProfileSample { run_id: "r1".into(), span: "tool:nmap".into(), duration_ms: 5000, tokens: 0, cost_usd: 0.0, timestamp: utc_now() }).await.unwrap();
-        p.record(ProfileSample { run_id: "r1".into(), span: "llm".into(), duration_ms: 500, tokens: 100, cost_usd: 0.01, timestamp: utc_now() }).await.unwrap();
+        p.record(ProfileSample {
+            run_id: "r1".into(),
+            span: "tool:nmap".into(),
+            duration_ms: 5000,
+            tokens: 0,
+            cost_usd: 0.0,
+            timestamp: utc_now(),
+        })
+        .await
+        .unwrap();
+        p.record(ProfileSample {
+            run_id: "r1".into(),
+            span: "llm".into(),
+            duration_ms: 500,
+            tokens: 100,
+            cost_usd: 0.01,
+            timestamp: utc_now(),
+        })
+        .await
+        .unwrap();
         let report = p.report("r1").await;
         assert_eq!(report.bottlenecks[0], "tool:nmap");
         assert_eq!(report.total_ms, 5500);
@@ -293,10 +364,25 @@ mod tests {
     #[tokio::test]
     async fn dependency_conflict() {
         let dm = DependencyManager::new();
-        dm.set_manifest("a1", vec![
-            Dependency { name: "left-pad".into(), version: "1.0".into(), ecosystem: "npm".into(), constraint: "^1.0".into() },
-            Dependency { name: "left-pad".into(), version: "2.0".into(), ecosystem: "npm".into(), constraint: "^2.0".into() },
-        ]).await.unwrap();
+        dm.set_manifest(
+            "a1",
+            vec![
+                Dependency {
+                    name: "left-pad".into(),
+                    version: "1.0".into(),
+                    ecosystem: "npm".into(),
+                    constraint: "^1.0".into(),
+                },
+                Dependency {
+                    name: "left-pad".into(),
+                    version: "2.0".into(),
+                    ecosystem: "npm".into(),
+                    constraint: "^2.0".into(),
+                },
+            ],
+        )
+        .await
+        .unwrap();
         let res = dm.resolve("a1").await;
         assert!(!res.ok);
         assert_eq!(res.conflicts.len(), 1);

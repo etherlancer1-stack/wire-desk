@@ -9,9 +9,8 @@ use std::path::Path;
 
 /// Open (or create) the SQLite database with safe pragmas.
 pub fn open(db_path: &Path) -> WireResult<Connection> {
-    let flags = OpenFlags::default()
-        | OpenFlags::SQLITE_OPEN_READ_WRITE
-        | OpenFlags::SQLITE_OPEN_CREATE;
+    let flags =
+        OpenFlags::default() | OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
     let conn = Connection::open_with_flags(db_path, flags)
         .map_err(|e| WireError::Database(format!("open failed: {}", e)))?;
 
@@ -30,9 +29,8 @@ pub fn apply_pragmas(conn: &Connection) -> WireResult<()> {
         "PRAGMA temp_store = MEMORY;",
     ];
     for pragma in pragmas {
-        conn.execute_batch(pragma).map_err(|e| {
-            WireError::Database(format!("pragma '{pragma}' failed: {e}"))
-        })?;
+        conn.execute_batch(pragma)
+            .map_err(|e| WireError::Database(format!("pragma '{pragma}' failed: {e}")))?;
     }
     Ok(())
 }
@@ -47,7 +45,8 @@ pub fn run_migrations(conn: &Connection) -> WireResult<()> {
             name TEXT NOT NULL,
             applied_at TEXT NOT NULL
         );",
-    ).map_err(|e| WireError::Database(format!("create _migrations failed: {e}")))?;
+    )
+    .map_err(|e| WireError::Database(format!("create _migrations failed: {e}")))?;
 
     let migration_sql = include_str!("../../../migrations/0001_initial.sql");
     // Parse SQL statements properly, handling semicolons in strings, comments, and dollar quotes.
@@ -57,10 +56,12 @@ pub fn run_migrations(conn: &Connection) -> WireResult<()> {
             continue;
         }
         // Record the migration version if present.
-        if stmt.to_ascii_uppercase().starts_with("INSERT OR IGNORE INTO _MIGRATIONS") {
-            conn.execute(stmt, []).map_err(|e| {
-                WireError::Database(format!("migration record failed: {e}"))
-            })?;
+        if stmt
+            .to_ascii_uppercase()
+            .starts_with("INSERT OR IGNORE INTO _MIGRATIONS")
+        {
+            conn.execute(stmt, [])
+                .map_err(|e| WireError::Database(format!("migration record failed: {e}")))?;
             continue;
         }
         conn.execute_batch(stmt).map_err(|e| {
@@ -218,9 +219,8 @@ pub fn run_seed(conn: &Connection) -> WireResult<()> {
         if stmt.is_empty() || stmt.to_ascii_uppercase().starts_with("PRAGMA") {
             continue;
         }
-        conn.execute_batch(stmt).map_err(|e| {
-            WireError::Database(format!("seed statement failed: {e} :: {stmt}"))
-        })?;
+        conn.execute_batch(stmt)
+            .map_err(|e| WireError::Database(format!("seed statement failed: {e} :: {stmt}")))?;
     }
     Ok(())
 }
@@ -239,8 +239,9 @@ pub fn init_oauth_providers(conn: &Connection) -> WireResult<()> {
         if let Ok(client_secret) = env::var("WIREDESK_GITHUB_CLIENT_SECRET") {
             if !client_id.is_empty() && !client_secret.is_empty() {
                 let client_secret_hash = hash_oauth_secret(&client_secret).unwrap_or_default();
-                let redirect_uri = env::var("WIREDESK_GITHUB_REDIRECT_URI")
-                    .unwrap_or_else(|_| "http://localhost:8080/api/v1/auth/callback/github".to_string());
+                let redirect_uri = env::var("WIREDESK_GITHUB_REDIRECT_URI").unwrap_or_else(|_| {
+                    "http://localhost:8080/api/v1/auth/callback/github".to_string()
+                });
                 conn.execute(
                     "INSERT INTO oauth_providers (id, name, client_id, client_secret_hash, redirect_uri, auth_url, token_url, user_info_url, scopes_json, is_enabled, created_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -272,8 +273,9 @@ pub fn init_oauth_providers(conn: &Connection) -> WireResult<()> {
         if let Ok(client_secret) = env::var("WIREDESK_GOOGLE_CLIENT_SECRET") {
             if !client_id.is_empty() && !client_secret.is_empty() {
                 let client_secret_hash = hash_oauth_secret(&client_secret).unwrap_or_default();
-                let redirect_uri = env::var("WIREDESK_GOOGLE_REDIRECT_URI")
-                    .unwrap_or_else(|_| "http://localhost:8080/api/v1/auth/callback/google".to_string());
+                let redirect_uri = env::var("WIREDESK_GOOGLE_REDIRECT_URI").unwrap_or_else(|_| {
+                    "http://localhost:8080/api/v1/auth/callback/google".to_string()
+                });
                 conn.execute(
                     "INSERT INTO oauth_providers (id, name, client_id, client_secret_hash, redirect_uri, auth_url, token_url, user_info_url, scopes_json, is_enabled, created_at, updated_at)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -307,7 +309,11 @@ pub fn init_oauth_providers(conn: &Connection) -> WireResult<()> {
 pub fn health_check(conn: &Connection) -> WireResult<()> {
     let mut stmt = conn.prepare("SELECT 1")?;
     let mut row = stmt.query([])?;
-    if row.next().map_err(|e| WireError::Database(format!("query failed: {e}")))?.is_none() {
+    if row
+        .next()
+        .map_err(|e| WireError::Database(format!("query failed: {e}")))?
+        .is_none()
+    {
         return Err(WireError::Database("health check returned no row".into()));
     }
     Ok(())
@@ -318,17 +324,15 @@ pub fn health_check(conn: &Connection) -> WireResult<()> {
 pub fn atomic_write(target: &Path, contents: &[u8]) -> WireResult<()> {
     let pid = std::process::id();
     let tmp = target.with_extension(format!("tmp.{}", pid));
-    std::fs::write(&tmp, contents).map_err(|e| {
-        WireError::Database(format!("write tmp failed: {e}"))
-    })?;
-    let file = std::fs::File::open(&tmp).map_err(|e| {
-        WireError::Database(format!("open tmp failed: {e}"))
-    })?;
-    file.sync_all().map_err(|e| WireError::Database(format!("fsync failed: {e}")))?;
+    std::fs::write(&tmp, contents)
+        .map_err(|e| WireError::Database(format!("write tmp failed: {e}")))?;
+    let file = std::fs::File::open(&tmp)
+        .map_err(|e| WireError::Database(format!("open tmp failed: {e}")))?;
+    file.sync_all()
+        .map_err(|e| WireError::Database(format!("fsync failed: {e}")))?;
     drop(file);
-    std::fs::rename(&tmp, target).map_err(|e| {
-        WireError::Database(format!("rename failed: {e}"))
-    })?;
+    std::fs::rename(&tmp, target)
+        .map_err(|e| WireError::Database(format!("rename failed: {e}")))?;
     Ok(())
 }
 

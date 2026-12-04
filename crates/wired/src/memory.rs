@@ -32,9 +32,9 @@ pub struct MemoryRecord {
 /// A memory tier with storage limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MemoryTier {
-    Standard,  // 1 GB
-    Plus,      // 10 GB
-    Ultimate,  // 100 GB
+    Standard, // 1 GB
+    Plus,     // 10 GB
+    Ultimate, // 100 GB
 }
 
 impl MemoryTier {
@@ -89,6 +89,7 @@ impl MemoryManager {
     }
 
     /// Store a new memory with its embedding.
+    #[allow(clippy::too_many_arguments)]
     pub async fn store(
         &self,
         tenant_id: &str,
@@ -100,10 +101,14 @@ impl MemoryManager {
         importance: f32,
     ) -> WireResult<MemoryRecord> {
         if tenant_id.is_empty() || agent_id.is_empty() {
-            return Err(WireError::Validation("tenant_id and agent_id required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and agent_id required".into(),
+            ));
         }
         if content.is_empty() || content.len() > 100_000 {
-            return Err(WireError::Validation("content must be 1-100000 chars".into()));
+            return Err(WireError::Validation(
+                "content must be 1-100000 chars".into(),
+            ));
         }
         if embedding.is_empty() {
             return Err(WireError::Validation("embedding required".into()));
@@ -125,7 +130,10 @@ impl MemoryManager {
             last_accessed_at: now,
         };
 
-        self.records.lock().await.insert(record.id.clone(), record.clone());
+        self.records
+            .lock()
+            .await
+            .insert(record.id.clone(), record.clone());
         self.index
             .lock()
             .await
@@ -145,7 +153,13 @@ impl MemoryManager {
         min_score: f32,
     ) -> Vec<MemorySearchResult> {
         let limit = limit.clamp(1, 200);
-        let ids = self.index.lock().await.get(agent_id).cloned().unwrap_or_default();
+        let ids = self
+            .index
+            .lock()
+            .await
+            .get(agent_id)
+            .cloned()
+            .unwrap_or_default();
         let records = self.records.lock().await;
 
         let mut results: Vec<MemorySearchResult> = ids
@@ -153,12 +167,19 @@ impl MemoryManager {
             .filter_map(|id| records.get(id))
             .map(|record| {
                 let score = cosine_similarity(query_embedding, &record.embedding);
-                MemorySearchResult { record: record.clone(), score }
+                MemorySearchResult {
+                    record: record.clone(),
+                    score,
+                }
             })
             .filter(|r| r.score >= min_score)
             .collect();
 
-        results.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        results.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         results.truncate(limit);
 
         // Update access counts (fire-and-forget style within lock scope).
@@ -193,7 +214,13 @@ impl MemoryManager {
 
     /// List memories for an agent.
     pub async fn list(&self, agent_id: &str, limit: usize) -> Vec<MemoryRecord> {
-        let ids = self.index.lock().await.get(agent_id).cloned().unwrap_or_default();
+        let ids = self
+            .index
+            .lock()
+            .await
+            .get(agent_id)
+            .cloned()
+            .unwrap_or_default();
         let records = self.records.lock().await;
         ids.iter()
             .filter_map(|id| records.get(id).cloned())
@@ -328,8 +355,28 @@ mod tests {
         let mgr = MemoryManager::default();
         let e1 = local_embed("the cat sat on the mat", 64);
         let e2 = local_embed("quantum physics research paper", 64);
-        mgr.store("t1", "a1", None, "the cat sat on the mat", e1, HashMap::new(), 0.8).await.unwrap();
-        mgr.store("t1", "a1", None, "quantum physics research paper", e2, HashMap::new(), 0.5).await.unwrap();
+        mgr.store(
+            "t1",
+            "a1",
+            None,
+            "the cat sat on the mat",
+            e1,
+            HashMap::new(),
+            0.8,
+        )
+        .await
+        .unwrap();
+        mgr.store(
+            "t1",
+            "a1",
+            None,
+            "quantum physics research paper",
+            e2,
+            HashMap::new(),
+            0.5,
+        )
+        .await
+        .unwrap();
 
         let q = local_embed("cat on mat", 64);
         let results = mgr.search("a1", &q, 10, 0.0).await;

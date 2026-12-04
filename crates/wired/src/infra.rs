@@ -33,10 +33,18 @@ pub struct AutoScaler {
 
 impl AutoScaler {
     pub fn new() -> Self {
-        Self { pools: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            pools: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn register(&self, name: &str, min: u32, max: u32, target_per_worker: u64) -> WireResult<RunnerPool> {
+    pub async fn register(
+        &self,
+        name: &str,
+        min: u32,
+        max: u32,
+        target_per_worker: u64,
+    ) -> WireResult<RunnerPool> {
         if name.is_empty() || min > max {
             return Err(WireError::Validation("invalid pool config".into()));
         }
@@ -49,14 +57,19 @@ impl AutoScaler {
             queue_depth: 0,
             target_queue_per_worker: target_per_worker.max(1),
         };
-        self.pools.lock().await.insert(pool.id.clone(), pool.clone());
+        self.pools
+            .lock()
+            .await
+            .insert(pool.id.clone(), pool.clone());
         Ok(pool)
     }
 
     /// Recompute desired worker count from queue depth.
     pub async fn scale(&self, pool_id: &str, queue_depth: u64) -> WireResult<RunnerPool> {
         let mut pools = self.pools.lock().await;
-        let pool = pools.get_mut(pool_id).ok_or_else(|| WireError::NotFound("pool not found".into()))?;
+        let pool = pools
+            .get_mut(pool_id)
+            .ok_or_else(|| WireError::NotFound("pool not found".into()))?;
         pool.queue_depth = queue_depth;
         let desired = queue_depth.div_ceil(pool.target_queue_per_worker) as u32;
         pool.current_workers = desired.clamp(pool.min_workers, pool.max_workers);
@@ -97,7 +110,9 @@ pub struct MultiRegion {
 
 impl MultiRegion {
     pub fn new() -> Self {
-        Self { regions: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            regions: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub async fn register(&self, region: &str) -> RegionStatus {
@@ -108,13 +123,24 @@ impl MultiRegion {
             load_pct: 0.0,
             traffic_weight: 0.0,
         };
-        self.regions.lock().await.insert(region.to_string(), status.clone());
+        self.regions
+            .lock()
+            .await
+            .insert(region.to_string(), status.clone());
         status
     }
 
-    pub async fn update(&self, region: &str, healthy: bool, latency_ms: u64, load_pct: f32) -> WireResult<RegionStatus> {
+    pub async fn update(
+        &self,
+        region: &str,
+        healthy: bool,
+        latency_ms: u64,
+        load_pct: f32,
+    ) -> WireResult<RegionStatus> {
         let mut regions = self.regions.lock().await;
-        let r = regions.get_mut(region).ok_or_else(|| WireError::NotFound("region not found".into()))?;
+        let r = regions
+            .get_mut(region)
+            .ok_or_else(|| WireError::NotFound("region not found".into()))?;
         r.is_healthy = healthy;
         r.latency_ms = latency_ms;
         r.load_pct = load_pct.clamp(0.0, 100.0);
@@ -124,11 +150,19 @@ impl MultiRegion {
     /// Recompute traffic weights: healthy regions weighted inversely by latency+load.
     pub async fn rebalance(&self) -> Vec<RegionStatus> {
         let mut regions = self.regions.lock().await;
-        let mut healthy: Vec<&mut RegionStatus> = regions.values_mut().filter(|r| r.is_healthy).collect();
-        let weight_sum: f32 = healthy.iter().map(|r| 1.0 / (1.0 + r.latency_ms as f32 / 100.0 + r.load_pct / 100.0)).sum();
+        let mut healthy: Vec<&mut RegionStatus> =
+            regions.values_mut().filter(|r| r.is_healthy).collect();
+        let weight_sum: f32 = healthy
+            .iter()
+            .map(|r| 1.0 / (1.0 + r.latency_ms as f32 / 100.0 + r.load_pct / 100.0))
+            .sum();
         for r in healthy.iter_mut() {
             let w = 1.0 / (1.0 + r.latency_ms as f32 / 100.0 + r.load_pct / 100.0);
-            r.traffic_weight = if weight_sum > 0.0 { w / weight_sum } else { 0.0 };
+            r.traffic_weight = if weight_sum > 0.0 {
+                w / weight_sum
+            } else {
+                0.0
+            };
         }
         for r in regions.values_mut().filter(|r| !r.is_healthy) {
             r.traffic_weight = 0.0;
@@ -168,9 +202,27 @@ impl SmartRouter {
     pub fn new(config: &AppConfig) -> Self {
         let _ = config;
         let candidates = vec![
-            RouteCandidate { provider: "deepseek".into(), model: "deepseek-chat".into(), cost_per_1m: 0.14, quality: 0.85, latency_ms: 400 },
-            RouteCandidate { provider: "openrouter".into(), model: "openrouter/auto".into(), cost_per_1m: 1.0, quality: 0.82, latency_ms: 600 },
-            RouteCandidate { provider: "openrouter".into(), model: "anthropic/claude-3.5-sonnet".into(), cost_per_1m: 3.0, quality: 0.95, latency_ms: 800 },
+            RouteCandidate {
+                provider: "deepseek".into(),
+                model: "deepseek-chat".into(),
+                cost_per_1m: 0.14,
+                quality: 0.85,
+                latency_ms: 400,
+            },
+            RouteCandidate {
+                provider: "openrouter".into(),
+                model: "openrouter/auto".into(),
+                cost_per_1m: 1.0,
+                quality: 0.82,
+                latency_ms: 600,
+            },
+            RouteCandidate {
+                provider: "openrouter".into(),
+                model: "anthropic/claude-3.5-sonnet".into(),
+                cost_per_1m: 3.0,
+                quality: 0.95,
+                latency_ms: 800,
+            },
         ];
         Self { candidates }
     }
@@ -180,7 +232,11 @@ impl SmartRouter {
         self.candidates
             .iter()
             .filter(|c| c.quality >= min_quality)
-            .min_by(|a, b| a.cost_per_1m.partial_cmp(&b.cost_per_1m).unwrap_or(std::cmp::Ordering::Equal))
+            .min_by(|a, b| {
+                a.cost_per_1m
+                    .partial_cmp(&b.cost_per_1m)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
     }
 
     pub fn candidates(&self) -> &Vec<RouteCandidate> {
@@ -215,12 +271,22 @@ pub struct PriorityQueue {
 
 impl PriorityQueue {
     pub fn new() -> Self {
-        Self { jobs: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            jobs: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
-    pub async fn enqueue(&self, tenant_id: &str, agent_id: &str, priority: u8, payload: serde_json::Value) -> WireResult<QueueJob> {
+    pub async fn enqueue(
+        &self,
+        tenant_id: &str,
+        agent_id: &str,
+        priority: u8,
+        payload: serde_json::Value,
+    ) -> WireResult<QueueJob> {
         if tenant_id.is_empty() || agent_id.is_empty() {
-            return Err(WireError::Validation("tenant_id and agent_id required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and agent_id required".into(),
+            ));
         }
         let job = QueueJob {
             id: Uuid::new_v4().to_string(),
@@ -250,7 +316,12 @@ impl PriorityQueue {
     }
 
     pub async fn depth(&self) -> usize {
-        self.jobs.lock().await.iter().filter(|j| j.status == "queued").count()
+        self.jobs
+            .lock()
+            .await
+            .iter()
+            .filter(|j| j.status == "queued")
+            .count()
     }
 }
 
@@ -297,7 +368,13 @@ impl DisasterRecovery {
         }
     }
 
-    pub async fn snapshot(&self, tenant_id: &str, kind: &str, size_bytes: u64, region: &str) -> WireResult<BackupSnapshot> {
+    pub async fn snapshot(
+        &self,
+        tenant_id: &str,
+        kind: &str,
+        size_bytes: u64,
+        region: &str,
+    ) -> WireResult<BackupSnapshot> {
         if tenant_id.is_empty() {
             return Err(WireError::Validation("tenant_id required".into()));
         }
@@ -314,7 +391,13 @@ impl DisasterRecovery {
         Ok(s)
     }
 
-    pub async fn set_objectives(&self, tenant_id: &str, rpo_minutes: u32, rto_minutes: u32, cross_region: bool) -> RecoveryPoint {
+    pub async fn set_objectives(
+        &self,
+        tenant_id: &str,
+        rpo_minutes: u32,
+        rto_minutes: u32,
+        cross_region: bool,
+    ) -> RecoveryPoint {
         let rp = RecoveryPoint {
             tenant_id: tenant_id.to_string(),
             rpo_minutes,
@@ -322,12 +405,21 @@ impl DisasterRecovery {
             last_backup_at: utc_now(),
             cross_region_replication: cross_region,
         };
-        self.objectives.lock().await.insert(tenant_id.to_string(), rp.clone());
+        self.objectives
+            .lock()
+            .await
+            .insert(tenant_id.to_string(), rp.clone());
         rp
     }
 
     pub async fn list_snapshots(&self, tenant_id: &str) -> Vec<BackupSnapshot> {
-        self.snapshots.lock().await.iter().filter(|s| s.tenant_id == tenant_id).cloned().collect()
+        self.snapshots
+            .lock()
+            .await
+            .iter()
+            .filter(|s| s.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -357,10 +449,19 @@ pub struct HpaManager {
 
 impl HpaManager {
     pub fn new() -> Self {
-        Self { configs: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            configs: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn register(&self, deployment: &str, min: u32, max: u32, target_cpu: u32, scale_to_zero: bool) -> WireResult<HpaConfig> {
+    pub async fn register(
+        &self,
+        deployment: &str,
+        min: u32,
+        max: u32,
+        target_cpu: u32,
+        scale_to_zero: bool,
+    ) -> WireResult<HpaConfig> {
         if deployment.is_empty() || min > max {
             return Err(WireError::Validation("invalid HPA config".into()));
         }
@@ -372,19 +473,26 @@ impl HpaManager {
             scale_to_zero,
             current_replicas: min,
         };
-        self.configs.lock().await.insert(deployment.to_string(), cfg.clone());
+        self.configs
+            .lock()
+            .await
+            .insert(deployment.to_string(), cfg.clone());
         Ok(cfg)
     }
 
     /// Compute desired replicas from CPU load (simple HPA algorithm).
     pub async fn compute(&self, deployment: &str, cpu_pct: u32) -> WireResult<HpaConfig> {
         let mut configs = self.configs.lock().await;
-        let cfg = configs.get_mut(deployment).ok_or_else(|| WireError::NotFound("deployment not found".into()))?;
+        let cfg = configs
+            .get_mut(deployment)
+            .ok_or_else(|| WireError::NotFound("deployment not found".into()))?;
         if cpu_pct == 0 && cfg.scale_to_zero {
             cfg.current_replicas = 0;
             return Ok(cfg.clone());
         }
-        let desired = ((cfg.current_replicas as f32) * (cpu_pct as f32 / cfg.target_cpu_pct.max(1) as f32)).ceil() as u32;
+        let desired = ((cfg.current_replicas as f32)
+            * (cpu_pct as f32 / cfg.target_cpu_pct.max(1) as f32))
+            .ceil() as u32;
         cfg.current_replicas = desired.clamp(cfg.min_replicas, cfg.max_replicas);
         Ok(cfg.clone())
     }
@@ -415,8 +523,12 @@ mod tests {
     #[tokio::test]
     async fn priority_queue_order() {
         let q = PriorityQueue::new();
-        q.enqueue("t1", "a1", 0, serde_json::json!({})).await.unwrap();
-        q.enqueue("t1", "a1", 3, serde_json::json!({})).await.unwrap();
+        q.enqueue("t1", "a1", 0, serde_json::json!({}))
+            .await
+            .unwrap();
+        q.enqueue("t1", "a1", 3, serde_json::json!({}))
+            .await
+            .unwrap();
         let first = q.dequeue().await.unwrap();
         assert_eq!(first.priority, 3);
     }

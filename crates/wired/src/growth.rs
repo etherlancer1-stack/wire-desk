@@ -66,7 +66,10 @@ impl ReferralManager {
         if user_id.is_empty() {
             return Err(WireError::Validation("user_id required".into()));
         }
-        let code = format!("WD{}", Uuid::new_v4().simple().to_string()[..10].to_uppercase());
+        let code = format!(
+            "WD{}",
+            Uuid::new_v4().simple().to_string()[..10].to_uppercase()
+        );
         let rc = ReferralCode {
             id: Uuid::new_v4().to_string(),
             user_id: user_id.to_string(),
@@ -146,11 +149,19 @@ pub struct UsageAlertManager {
 
 impl UsageAlertManager {
     pub fn new() -> Self {
-        Self { alerts: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            alerts: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
     /// Evaluate usage against quota and emit an alert at 80% / 95% / 100%.
-    pub async fn evaluate(&self, user_id: &str, resource: &str, used: u64, quota: u64) -> Option<UsageAlert> {
+    pub async fn evaluate(
+        &self,
+        user_id: &str,
+        resource: &str,
+        used: u64,
+        quota: u64,
+    ) -> Option<UsageAlert> {
         if quota == 0 {
             return None; // unlimited
         }
@@ -166,8 +177,14 @@ impl UsageAlertManager {
         };
 
         let message = match severity {
-            "critical" => format!("You've reached 100% of your {} quota. Upgrade to avoid interruption.", resource),
-            "warning" => format!("You're at {:.0}% of your {} quota. Consider upgrading.", pct, resource),
+            "critical" => format!(
+                "You've reached 100% of your {} quota. Upgrade to avoid interruption.",
+                resource
+            ),
+            "warning" => format!(
+                "You're at {:.0}% of your {} quota. Consider upgrading.",
+                pct, resource
+            ),
             _ => format!("You've used {:.0}% of your {} quota.", pct, resource),
         };
 
@@ -187,7 +204,13 @@ impl UsageAlertManager {
     }
 
     pub async fn list(&self, user_id: &str) -> Vec<UsageAlert> {
-        self.alerts.lock().await.iter().filter(|a| a.user_id == user_id).cloned().collect()
+        self.alerts
+            .lock()
+            .await
+            .iter()
+            .filter(|a| a.user_id == user_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -250,7 +273,9 @@ impl RunMarketplace {
         price_per_run_usd: f64,
     ) -> WireResult<RunListing> {
         if seller_id.is_empty() || agent_id.is_empty() {
-            return Err(WireError::Validation("seller_id and agent_id required".into()));
+            return Err(WireError::Validation(
+                "seller_id and agent_id required".into(),
+            ));
         }
         if price_per_run_usd <= 0.0 {
             return Err(WireError::Validation("price must be positive".into()));
@@ -267,7 +292,10 @@ impl RunMarketplace {
             is_active: true,
             created_at: utc_now(),
         };
-        self.listings.lock().await.insert(listing.id.clone(), listing.clone());
+        self.listings
+            .lock()
+            .await
+            .insert(listing.id.clone(), listing.clone());
         Ok(listing)
     }
 
@@ -302,7 +330,13 @@ impl RunMarketplace {
     }
 
     pub async fn list(&self) -> Vec<RunListing> {
-        self.listings.lock().await.values().filter(|l| l.is_active).cloned().collect()
+        self.listings
+            .lock()
+            .await
+            .values()
+            .filter(|l| l.is_active)
+            .cloned()
+            .collect()
     }
 }
 
@@ -364,7 +398,10 @@ mod tests {
     async fn referral_commission() {
         let rm = ReferralManager::default();
         let code = rm.create_code("user1").await.unwrap();
-        let conv = rm.record_conversion(&code.code, "user2", "pro", 49.0).await.unwrap();
+        let conv = rm
+            .record_conversion(&code.code, "user2", "pro", 49.0)
+            .await
+            .unwrap();
         assert!((conv.commission_usd - 9.8).abs() < 1e-6);
         let stats = rm.stats(&code.code).await.unwrap();
         assert_eq!(stats.total_referred, 1);
@@ -387,7 +424,10 @@ mod tests {
     #[tokio::test]
     async fn run_marketplace_take_rate() {
         let m = RunMarketplace::default();
-        let l = m.create_listing("seller", "agent", "Title", "Desc", 10.0).await.unwrap();
+        let l = m
+            .create_listing("seller", "agent", "Title", "Desc", 10.0)
+            .await
+            .unwrap();
         let p = m.purchase(&l.id, "buyer").await.unwrap();
         assert!((p.platform_fee_usd - 2.0).abs() < 1e-6);
         assert!((p.seller_payout_usd - 8.0).abs() < 1e-6);

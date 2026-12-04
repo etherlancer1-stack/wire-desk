@@ -23,7 +23,11 @@ struct Bucket {
 
 impl RateLimiter {
     pub fn new(default_max_rate: f64, default_capacity: u64) -> Self {
-        Self { buckets: Arc::new(Mutex::new(HashMap::new())), default_max_rate, default_capacity }
+        Self {
+            buckets: Arc::new(Mutex::new(HashMap::new())),
+            default_max_rate,
+            default_capacity,
+        }
     }
 
     /// Returns (allowed, remaining_tokens, retry_after_secs).
@@ -76,6 +80,10 @@ pub struct RateLimitHeaders {
 
 impl RateLimitHeaders {
     pub fn from_check(allowed: bool, remaining: u64, retry_after: u64, capacity: u64) -> Self {
-        Self { limit: capacity, remaining, retry_after: if allowed { None } else { Some(retry_after) } }
+        Self {
+            limit: capacity,
+            remaining,
+            retry_after: if allowed { None } else { Some(retry_after) },
+        }
     }
 }

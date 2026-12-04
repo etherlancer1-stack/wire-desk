@@ -26,7 +26,7 @@ pub struct LlmRequest {
 /// Unified chat message.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatMessage {
-    pub role: String,   // "system" | "user" | "assistant" | "tool"
+    pub role: String, // "system" | "user" | "assistant" | "tool"
     pub content: String,
 }
 
@@ -51,6 +51,7 @@ pub enum TaskClass {
 }
 
 impl TaskClass {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match s {
             "strong" | "analysis" | "security" => TaskClass::Strong,
@@ -71,16 +72,25 @@ pub struct MockProvider;
 
 #[async_trait::async_trait]
 impl LlmProvider for MockProvider {
-    fn name(&self) -> &'static str { "mock://offline" }
+    fn name(&self) -> &'static str {
+        "mock://offline"
+    }
 
     async fn complete(&self, req: &LlmRequest) -> WireResult<LlmResponse> {
-        let last = req.messages.last().map(|m| m.content.as_str()).unwrap_or("");
+        let last = req
+            .messages
+            .last()
+            .map(|m| m.content.as_str())
+            .unwrap_or("");
         let content = format!(
             "[mock] deterministic response to: {}\n(plan: analyze -> observe -> summarize)",
             safe_truncate(last, 200)
         );
         let tokens_in = estimate_tokens(&req.messages) as u32;
-        let tokens_out = estimate_tokens(&[ChatMessage { role: "assistant".into(), content: content.clone() }]) as u32;
+        let tokens_out = estimate_tokens(&[ChatMessage {
+            role: "assistant".into(),
+            content: content.clone(),
+        }]) as u32;
         Ok(LlmResponse {
             content,
             finish_reason: "stop".into(),
@@ -110,7 +120,9 @@ struct HttpProvider {
 
 #[async_trait::async_trait]
 impl LlmProvider for HttpProvider {
-    fn name(&self) -> &'static str { self.name }
+    fn name(&self) -> &'static str {
+        self.name
+    }
 
     async fn complete(&self, req: &LlmRequest) -> WireResult<LlmResponse> {
         // Validate model against allowlist
@@ -152,7 +164,10 @@ impl LlmProvider for HttpProvider {
             _ => serde_json::json!({"model": req.model, "messages": req.messages}),
         };
         let url = match self.name {
-            "gemini" => format!("{}/models/{}:generateContent?key={}", self.base_url, req.model, key),
+            "gemini" => format!(
+                "{}/models/{}:generateContent?key={}",
+                self.base_url, req.model, key
+            ),
             _ => format!("{}/chat/completions", self.base_url),
         };
         let mut request = self.client.post(&url).json(&payload);
@@ -165,19 +180,29 @@ impl LlmProvider for HttpProvider {
             .await
             .map_err(|e| WireError::External(format!("llm request failed: {}", e)))?;
         let status = resp.status();
-        let body: serde_json::Value = resp.json().await
+        let body: serde_json::Value = resp
+            .json()
+            .await
             .map_err(|e| WireError::External(format!("llm parse failed: {}", e)))?;
         let duration_ms = start.elapsed().unwrap_or_default().as_millis() as u64;
 
         // Classify errors (spec #113).
         if status.is_client_error() || status.is_server_error() {
-            let msg = body.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            return Err(WireError::External(format!("llm {} {}: {}", status, self.name, msg)));
+            let msg = body
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            return Err(WireError::External(format!(
+                "llm {} {}: {}",
+                status, self.name, msg
+            )));
         }
 
         // Normalize provider differences into unified response (spec #116).
         let content = match self.name {
-            "gemini" => body.get("candidates")
+            "gemini" => body
+                .get("candidates")
                 .and_then(|v| v.get(0))
                 .and_then(|v| v.get("content"))
                 .and_then(|v| v.get("parts"))
@@ -186,7 +211,8 @@ impl LlmProvider for HttpProvider {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string(),
-            _ => body.get("choices")
+            _ => body
+                .get("choices")
                 .and_then(|v| v.get(0))
                 .and_then(|v| v.get("message"))
                 .and_then(|v| v.get("content"))
@@ -194,13 +220,18 @@ impl LlmProvider for HttpProvider {
                 .unwrap_or("")
                 .to_string(),
         };
-        let tokens_in = body.get("usage")
+        let tokens_in = body
+            .get("usage")
             .and_then(|v| v.get("prompt_tokens"))
-            .and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-        let tokens_out = body.get("usage")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let tokens_out = body
+            .get("usage")
             .and_then(|v| v.get("completion_tokens"))
-            .and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-        let finish_reason = body.get("choices")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
+        let finish_reason = body
+            .get("choices")
             .and_then(|v| v.get(0))
             .and_then(|v| v.get("finish_reason"))
             .and_then(|v| v.as_str())
@@ -209,15 +240,25 @@ impl LlmProvider for HttpProvider {
 
         let cost_usd = self.compute_cost(&req.model, tokens_in, tokens_out);
 
-        Ok(LlmResponse { content, finish_reason, tokens_in, tokens_out, cost_usd,
-            provider: self.name.to_string(), model: req.model.clone(), duration_ms })
+        Ok(LlmResponse {
+            content,
+            finish_reason,
+            tokens_in,
+            tokens_out,
+            cost_usd,
+            provider: self.name.to_string(),
+            model: req.model.clone(),
+            duration_ms,
+        })
     }
 }
 
 impl HttpProvider {
     fn compute_cost(&self, model: &str, tokens_in: u32, tokens_out: u32) -> f64 {
         // Use per-model rates if available, otherwise fallback to provider defaults
-        let (rate_in, rate_out) = self.cost_rates.get(model)
+        let (rate_in, rate_out) = self
+            .cost_rates
+            .get(model)
             .copied()
             .unwrap_or_else(|| self.default_cost_rates());
         (tokens_in as f64 / 1_000_000.0 * rate_in) + (tokens_out as f64 / 1_000_000.0 * rate_out)
@@ -235,28 +276,19 @@ impl HttpProvider {
     }
 }
 
-fn compute_cost(provider: &str, tokens_in: u32, tokens_out: u32) -> f64 {
-    // Configurable per-1M rates (spec #93). Placeholder rates; wire to config later.
-    let (rate_in, rate_out) = match provider {
-        "mock" => (0.0, 0.0),
-        "deepseek" => (0.14, 0.28),
-        "openrouter" => (1.0, 2.0),
-        "nvidia_nim" => (0.5, 1.0),
-        "gemini" => (0.25, 0.50),
-        _ => (1.0, 2.0),
-    };
-    (tokens_in as f64 / 1_000_000.0 * rate_in) + (tokens_out as f64 / 1_000_000.0 * rate_out)
-}
-
 fn estimate_tokens(messages: &[ChatMessage]) -> usize {
     // Rough estimate: ~4 chars per token (spec #91). Good enough for trimming.
     messages.iter().map(|m| m.content.len()).sum::<usize>() / 4
 }
 
 fn safe_truncate(s: &str, max: usize) -> String {
-    if s.len() <= max { return s.to_string(); }
+    if s.len() <= max {
+        return s.to_string();
+    }
     let mut end = max;
-    while end > 0 && !s.is_char_boundary(end) { end -= 1; } // spec #238 UTF-8 guard
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    } // spec #238 UTF-8 guard
     s[..end].to_string()
 }
 
@@ -283,17 +315,41 @@ impl LlmRouter {
                 let model = parts[1].to_string();
                 let input_rate = parts[2].parse::<f64>().unwrap_or(1.0);
                 let output_rate = parts[3].parse::<f64>().unwrap_or(2.0);
-                cost_rates.entry(provider).or_default().insert(model, (input_rate, output_rate));
+                cost_rates
+                    .entry(provider)
+                    .or_default()
+                    .insert(model, (input_rate, output_rate));
             }
         }
 
         // Default allowed models per provider (can be extended)
         let allowed_models: HashMap<String, Vec<String>> = [
-            ("openrouter".to_string(), vec!["openrouter/auto".to_string(), "anthropic/claude-3.5-sonnet".to_string(), "google/gemini-pro-1.5".to_string()]),
-            ("deepseek".to_string(), vec!["deepseek-chat".to_string(), "deepseek-coder".to_string()]),
-            ("nvidia_nim".to_string(), vec!["meta/llama-3.1-70b-instruct".to_string(), "mistralai/mixtral-8x7b-instruct".to_string()]),
-            ("gemini".to_string(), vec!["gemini-1.5-pro".to_string(), "gemini-1.5-flash".to_string()]),
-        ].into_iter().collect();
+            (
+                "openrouter".to_string(),
+                vec![
+                    "openrouter/auto".to_string(),
+                    "anthropic/claude-3.5-sonnet".to_string(),
+                    "google/gemini-pro-1.5".to_string(),
+                ],
+            ),
+            (
+                "deepseek".to_string(),
+                vec!["deepseek-chat".to_string(), "deepseek-coder".to_string()],
+            ),
+            (
+                "nvidia_nim".to_string(),
+                vec![
+                    "meta/llama-3.1-70b-instruct".to_string(),
+                    "mistralai/mixtral-8x7b-instruct".to_string(),
+                ],
+            ),
+            (
+                "gemini".to_string(),
+                vec!["gemini-1.5-pro".to_string(), "gemini-1.5-flash".to_string()],
+            ),
+        ]
+        .into_iter()
+        .collect();
 
         if config.openrouter_api_key.is_some() {
             providers.push(Arc::new(HttpProvider {
@@ -303,7 +359,10 @@ impl LlmRouter {
                 client: reqwest::Client::new(),
                 timeout_ms: config.llm_read_timeout_ms,
                 cost_rates: cost_rates.remove("openrouter").unwrap_or_default(),
-                allowed_models: allowed_models.get("openrouter").cloned().unwrap_or_default(),
+                allowed_models: allowed_models
+                    .get("openrouter")
+                    .cloned()
+                    .unwrap_or_default(),
             }));
         }
         if config.deepseek_api_key.is_some() {
@@ -325,7 +384,10 @@ impl LlmRouter {
                 client: reqwest::Client::new(),
                 timeout_ms: config.llm_read_timeout_ms,
                 cost_rates: cost_rates.remove("nvidia_nim").unwrap_or_default(),
-                allowed_models: allowed_models.get("nvidia_nim").cloned().unwrap_or_default(),
+                allowed_models: allowed_models
+                    .get("nvidia_nim")
+                    .cloned()
+                    .unwrap_or_default(),
             }));
         }
         if config.gemini_api_key.is_some() {
@@ -366,15 +428,20 @@ impl LlmRouter {
 
         // Offline deterministic mode (spec #114).
         if self.offline_mock {
-            let mock_req = LlmRequest { model: "mock://offline".into(), ..req.clone() };
+            let mock_req = LlmRequest {
+                model: "mock://offline".into(),
+                ..req.clone()
+            };
             return MockProvider.complete(&mock_req).await;
         }
 
         let mut last_err = None;
         for provider in &self.providers {
-            let _permit = self.semaphore.acquire().await.map_err(|e| {
-                WireError::Internal(format!("semaphore closed: {}", e))
-            })?;
+            let _permit = self
+                .semaphore
+                .acquire()
+                .await
+                .map_err(|e| WireError::Internal(format!("semaphore closed: {}", e)))?;
             let provider_req = LlmRequest {
                 model: model.clone(),
                 ..req.clone()

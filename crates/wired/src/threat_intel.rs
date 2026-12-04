@@ -70,7 +70,10 @@ impl ThreatIntelManager {
             ind.first_seen = utc_now();
         }
         ind.last_seen = utc_now();
-        self.indicators.lock().await.insert(ind.id.clone(), ind.clone());
+        self.indicators
+            .lock()
+            .await
+            .insert(ind.id.clone(), ind.clone());
         Ok(ind)
     }
 
@@ -137,7 +140,11 @@ impl ThreatIntelManager {
     /// Load a built-in Sigma-style rule set as indicators.
     pub async fn load_sigma_rules(&self) -> usize {
         let rules = vec![
-            ("sigma-suspicious-powershell", "T1059.001", "PowerShell execution"),
+            (
+                "sigma-suspicious-powershell",
+                "T1059.001",
+                "PowerShell execution",
+            ),
             ("sigma-mimikatz", "T1003", "Credential dumping"),
             ("sigma-lateral-movement", "T1021", "Remote services"),
             ("sigma-c2-beacon", "T1071", "Application layer protocol"),
@@ -210,16 +217,25 @@ pub struct SbomManager {
 
 impl SbomManager {
     pub fn new() -> Self {
-        Self { sboms: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            sboms: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Generate an SBOM from a component list.
-    pub async fn generate(&self, project: &str, components: Vec<SbomComponent>) -> WireResult<Sbom> {
+    pub async fn generate(
+        &self,
+        project: &str,
+        components: Vec<SbomComponent>,
+    ) -> WireResult<Sbom> {
         if project.is_empty() {
             return Err(WireError::Validation("project name required".into()));
         }
         let total = components.len();
-        let vulnerable = components.iter().filter(|c| !c.vulnerabilities.is_empty()).count();
+        let vulnerable = components
+            .iter()
+            .filter(|c| !c.vulnerabilities.is_empty())
+            .count();
         let sbom = Sbom {
             id: Uuid::new_v4().to_string(),
             project: project.to_string(),
@@ -229,7 +245,10 @@ impl SbomManager {
             generated_at: utc_now(),
             format: "cyclonedx".to_string(),
         };
-        self.sboms.lock().await.insert(sbom.id.clone(), sbom.clone());
+        self.sboms
+            .lock()
+            .await
+            .insert(sbom.id.clone(), sbom.clone());
         Ok(sbom)
     }
 
@@ -288,7 +307,9 @@ mod tests {
         })
         .await
         .unwrap();
-        let matches = mgr.match_assets(vec![("10.0.0.1".into(), "host".into())]).await;
+        let matches = mgr
+            .match_assets(vec![("10.0.0.1".into(), "host".into())])
+            .await;
         assert_eq!(matches.len(), 1);
     }
 
@@ -296,8 +317,27 @@ mod tests {
     async fn sbom_vuln_count() {
         let mgr = SbomManager::new();
         let components = vec![
-            SbomComponent { name: "a".into(), version: "1.0".into(), ecosystem: "npm".into(), license: Some("MIT".into()), purl: "pkg:npm/a@1.0".into(), vulnerabilities: vec![] },
-            SbomComponent { name: "b".into(), version: "2.0".into(), ecosystem: "npm".into(), license: None, purl: "pkg:npm/b@2.0".into(), vulnerabilities: vec![ComponentVuln { cve: "CVE-2024-1".into(), severity: "high".into(), fixed_version: Some("2.1".into()), description: "RCE".into() }] },
+            SbomComponent {
+                name: "a".into(),
+                version: "1.0".into(),
+                ecosystem: "npm".into(),
+                license: Some("MIT".into()),
+                purl: "pkg:npm/a@1.0".into(),
+                vulnerabilities: vec![],
+            },
+            SbomComponent {
+                name: "b".into(),
+                version: "2.0".into(),
+                ecosystem: "npm".into(),
+                license: None,
+                purl: "pkg:npm/b@2.0".into(),
+                vulnerabilities: vec![ComponentVuln {
+                    cve: "CVE-2024-1".into(),
+                    severity: "high".into(),
+                    fixed_version: Some("2.1".into()),
+                    description: "RCE".into(),
+                }],
+            },
         ];
         let sbom = mgr.generate("proj", components).await.unwrap();
         assert_eq!(sbom.total_components, 2);

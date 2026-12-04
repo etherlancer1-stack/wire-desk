@@ -63,7 +63,7 @@ pub struct TriagedFinding {
     pub cvss: Option<f32>,
     pub cve: Option<String>,
     pub status: TriageStatus,
-    pub confidence: f32,        // AI confidence 0.0-1.0
+    pub confidence: f32, // AI confidence 0.0-1.0
     pub is_false_positive: bool,
     pub duplicate_of: Option<String>, // ID of original if deduplicated
     pub ai_reasoning: String,
@@ -131,7 +131,9 @@ impl VulnerabilityTriage {
             // Check for duplicates by fingerprint
             let fingerprint = format!(
                 "{}:{}:{}",
-                finding.target, finding.title.to_lowercase(), finding.cve.as_deref().unwrap_or("")
+                finding.target,
+                finding.title.to_lowercase(),
+                finding.cve.as_deref().unwrap_or("")
             );
             if let Some(original_id) = seen_fingerprints.get(&fingerprint) {
                 let triaged = TriagedFinding {
@@ -203,8 +205,14 @@ impl VulnerabilityTriage {
         );
 
         let messages = vec![
-            ChatMessage { role: "system".into(), content: "You are a security triage expert. Always respond with valid JSON.".into() },
-            ChatMessage { role: "user".into(), content: prompt },
+            ChatMessage {
+                role: "system".into(),
+                content: "You are a security triage expert. Always respond with valid JSON.".into(),
+            },
+            ChatMessage {
+                role: "user".into(),
+                content: prompt,
+            },
         ];
 
         let req = crate::llm::LlmRequest {
@@ -219,7 +227,8 @@ impl VulnerabilityTriage {
         let response = self.router.complete(&req).await?;
 
         // Parse LLM response
-        let (severity, confidence, is_fp, business_impact, reasoning) = self.parse_llm_response(&response.content);
+        let (severity, confidence, is_fp, business_impact, reasoning) =
+            self.parse_llm_response(&response.content);
 
         Ok(TriagedFinding {
             id: Uuid::new_v4().to_string(),
@@ -231,7 +240,11 @@ impl VulnerabilityTriage {
             severity,
             cvss: finding.cvss,
             cve: finding.cve,
-            status: if is_fp { TriageStatus::FalsePositive } else { TriageStatus::Triaged },
+            status: if is_fp {
+                TriageStatus::FalsePositive
+            } else {
+                TriageStatus::Triaged
+            },
             confidence,
             is_false_positive: is_fp,
             duplicate_of: None,

@@ -80,8 +80,17 @@ impl SecretsScanner {
     }
 
     /// Request rotation of a detected secret.
-    pub async fn request_rotation(&self, finding_id: &str, requested_by: &str) -> WireResult<RotationJob> {
-        let exists = self.findings.lock().await.iter().any(|f| f.id == finding_id);
+    pub async fn request_rotation(
+        &self,
+        finding_id: &str,
+        requested_by: &str,
+    ) -> WireResult<RotationJob> {
+        let exists = self
+            .findings
+            .lock()
+            .await
+            .iter()
+            .any(|f| f.id == finding_id);
         if !exists {
             return Err(WireError::NotFound("finding not found".into()));
         }
@@ -109,13 +118,22 @@ impl SecretsScanner {
     pub async fn complete_rotation(&self, job_id: &str) -> WireResult<RotationJob> {
         let (result, finding_id) = {
             let mut rotations = self.rotations.lock().await;
-            let job = rotations.iter_mut().find(|j| j.id == job_id).ok_or_else(|| WireError::NotFound("job not found".into()))?;
+            let job = rotations
+                .iter_mut()
+                .find(|j| j.id == job_id)
+                .ok_or_else(|| WireError::NotFound("job not found".into()))?;
             job.status = "completed".to_string();
             job.completed_at = Some(utc_now());
             (job.clone(), job.finding_id.clone())
         };
         // Update the finding status.
-        if let Some(f) = self.findings.lock().await.iter_mut().find(|f| f.id == finding_id) {
+        if let Some(f) = self
+            .findings
+            .lock()
+            .await
+            .iter_mut()
+            .find(|f| f.id == finding_id)
+        {
             f.status = "rotated".to_string();
         }
         Ok(result)
@@ -145,7 +163,9 @@ impl Default for SecretsScanner {
 /// Classify a line, returning (type, severity) if it looks like a secret.
 fn classify_line(line: &str) -> Option<(&'static str, &'static str)> {
     let l = line.to_lowercase();
-    if l.contains("aws_secret_access_key") || (l.contains("aws") && l.contains("key") && l.contains("=")) {
+    if l.contains("aws_secret_access_key")
+        || (l.contains("aws") && l.contains("key") && l.contains("="))
+    {
         return Some(("aws_key", "critical"));
     }
     if l.contains("ghp_") || l.contains("github_token") || l.contains("gho_") {
@@ -154,7 +174,11 @@ fn classify_line(line: &str) -> Option<(&'static str, &'static str)> {
     if l.contains("-----begin") && l.contains("private key") {
         return Some(("private_key", "critical"));
     }
-    if (l.contains("password") || l.contains("passwd") || l.contains("secret") || l.contains("api_key") || l.contains("token"))
+    if (l.contains("password")
+        || l.contains("passwd")
+        || l.contains("secret")
+        || l.contains("api_key")
+        || l.contains("token"))
         && l.contains("=")
         && l.len() > 12
     {

@@ -34,10 +34,10 @@ impl RiskLevel {
     /// Default timeout in seconds based on risk.
     pub fn default_timeout_secs(&self) -> i64 {
         match self {
-            RiskLevel::Low => 3600,      // 1h
-            RiskLevel::Medium => 1800,   // 30m
-            RiskLevel::High => 900,      // 15m
-            RiskLevel::Critical => 600,  // 10m
+            RiskLevel::Low => 3600,     // 1h
+            RiskLevel::Medium => 1800,  // 30m
+            RiskLevel::High => 900,     // 15m
+            RiskLevel::Critical => 600, // 10m
         }
     }
 }
@@ -90,7 +90,10 @@ impl ApprovalManager {
             "critical" => RiskLevel::Critical,
             _ => RiskLevel::High,
         };
-        Self { requests: Arc::new(Mutex::new(HashMap::new())), min_risk }
+        Self {
+            requests: Arc::new(Mutex::new(HashMap::new())),
+            min_risk,
+        }
     }
 
     /// Whether an action requires approval based on its risk.
@@ -99,6 +102,7 @@ impl ApprovalManager {
     }
 
     /// Create an approval request.
+    #[allow(clippy::too_many_arguments)]
     pub async fn request(
         &self,
         tenant_id: &str,
@@ -111,7 +115,9 @@ impl ApprovalManager {
         requested_by: &str,
     ) -> WireResult<ApprovalRequest> {
         if tenant_id.is_empty() || agent_id.is_empty() {
-            return Err(WireError::Validation("tenant_id and agent_id required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and agent_id required".into(),
+            ));
         }
         if action.is_empty() || action.len() > 100 {
             return Err(WireError::Validation("invalid action".into()));
@@ -138,7 +144,10 @@ impl ApprovalManager {
             expires_at: expires,
             resolved_at: None,
         };
-        self.requests.lock().await.insert(req.id.clone(), req.clone());
+        self.requests
+            .lock()
+            .await
+            .insert(req.id.clone(), req.clone());
         Ok(req)
     }
 
@@ -165,7 +174,11 @@ impl ApprovalManager {
             return Ok(req.clone());
         }
 
-        req.status = if approve { ApprovalStatus::Approved } else { ApprovalStatus::Rejected };
+        req.status = if approve {
+            ApprovalStatus::Approved
+        } else {
+            ApprovalStatus::Rejected
+        };
         req.reviewed_by = Some(reviewer.to_string());
         req.review_note = note.map(String::from);
         req.resolved_at = Some(utc_now());
@@ -227,11 +240,23 @@ mod tests {
     async fn approve_flow() {
         let m = ApprovalManager::new();
         let req = m
-            .request("t1", "a1", None, "deploy", "Deploy to prod", RiskLevel::High, HashMap::new(), "agent")
+            .request(
+                "t1",
+                "a1",
+                None,
+                "deploy",
+                "Deploy to prod",
+                RiskLevel::High,
+                HashMap::new(),
+                "agent",
+            )
             .await
             .unwrap();
         assert_eq!(req.status, ApprovalStatus::Pending);
-        let resolved = m.resolve(&req.id, true, "alice", Some("lgtm")).await.unwrap();
+        let resolved = m
+            .resolve(&req.id, true, "alice", Some("lgtm"))
+            .await
+            .unwrap();
         assert_eq!(resolved.status, ApprovalStatus::Approved);
         assert_eq!(resolved.reviewed_by.as_deref(), Some("alice"));
     }
@@ -239,7 +264,19 @@ mod tests {
     #[tokio::test]
     async fn double_resolve_rejected() {
         let m = ApprovalManager::new();
-        let req = m.request("t1", "a1", None, "pay", "Pay", RiskLevel::Critical, HashMap::new(), "agent").await.unwrap();
+        let req = m
+            .request(
+                "t1",
+                "a1",
+                None,
+                "pay",
+                "Pay",
+                RiskLevel::Critical,
+                HashMap::new(),
+                "agent",
+            )
+            .await
+            .unwrap();
         m.resolve(&req.id, false, "bob", None).await.unwrap();
         assert!(m.resolve(&req.id, true, "bob", None).await.is_err());
     }

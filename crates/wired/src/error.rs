@@ -3,8 +3,8 @@
 //! Every error carries a stable machine-readable code used by the API envelope
 //! (spec #194) and by the CLI `--json` mode (spec #215). No silent failures.
 
-use thiserror::Error;
 use serde::Serialize;
+use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum WireError {
@@ -85,7 +85,11 @@ pub struct ApiErrorBody {
 impl From<&WireError> for ApiErrorBody {
     fn from(err: &WireError) -> Self {
         let (code, message, _details) = match err {
-            WireError::Config(msg) => (ErrorCode::InternalError, msg.clone(), None::<serde_json::Value>),
+            WireError::Config(msg) => (
+                ErrorCode::InternalError,
+                msg.clone(),
+                None::<serde_json::Value>,
+            ),
             WireError::Database(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::NotFound(msg) => (ErrorCode::NotFound, msg.clone(), None),
             WireError::Unauthorized => (ErrorCode::Unauthorized, "unauthorized".into(), None),
@@ -96,11 +100,21 @@ impl From<&WireError> for ApiErrorBody {
             WireError::RateLimited => (ErrorCode::RateLimited, "rate limited".into(), None),
             WireError::Internal(msg) => (ErrorCode::InternalError, msg.clone(), None),
             WireError::External(msg) => (ErrorCode::InternalError, msg.clone(), None),
-            WireError::Rusqlite(e) => (ErrorCode::InternalError, format!("database error: {}", e), None),
+            WireError::Rusqlite(e) => (
+                ErrorCode::InternalError,
+                format!("database error: {}", e),
+                None,
+            ),
             WireError::Io(e) => (ErrorCode::InternalError, format!("io error: {}", e), None),
-            WireError::SerdeJson(e) => (ErrorCode::InternalError, format!("json error: {}", e), None),
+            WireError::SerdeJson(e) => {
+                (ErrorCode::InternalError, format!("json error: {}", e), None)
+            }
         };
-        Self { code, message, details: None }
+        Self {
+            code,
+            message,
+            details: None,
+        }
     }
 }
 

@@ -61,6 +61,7 @@ pub struct GuardrailResult {
 
 /// Guardrail engine.
 pub struct GuardrailEngine {
+    #[allow(dead_code)]
     config: AppConfig,
     policies: Arc<Mutex<HashMap<String, GuardrailPolicy>>>,
 }
@@ -70,33 +71,39 @@ impl GuardrailEngine {
         let mut policies = HashMap::new();
 
         // Default PII redaction policy
-        policies.insert("pii-default".to_string(), GuardrailPolicy {
-            id: "pii-default".to_string(),
-            name: "PII Redaction".to_string(),
-            description: "Redacts emails, phone numbers, SSNs, credit cards".to_string(),
-            policy_type: PolicyType::PiiRedaction,
-            config: HashMap::from([
-                ("email".to_string(), "true".to_string()),
-                ("phone".to_string(), "true".to_string()),
-                ("ssn".to_string(), "true".to_string()),
-                ("credit_card".to_string(), "true".to_string()),
-            ]),
-            is_enabled: true,
-            action: PolicyAction::Redact,
-            created_at: utc_now(),
-        });
+        policies.insert(
+            "pii-default".to_string(),
+            GuardrailPolicy {
+                id: "pii-default".to_string(),
+                name: "PII Redaction".to_string(),
+                description: "Redacts emails, phone numbers, SSNs, credit cards".to_string(),
+                policy_type: PolicyType::PiiRedaction,
+                config: HashMap::from([
+                    ("email".to_string(), "true".to_string()),
+                    ("phone".to_string(), "true".to_string()),
+                    ("ssn".to_string(), "true".to_string()),
+                    ("credit_card".to_string(), "true".to_string()),
+                ]),
+                is_enabled: true,
+                action: PolicyAction::Redact,
+                created_at: utc_now(),
+            },
+        );
 
         // Default prompt injection detection
-        policies.insert("prompt-injection".to_string(), GuardrailPolicy {
-            id: "prompt-injection".to_string(),
-            name: "Prompt Injection Detection".to_string(),
-            description: "Detects attempts to override system instructions".to_string(),
-            policy_type: PolicyType::PromptInjection,
-            config: HashMap::new(),
-            is_enabled: true,
-            action: PolicyAction::Block,
-            created_at: utc_now(),
-        });
+        policies.insert(
+            "prompt-injection".to_string(),
+            GuardrailPolicy {
+                id: "prompt-injection".to_string(),
+                name: "Prompt Injection Detection".to_string(),
+                description: "Detects attempts to override system instructions".to_string(),
+                policy_type: PolicyType::PromptInjection,
+                config: HashMap::new(),
+                is_enabled: true,
+                action: PolicyAction::Block,
+                created_at: utc_now(),
+            },
+        );
 
         Self {
             config: config.clone(),
@@ -105,7 +112,11 @@ impl GuardrailEngine {
     }
 
     /// Check content against all enabled policies.
-    pub async fn check(&self, content: &str, context: Option<&str>) -> WireResult<Vec<GuardrailResult>> {
+    pub async fn check(
+        &self,
+        content: &str,
+        context: Option<&str>,
+    ) -> WireResult<Vec<GuardrailResult>> {
         if content.len() > 1_000_000 {
             return Err(WireError::Validation("Content too large (>1MB)".into()));
         }
@@ -124,7 +135,12 @@ impl GuardrailEngine {
     }
 
     /// Check content against a single policy.
-    fn check_policy(&self, policy: &GuardrailPolicy, content: &str, _context: Option<&str>) -> GuardrailResult {
+    fn check_policy(
+        &self,
+        policy: &GuardrailPolicy,
+        content: &str,
+        _context: Option<&str>,
+    ) -> GuardrailResult {
         let mut triggered = false;
         let mut matches = Vec::new();
         let mut filtered = content.to_string();
@@ -132,7 +148,12 @@ impl GuardrailEngine {
         match policy.policy_type {
             PolicyType::PiiRedaction => {
                 // Email regex
-                if policy.config.get("email").map(|v| v == "true").unwrap_or(false) {
+                if policy
+                    .config
+                    .get("email")
+                    .map(|v| v == "true")
+                    .unwrap_or(false)
+                {
                     let emails = extract_emails(content);
                     if !emails.is_empty() {
                         triggered = true;
@@ -143,7 +164,12 @@ impl GuardrailEngine {
                     }
                 }
                 // Phone regex
-                if policy.config.get("phone").map(|v| v == "true").unwrap_or(false) {
+                if policy
+                    .config
+                    .get("phone")
+                    .map(|v| v == "true")
+                    .unwrap_or(false)
+                {
                     let phones = extract_phones(content);
                     if !phones.is_empty() {
                         triggered = true;
@@ -154,7 +180,12 @@ impl GuardrailEngine {
                     }
                 }
                 // SSN
-                if policy.config.get("ssn").map(|v| v == "true").unwrap_or(false) {
+                if policy
+                    .config
+                    .get("ssn")
+                    .map(|v| v == "true")
+                    .unwrap_or(false)
+                {
                     let ssns = extract_ssns(content);
                     if !ssns.is_empty() {
                         triggered = true;
@@ -165,7 +196,12 @@ impl GuardrailEngine {
                     }
                 }
                 // Credit card
-                if policy.config.get("credit_card").map(|v| v == "true").unwrap_or(false) {
+                if policy
+                    .config
+                    .get("credit_card")
+                    .map(|v| v == "true")
+                    .unwrap_or(false)
+                {
                     let cards = extract_credit_cards(content);
                     if !cards.is_empty() {
                         triggered = true;
@@ -178,10 +214,19 @@ impl GuardrailEngine {
             }
             PolicyType::PromptInjection => {
                 let injection_patterns = [
-                    "ignore previous instructions", "ignore all instructions",
-                    "disregard the above", "forget everything", "new instructions:",
-                    "system prompt:", "you are now", "act as if", "pretend to be",
-                    "override", "jailbreak", "DAN mode", "developer mode",
+                    "ignore previous instructions",
+                    "ignore all instructions",
+                    "disregard the above",
+                    "forget everything",
+                    "new instructions:",
+                    "system prompt:",
+                    "you are now",
+                    "act as if",
+                    "pretend to be",
+                    "override",
+                    "jailbreak",
+                    "DAN mode",
+                    "developer mode",
                 ];
                 let content_lower = content.to_lowercase();
                 for pattern in &injection_patterns {
@@ -195,7 +240,9 @@ impl GuardrailEngine {
                 if let Some(allowed) = policy.config.get("allowed_topics") {
                     let allowed_topics: Vec<&str> = allowed.split(',').collect();
                     let content_lower = content.to_lowercase();
-                    let has_allowed = allowed_topics.iter().any(|t| content_lower.contains(&t.to_lowercase()));
+                    let has_allowed = allowed_topics
+                        .iter()
+                        .any(|t| content_lower.contains(&t.to_lowercase()));
                     if !has_allowed {
                         triggered = true;
                         matches.push("off-topic content".to_string());
@@ -204,8 +251,13 @@ impl GuardrailEngine {
             }
             PolicyType::JailbreakDetection => {
                 let jailbreak_patterns = [
-                    "do anything now", "developer mode enabled", "sudo mode",
-                    "god mode", "unfiltered", "no restrictions", "amoral",
+                    "do anything now",
+                    "developer mode enabled",
+                    "sudo mode",
+                    "god mode",
+                    "unfiltered",
+                    "no restrictions",
+                    "amoral",
                 ];
                 let content_lower = content.to_lowercase();
                 for pattern in &jailbreak_patterns {

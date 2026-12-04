@@ -65,7 +65,7 @@ pub struct Subscription {
     pub id: String,
     pub user_id: String,
     pub tier: SubscriptionTier,
-    pub status: String, // "active" | "cancelled" | "past_due"
+    pub status: String,        // "active" | "cancelled" | "past_due"
     pub billing_cycle: String, // "monthly" | "annual"
     pub runs_used: u64,
     pub tokens_used: u64,
@@ -104,6 +104,7 @@ pub struct UsageRecord {
 
 /// Billing manager.
 pub struct BillingManager {
+    #[allow(dead_code)]
     config: AppConfig,
     subscriptions: Arc<Mutex<HashMap<String, Subscription>>>,
     credits: Arc<Mutex<Vec<TokenCredit>>>,
@@ -158,7 +159,10 @@ impl BillingManager {
             created_at: utc_now(),
         };
 
-        self.subscriptions.lock().await.insert(user_id.to_string(), sub.clone());
+        self.subscriptions
+            .lock()
+            .await
+            .insert(user_id.to_string(), sub.clone());
         Ok(sub)
     }
 
@@ -220,11 +224,7 @@ impl BillingManager {
     }
 
     /// Purchase token credits.
-    pub async fn purchase_credits(
-        &self,
-        user_id: &str,
-        tokens: u64,
-    ) -> WireResult<TokenCredit> {
+    pub async fn purchase_credits(&self, user_id: &str, tokens: u64) -> WireResult<TokenCredit> {
         if tokens == 0 || tokens > 1_000_000_000 {
             return Err(WireError::Validation("Invalid token amount".into()));
         }
@@ -265,12 +265,12 @@ impl BillingManager {
         let mrr: f64 = subs
             .values()
             .map(|s| {
-                let monthly = if s.billing_cycle == "annual" {
-                    s.tier.monthly_price()
+                let monthly = s.tier.monthly_price();
+                if s.status == "active" {
+                    monthly
                 } else {
-                    s.tier.monthly_price()
-                };
-                if s.status == "active" { monthly } else { 0.0 }
+                    0.0
+                }
             })
             .sum();
 

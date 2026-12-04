@@ -24,10 +24,7 @@ fn env_opt(key: &str) -> Option<String> {
 /// Parse a boolean env var ("1", "true", "yes", "on" => true).
 fn env_bool(key: &str, default: bool) -> bool {
     match env::var(key) {
-        Ok(v) => matches!(
-            v.to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
+        Ok(v) => matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"),
         Err(_) => default,
     }
 }
@@ -101,6 +98,7 @@ fn get_or_generate_dev_webhook_secret() -> String {
 }
 
 /// Load configuration from JSON file (for embedded repo configs, etc.)
+#[allow(dead_code)]
 fn load_json_config(path: &PathBuf) -> WireResult<serde_json::Value> {
     if path.exists() {
         let content = std::fs::read_to_string(path)
@@ -366,22 +364,14 @@ impl AppConfig {
         Ok(Self {
             env: env_or("WIREDESK_ENV", "development"),
             host: env_or("WIREDESK_HOST", "0.0.0.0"),
-            port: env_or("WIREDESK_PORT", "8080")
-                .parse()
-                .unwrap_or(8080),
+            port: env_or("WIREDESK_PORT", "8080").parse().unwrap_or(8080),
             data_dir: PathBuf::from(env_or("WIREDESK_DATA_DIR", "./data")),
             db_path: PathBuf::from(env_or("WIREDESK_DB_PATH", "./data/wire-desk.db")),
             log_dir: PathBuf::from(env_or("WIREDESK_LOG_DIR", "./logs")),
             backup_dir: PathBuf::from(env_or("WIREDESK_BACKUP_DIR", "./backups")),
             tmp_dir: PathBuf::from(env_or("WIREDESK_TMP_DIR", "./tmp")),
-            scope_file: PathBuf::from(env_or(
-                "WIREDESK_SCOPE_FILE",
-                "./data/scope.allowlist.json",
-            )),
-            config_file: PathBuf::from(env_or(
-                "WIREDESK_CONFIG_FILE",
-                "./data/config.json",
-            )),
+            scope_file: PathBuf::from(env_or("WIREDESK_SCOPE_FILE", "./data/scope.allowlist.json")),
+            config_file: PathBuf::from(env_or("WIREDESK_CONFIG_FILE", "./data/config.json")),
             log_level: env_or("WIREDESK_LOG_LEVEL", "info"),
             log_format: env_or("WIREDESK_LOG_FORMAT", "json"),
             request_id_header: env_or("WIREDESK_REQUEST_ID_HEADER", "X-Request-Id"),
@@ -408,10 +398,7 @@ impl AppConfig {
             }),
             allowed_origins: env_list("WIREDESK_ALLOWED_ORIGINS"),
             public_grader_enabled: env_bool("WIREDESK_PUBLIC_GRADER_ENABLED", true),
-            public_grader_rate_limit_rps: env_f64(
-                "WIREDESK_PUBLIC_GRADER_RATE_LIMIT_RPS",
-                2.0,
-            ),
+            public_grader_rate_limit_rps: env_f64("WIREDESK_PUBLIC_GRADER_RATE_LIMIT_RPS", 2.0),
             openrouter_api_key: env_opt("WIREDESK_OPENROUTER_API_KEY"),
             openrouter_base_url: env_or(
                 "WIREDESK_OPENROUTER_BASE_URL",
@@ -433,20 +420,14 @@ impl AppConfig {
             vertex_ai_location: env_or("WIREDESK_VERTEX_AI_LOCATION", "us-central1"),
             vertex_ai_credentials: env_opt("WIREDESK_VERTEX_AI_CREDENTIALS"),
             deepseek_api_key: env_opt("WIREDESK_DEEPSEEK_API_KEY"),
-            deepseek_base_url: env_or(
-                "WIREDESK_DEEPSEEK_BASE_URL",
-                "https://api.deepseek.com/v1",
-            ),
+            deepseek_base_url: env_or("WIREDESK_DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"),
             anthropic_api_key: env_opt("WIREDESK_ANTHROPIC_API_KEY"),
             anthropic_base_url: env_or(
                 "WIREDESK_ANTHROPIC_BASE_URL",
                 "https://api.anthropic.com/v1",
             ),
             openai_api_key: env_opt("WIREDESK_OPENAI_API_KEY"),
-            openai_base_url: env_or(
-                "WIREDESK_OPENAI_BASE_URL",
-                "https://api.openai.com/v1",
-            ),
+            openai_base_url: env_or("WIREDESK_OPENAI_BASE_URL", "https://api.openai.com/v1"),
             openai_org_id: env_opt("WIREDESK_OPENAI_ORG_ID"),
             xai_api_key: env_opt("WIREDESK_XAI_API_KEY"),
             xai_base_url: env_or("WIREDESK_XAI_BASE_URL", "https://api.x.ai/v1"),
@@ -459,8 +440,14 @@ impl AppConfig {
             custom_api_key: env_opt("WIREDESK_CUSTOM_API_KEY"),
             model_fast: env_or("WIREDESK_MODEL_FAST", "deepseek-chat"),
             model_strong: env_or("WIREDESK_MODEL_STRONG", "openrouter/auto"),
-            model_coding: env_or("WIREDESK_MODEL_CODING", "openrouter/deepseek/deepseek-coder"),
-            model_reasoning: env_or("WIREDESK_MODEL_REASONING", "openrouter/anthropic/claude-3.5-sonnet"),
+            model_coding: env_or(
+                "WIREDESK_MODEL_CODING",
+                "openrouter/deepseek/deepseek-coder",
+            ),
+            model_reasoning: env_or(
+                "WIREDESK_MODEL_REASONING",
+                "openrouter/anthropic/claude-3.5-sonnet",
+            ),
             offline_mock: env_bool("WIREDESK_OFFLINE_MOCK", false),
             llm_connect_timeout_ms: env_u64("WIREDESK_LLM_CONNECT_TIMEOUT_MS", 5000),
             llm_read_timeout_ms: env_u64("WIREDESK_LLM_READ_TIMEOUT_MS", 30000),
@@ -481,18 +468,9 @@ impl AppConfig {
             hermes_bridge_timeout_ms: env_u64("HERMES_BRIDGE_TIMEOUT_MS", 60000),
             hermes_python_timeout_ms: env_u64("HERMES_PYTHON_TIMEOUT_MS", 120000),
             agent_max_iterations: env_usize("WIREDESK_AGENT_MAX_ITERATIONS", 10),
-            agent_tool_output_cap_chars: env_usize(
-                "WIREDESK_AGENT_TOOL_OUTPUT_CAP_CHARS",
-                8000,
-            ),
-            job_max_pending_per_tenant: env_usize(
-                "WIREDESK_JOB_MAX_PENDING_PER_TENANT",
-                100,
-            ),
-            job_max_pending_global: env_usize(
-                "WIREDESK_JOB_MAX_PENDING_GLOBAL",
-                1000,
-            ),
+            agent_tool_output_cap_chars: env_usize("WIREDESK_AGENT_TOOL_OUTPUT_CAP_CHARS", 8000),
+            job_max_pending_per_tenant: env_usize("WIREDESK_JOB_MAX_PENDING_PER_TENANT", 100),
+            job_max_pending_global: env_usize("WIREDESK_JOB_MAX_PENDING_GLOBAL", 1000),
             job_lease_ttl_seconds: env_u64("WIREDESK_JOB_LEASE_TTL_SECONDS", 300),
             job_stale_reap_interval_seconds: env_u64(
                 "WIREDESK_JOB_STALE_REAP_INTERVAL_SECONDS",
@@ -518,19 +496,10 @@ impl AppConfig {
             e2b_template_id: env_opt("E2B_TEMPLATE_ID"),
             referral_code: env_opt("WIREDESK_REFERRAL_CODE"),
             onboarding_enabled: env_bool("WIREDESK_ONBOARDING_ENABLED", true),
-            feature_experimental_agents: env_bool(
-                "WIREDESK_FEATURE_EXPERIMENTAL_AGENTS",
-                false,
-            ),
-            feature_security_scanners: env_bool(
-                "WIREDESK_FEATURE_SECURITY_SCANNERS",
-                true,
-            ),
+            feature_experimental_agents: env_bool("WIREDESK_FEATURE_EXPERIMENTAL_AGENTS", false),
+            feature_security_scanners: env_bool("WIREDESK_FEATURE_SECURITY_SCANNERS", true),
             feature_public_routes: env_bool("WIREDESK_FEATURE_PUBLIC_ROUTES", true),
-            feature_billing_enforcement: env_bool(
-                "WIREDESK_FEATURE_BILLING_ENFORCEMENT",
-                true,
-            ),
+            feature_billing_enforcement: env_bool("WIREDESK_FEATURE_BILLING_ENFORCEMENT", true),
             feature_hermes_bridge: env_bool("WIREDESK_FEATURE_HERMES_BRIDGE", true),
             feature_artex_proxy: env_bool("WIREDESK_FEATURE_ARTEX_PROXY", true),
             feature_kali_tools: env_bool("WIREDESK_FEATURE_KALI_TOOLS", true),
@@ -579,10 +548,7 @@ impl AppConfig {
             browserless_url: env_opt("WIREDESK_BROWSERLESS_URL"),
             browserless_token: env_opt("WIREDESK_BROWSERLESS_TOKEN"),
             firecrawl_api_key: env_opt("WIREDESK_FIRECRAWL_API_KEY"),
-            firecrawl_base_url: env_or(
-                "WIREDESK_FIRECRAWL_BASE_URL",
-                "https://api.firecrawl.dev",
-            ),
+            firecrawl_base_url: env_or("WIREDESK_FIRECRAWL_BASE_URL", "https://api.firecrawl.dev"),
             shodan_api_key: env_opt("WIREDESK_SHODAN_API_KEY"),
             censys_api_id: env_opt("WIREDESK_CENSYS_API_ID"),
             censys_api_secret: env_opt("WIREDESK_CENSYS_API_SECRET"),
@@ -612,10 +578,7 @@ impl AppConfig {
             generic_webhook_secret: env_opt("WIREDESK_GENERIC_WEBHOOK_SECRET"),
             pagerduty_integration_key: env_opt("WIREDESK_PAGERDUTY_INTEGRATION_KEY"),
             opsgenie_api_key: env_opt("WIREDESK_OPSGENIE_API_KEY"),
-            authorized_use_acknowledged: env_bool(
-                "WIREDESK_AUTHORIZED_USE_ACKNOWLEDGED",
-                false,
-            ),
+            authorized_use_acknowledged: env_bool("WIREDESK_AUTHORIZED_USE_ACKNOWLEDGED", false),
             scope_strict_mode: env_bool("WIREDESK_SCOPE_STRICT_MODE", true),
             debug_endpoints: env_bool("WIREDESK_DEBUG_ENDPOINTS", false),
             user_agent: env_or(
@@ -653,23 +616,23 @@ impl AppConfig {
     /// Fail-fast validation (spec #40, #241). Never silent bad config.
     pub fn validate(&self) -> WireResult<()> {
         if self.env == "production" {
-            let weak = self.jwt_secret == "change-me-in-development"
-                || self.jwt_secret.len() < 32;
+            let weak = self.jwt_secret == "change-me-in-development" || self.jwt_secret.len() < 32;
             if weak {
                 return Err(WireError::Config(
                     "WIREDESK_JWT_SECRET must be >= 32 chars and not the default in production"
                         .to_string(),
                 ));
             }
-            let webhook_weak = self.webhook_secret == "change-me-in-development"
-                || self.webhook_secret.len() < 32;
+            let webhook_weak =
+                self.webhook_secret == "change-me-in-development" || self.webhook_secret.len() < 32;
             if webhook_weak {
                 return Err(WireError::Config(
                     "WIREDESK_WEBHOOK_SECRET must be >= 32 chars and not the default in production"
                         .to_string(),
                 ));
             }
-            let oauth_state_weak = self.oauth_state_secret == "change-me-in-production-min-32-chars"
+            let oauth_state_weak = self.oauth_state_secret
+                == "change-me-in-production-min-32-chars"
                 || self.oauth_state_secret == "change-me-in-development"
                 || self.oauth_state_secret.len() < 32;
             if oauth_state_weak {

@@ -4,6 +4,7 @@
 //! - Generates code from natural-language descriptions.
 //! - Generates documentation from code structure.
 //! (roadmap tasks #5, #71, #75)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
@@ -82,7 +83,11 @@ impl CodeGenEngine {
         if files.len() > 10_000 {
             return Err(WireError::Validation("too many files (max 10000)".into()));
         }
-        let mut languages: Vec<String> = files.iter().map(|f| f.language.clone()).filter(|l| !l.is_empty()).collect();
+        let mut languages: Vec<String> = files
+            .iter()
+            .map(|f| f.language.clone())
+            .filter(|l| !l.is_empty())
+            .collect();
         languages.sort();
         languages.dedup();
 
@@ -90,7 +95,10 @@ impl CodeGenEngine {
             .iter()
             .filter(|f| {
                 let p = f.path.to_lowercase();
-                p.contains("main") || p.contains("index") || p.contains("lib.rs") || p.contains("app.")
+                p.contains("main")
+                    || p.contains("index")
+                    || p.contains("lib.rs")
+                    || p.contains("app.")
             })
             .map(|f| f.path.clone())
             .take(20)
@@ -102,7 +110,11 @@ impl CodeGenEngine {
             files.len(),
             languages.len(),
             languages.join(", "),
-            if entry_points.is_empty() { "none detected".to_string() } else { entry_points.join(", ") }
+            if entry_points.is_empty() {
+                "none detected".to_string()
+            } else {
+                entry_points.join(", ")
+            }
         );
 
         let ctx = RepoContext {
@@ -114,13 +126,21 @@ impl CodeGenEngine {
             entry_points,
             created_at: utc_now(),
         };
-        self.contexts.lock().await.insert(ctx.id.clone(), ctx.clone());
+        self.contexts
+            .lock()
+            .await
+            .insert(ctx.id.clone(), ctx.clone());
         Ok(ctx)
     }
 
     /// Generate code from a natural-language description, optionally grounded
     /// in a repository context.
-    pub async fn generate(&self, description: &str, language: &str, context_id: Option<&str>) -> WireResult<CodeGenResult> {
+    pub async fn generate(
+        &self,
+        description: &str,
+        language: &str,
+        context_id: Option<&str>,
+    ) -> WireResult<CodeGenResult> {
         if description.is_empty() || description.len() > 20_000 {
             return Err(WireError::Validation("invalid description".into()));
         }
@@ -146,14 +166,23 @@ impl CodeGenEngine {
         let user = if context_str.is_empty() {
             description.to_string()
         } else {
-            format!("Repository context: {}\n\nTask: {}", context_str, description)
+            format!(
+                "Repository context: {}\n\nTask: {}",
+                context_str, description
+            )
         };
 
         let req = LlmRequest {
             model: self.config.model_fast.clone(),
             messages: vec![
-                ChatMessage { role: "system".into(), content: system },
-                ChatMessage { role: "user".into(), content: user },
+                ChatMessage {
+                    role: "system".into(),
+                    content: system,
+                },
+                ChatMessage {
+                    role: "user".into(),
+                    content: user,
+                },
             ],
             temperature: Some(0.3),
             max_tokens: Some(4096),
@@ -176,7 +205,11 @@ impl CodeGenEngine {
     }
 
     /// Generate documentation entries from a code structure.
-    pub async fn generate_docs(&self, repo: &str, symbols: Vec<DocEntry>) -> WireResult<Vec<DocEntry>> {
+    pub async fn generate_docs(
+        &self,
+        repo: &str,
+        symbols: Vec<DocEntry>,
+    ) -> WireResult<Vec<DocEntry>> {
         if repo.is_empty() {
             return Err(WireError::Validation("repo required".into()));
         }
@@ -243,13 +276,26 @@ mod tests {
             .index_repo(
                 "demo",
                 vec![
-                    RepoFile { path: "src/main.rs".into(), language: "rust".into(), size_bytes: 100, summary: String::new() },
-                    RepoFile { path: "web/app.js".into(), language: "javascript".into(), size_bytes: 200, summary: String::new() },
+                    RepoFile {
+                        path: "src/main.rs".into(),
+                        language: "rust".into(),
+                        size_bytes: 100,
+                        summary: String::new(),
+                    },
+                    RepoFile {
+                        path: "web/app.js".into(),
+                        language: "javascript".into(),
+                        size_bytes: 200,
+                        summary: String::new(),
+                    },
                 ],
             )
             .await
             .unwrap();
-        assert_eq!(ctx.languages, vec!["javascript".to_string(), "rust".to_string()]);
+        assert_eq!(
+            ctx.languages,
+            vec!["javascript".to_string(), "rust".to_string()]
+        );
         assert!(ctx.entry_points.contains(&"src/main.rs".to_string()));
     }
 }

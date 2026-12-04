@@ -48,10 +48,46 @@ pub struct PricingCalculator {
 impl PricingCalculator {
     pub fn new() -> Self {
         let tiers = vec![
-            TierPrice { tier: "free".into(), base_monthly_usd: 0.0, included_runs: 100, included_tokens: 50_000, included_scans: 100, overage_run_usd: 0.0, overage_token_per_1k_usd: 0.0, overage_scan_usd: 0.0 },
-            TierPrice { tier: "pro".into(), base_monthly_usd: 49.0, included_runs: 10_000, included_tokens: 1_500_000, included_scans: 200, overage_run_usd: 0.002, overage_token_per_1k_usd: 0.10, overage_scan_usd: 0.50 },
-            TierPrice { tier: "team".into(), base_monthly_usd: 199.0, included_runs: 100_000, included_tokens: 7_500_000, included_scans: 1_000, overage_run_usd: 0.0015, overage_token_per_1k_usd: 0.08, overage_scan_usd: 0.40 },
-            TierPrice { tier: "enterprise".into(), base_monthly_usd: 999.0, included_runs: 1_000_000, included_tokens: 50_000_000, included_scans: 10_000, overage_run_usd: 0.001, overage_token_per_1k_usd: 0.05, overage_scan_usd: 0.25 },
+            TierPrice {
+                tier: "free".into(),
+                base_monthly_usd: 0.0,
+                included_runs: 100,
+                included_tokens: 50_000,
+                included_scans: 100,
+                overage_run_usd: 0.0,
+                overage_token_per_1k_usd: 0.0,
+                overage_scan_usd: 0.0,
+            },
+            TierPrice {
+                tier: "pro".into(),
+                base_monthly_usd: 49.0,
+                included_runs: 10_000,
+                included_tokens: 1_500_000,
+                included_scans: 200,
+                overage_run_usd: 0.002,
+                overage_token_per_1k_usd: 0.10,
+                overage_scan_usd: 0.50,
+            },
+            TierPrice {
+                tier: "team".into(),
+                base_monthly_usd: 199.0,
+                included_runs: 100_000,
+                included_tokens: 7_500_000,
+                included_scans: 1_000,
+                overage_run_usd: 0.0015,
+                overage_token_per_1k_usd: 0.08,
+                overage_scan_usd: 0.40,
+            },
+            TierPrice {
+                tier: "enterprise".into(),
+                base_monthly_usd: 999.0,
+                included_runs: 1_000_000,
+                included_tokens: 50_000_000,
+                included_scans: 10_000,
+                overage_run_usd: 0.001,
+                overage_token_per_1k_usd: 0.05,
+                overage_scan_usd: 0.25,
+            },
         ];
         Self { tiers }
     }
@@ -60,7 +96,11 @@ impl PricingCalculator {
     pub fn recommend(&self, input: &PricingInput) -> &TierPrice {
         self.tiers
             .iter()
-            .find(|t| t.included_runs >= input.runs_per_month && t.included_tokens >= input.tokens_per_month && t.included_scans >= input.scans_per_month)
+            .find(|t| {
+                t.included_runs >= input.runs_per_month
+                    && t.included_tokens >= input.tokens_per_month
+                    && t.included_scans >= input.scans_per_month
+            })
             .unwrap_or(self.tiers.last().unwrap())
     }
 
@@ -80,13 +120,24 @@ impl PricingCalculator {
         let overage = run_cost + token_cost + scan_cost;
 
         if run_over > 0 {
-            breakdown.push(format!("Run overage: {} × ${:.4} = ${:.2}", run_over, tier.overage_run_usd, run_cost));
+            breakdown.push(format!(
+                "Run overage: {} × ${:.4} = ${:.2}",
+                run_over, tier.overage_run_usd, run_cost
+            ));
         }
         if token_over > 0 {
-            breakdown.push(format!("Token overage: {}k × ${:.2} = ${:.2}", token_over / 1000, tier.overage_token_per_1k_usd, token_cost));
+            breakdown.push(format!(
+                "Token overage: {}k × ${:.2} = ${:.2}",
+                token_over / 1000,
+                tier.overage_token_per_1k_usd,
+                token_cost
+            ));
         }
         if scan_over > 0 {
-            breakdown.push(format!("Scan overage: {} × ${:.2} = ${:.2}", scan_over, tier.overage_scan_usd, scan_cost));
+            breakdown.push(format!(
+                "Scan overage: {} × ${:.2} = ${:.2}",
+                scan_over, tier.overage_scan_usd, scan_cost
+            ));
         }
 
         let monthly = tier.base_monthly_usd + overage;
@@ -137,11 +188,20 @@ pub struct RoiResult {
 
 /// Compute ROI from labor savings vs Wire Desk cost.
 pub fn compute_roi(input: &RoiInput, wire_desk_annual_usd: f64) -> RoiResult {
-    let weekly_savings = input.analyst_count as f64 * input.hours_saved_per_week * input.hourly_rate_usd;
+    let weekly_savings =
+        input.analyst_count as f64 * input.hours_saved_per_week * input.hourly_rate_usd;
     let annual_labor = weekly_savings * 52.0;
     let annual_net = annual_labor + input.current_tooling_cost_usd - wire_desk_annual_usd;
-    let roi_multiple = if wire_desk_annual_usd > 0.0 { annual_net / wire_desk_annual_usd } else { 0.0 };
-    let payback_weeks = if weekly_savings > 0.0 { wire_desk_annual_usd / weekly_savings } else { 0.0 };
+    let roi_multiple = if wire_desk_annual_usd > 0.0 {
+        annual_net / wire_desk_annual_usd
+    } else {
+        0.0
+    };
+    let payback_weeks = if weekly_savings > 0.0 {
+        wire_desk_annual_usd / weekly_savings
+    } else {
+        0.0
+    };
     RoiResult {
         annual_labor_savings_usd: annual_labor,
         annual_net_savings_usd: annual_net,
@@ -162,7 +222,13 @@ mod tests {
     #[test]
     fn recommends_pro() {
         let c = PricingCalculator::new();
-        let input = PricingInput { seats: 5, runs_per_month: 5_000, tokens_per_month: 500_000, scans_per_month: 100, annual: false };
+        let input = PricingInput {
+            seats: 5,
+            runs_per_month: 5_000,
+            tokens_per_month: 500_000,
+            scans_per_month: 100,
+            annual: false,
+        };
         let q = c.quote(&input);
         assert_eq!(q.tier, "pro");
         assert!((q.monthly_usd - 49.0).abs() < 1e-6);
@@ -171,7 +237,13 @@ mod tests {
     #[test]
     fn overage_calculation() {
         let c = PricingCalculator::new();
-        let input = PricingInput { seats: 5, runs_per_month: 20_000, tokens_per_month: 2_000_000, scans_per_month: 300, annual: false };
+        let input = PricingInput {
+            seats: 5,
+            runs_per_month: 20_000,
+            tokens_per_month: 2_000_000,
+            scans_per_month: 300,
+            annual: false,
+        };
         let q = c.quote(&input);
         assert_eq!(q.tier, "pro");
         assert!(q.overage_usd > 0.0);
@@ -179,7 +251,12 @@ mod tests {
 
     #[test]
     fn roi_positive() {
-        let input = RoiInput { analyst_count: 3, hourly_rate_usd: 50.0, hours_saved_per_week: 10.0, current_tooling_cost_usd: 5_000.0 };
+        let input = RoiInput {
+            analyst_count: 3,
+            hourly_rate_usd: 50.0,
+            hours_saved_per_week: 10.0,
+            current_tooling_cost_usd: 5_000.0,
+        };
         let r = compute_roi(&input, 12_000.0);
         assert!(r.annual_labor_savings_usd > 0.0);
         assert!(r.roi_multiple > 1.0);

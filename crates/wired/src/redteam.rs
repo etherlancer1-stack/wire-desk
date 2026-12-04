@@ -4,6 +4,7 @@
 //! - DDoS/WAF: controlled attack traffic to validate WAF rules.
 //! - Social engineering: AI-generated phishing campaigns with analytics.
 //! (roadmap tasks #22, #28, #29)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
@@ -62,12 +63,21 @@ pub struct RedTeamManager {
 
 impl RedTeamManager {
     pub fn new() -> Self {
-        Self { exercises: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            exercises: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn start(&self, tenant_id: &str, name: &str, scope: Vec<String>) -> WireResult<RedTeamExercise> {
+    pub async fn start(
+        &self,
+        tenant_id: &str,
+        name: &str,
+        scope: Vec<String>,
+    ) -> WireResult<RedTeamExercise> {
         if tenant_id.is_empty() || name.is_empty() || scope.is_empty() {
-            return Err(WireError::Validation("tenant_id, name, scope required".into()));
+            return Err(WireError::Validation(
+                "tenant_id, name, scope required".into(),
+            ));
         }
         let ex = RedTeamExercise {
             id: Uuid::new_v4().to_string(),
@@ -81,13 +91,23 @@ impl RedTeamManager {
             started_at: utc_now(),
             completed_at: None,
         };
-        self.exercises.lock().await.insert(ex.id.clone(), ex.clone());
+        self.exercises
+            .lock()
+            .await
+            .insert(ex.id.clone(), ex.clone());
         Ok(ex)
     }
 
-    pub async fn advance(&self, id: &str, finding: Option<String>, technique: Option<String>) -> WireResult<RedTeamExercise> {
+    pub async fn advance(
+        &self,
+        id: &str,
+        finding: Option<String>,
+        technique: Option<String>,
+    ) -> WireResult<RedTeamExercise> {
         let mut ex = self.exercises.lock().await;
-        let e = ex.get_mut(id).ok_or_else(|| WireError::NotFound("exercise not found".into()))?;
+        let e = ex
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("exercise not found".into()))?;
         if let Some(f) = finding {
             e.findings.push(f);
         }
@@ -115,7 +135,13 @@ impl RedTeamManager {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<RedTeamExercise> {
-        self.exercises.lock().await.values().filter(|e| e.tenant_id == tenant_id).cloned().collect()
+        self.exercises
+            .lock()
+            .await
+            .values()
+            .filter(|e| e.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -148,7 +174,9 @@ pub struct WafTester {
 
 impl WafTester {
     pub fn new() -> Self {
-        Self { results: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            results: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
     /// Run a controlled WAF test with a set of payloads.
@@ -156,9 +184,17 @@ impl WafTester {
     /// `blocked` is the number of payloads the WAF blocked (provided by the
     /// harness that actually sent the traffic). This computes the block rate
     /// and whether the WAF is effective (>= 90% block rate).
-    pub async fn test(&self, target: &str, attack_type: &str, payload_count: u32, blocked: u32) -> WireResult<WafTestResult> {
+    pub async fn test(
+        &self,
+        target: &str,
+        attack_type: &str,
+        payload_count: u32,
+        blocked: u32,
+    ) -> WireResult<WafTestResult> {
         if target.is_empty() || payload_count == 0 {
-            return Err(WireError::Validation("target and payload_count required".into()));
+            return Err(WireError::Validation(
+                "target and payload_count required".into(),
+            ));
         }
         let blocked = blocked.min(payload_count);
         let bypass = payload_count - blocked;
@@ -214,12 +250,22 @@ pub struct SocialEngagement {
 
 impl SocialEngagement {
     pub fn new() -> Self {
-        Self { campaigns: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            campaigns: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn create(&self, tenant_id: &str, name: &str, template: &str, target_count: u32) -> WireResult<PhishingCampaign> {
+    pub async fn create(
+        &self,
+        tenant_id: &str,
+        name: &str,
+        template: &str,
+        target_count: u32,
+    ) -> WireResult<PhishingCampaign> {
         if tenant_id.is_empty() || name.is_empty() || target_count == 0 {
-            return Err(WireError::Validation("tenant_id, name, target_count required".into()));
+            return Err(WireError::Validation(
+                "tenant_id, name, target_count required".into(),
+            ));
         }
         let c = PhishingCampaign {
             id: Uuid::new_v4().to_string(),
@@ -239,13 +285,25 @@ impl SocialEngagement {
     }
 
     /// Record campaign sends and clicks.
-    pub async fn record(&self, id: &str, sent: u32, clicks: u32, creds: u32) -> WireResult<PhishingCampaign> {
+    pub async fn record(
+        &self,
+        id: &str,
+        sent: u32,
+        clicks: u32,
+        creds: u32,
+    ) -> WireResult<PhishingCampaign> {
         let mut campaigns = self.campaigns.lock().await;
-        let c = campaigns.get_mut(id).ok_or_else(|| WireError::NotFound("campaign not found".into()))?;
+        let c = campaigns
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("campaign not found".into()))?;
         c.sent_count += sent;
         c.click_count += clicks;
         c.credential_count += creds;
-        c.click_rate = if c.sent_count > 0 { c.click_count as f32 / c.sent_count as f32 } else { 0.0 };
+        c.click_rate = if c.sent_count > 0 {
+            c.click_count as f32 / c.sent_count as f32
+        } else {
+            0.0
+        };
         if c.sent_count >= c.target_count {
             c.status = "completed".to_string();
         } else {
@@ -259,7 +317,13 @@ impl SocialEngagement {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<PhishingCampaign> {
-        self.campaigns.lock().await.values().filter(|c| c.tenant_id == tenant_id).cloned().collect()
+        self.campaigns
+            .lock()
+            .await
+            .values()
+            .filter(|c| c.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -276,9 +340,15 @@ mod tests {
     #[tokio::test]
     async fn red_team_kill_chain() {
         let m = RedTeamManager::new();
-        let mut e = m.start("t1", "op1", vec!["example.com".into()]).await.unwrap();
+        let mut e = m
+            .start("t1", "op1", vec!["example.com".into()])
+            .await
+            .unwrap();
         for _ in 0..6 {
-            e = m.advance(&e.id, Some("finding".into()), Some("T1595".into())).await.unwrap();
+            e = m
+                .advance(&e.id, Some("finding".into()), Some("T1595".into()))
+                .await
+                .unwrap();
         }
         let done = m.advance(&e.id, None, None).await.unwrap();
         assert_eq!(done.status, "completed");

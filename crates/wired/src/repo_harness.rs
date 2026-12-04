@@ -118,7 +118,9 @@ impl RepoHarness {
     /// Queue a repo for cloning.
     pub async fn enqueue(&self, id: &str) -> WireResult<RepoRecord> {
         let mut records = self.records.lock().await;
-        let rec = records.get_mut(id).ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+        let rec = records
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
         if rec.state == RepoState::Cloned || rec.state == RepoState::Scaffolded {
             return Ok(rec.clone());
         }
@@ -130,7 +132,9 @@ impl RepoHarness {
     /// Mark a repo as cloning (called by the worker before spawn).
     pub async fn mark_cloning(&self, id: &str) -> WireResult<RepoRecord> {
         let mut records = self.records.lock().await;
-        let rec = records.get_mut(id).ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+        let rec = records
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
         rec.state = RepoState::Cloning;
         Ok(rec.clone())
     }
@@ -138,7 +142,9 @@ impl RepoHarness {
     /// Mark a repo as cloned.
     pub async fn mark_cloned(&self, id: &str, local_path: &str) -> WireResult<RepoRecord> {
         let mut records = self.records.lock().await;
-        let rec = records.get_mut(id).ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+        let rec = records
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
         rec.state = RepoState::Cloned;
         rec.local_path = Some(local_path.to_string());
         rec.cloned_at = Some(utc_now());
@@ -149,7 +155,9 @@ impl RepoHarness {
     /// Mark a repo as failed.
     pub async fn mark_failed(&self, id: &str, error: &str) -> WireResult<RepoRecord> {
         let mut records = self.records.lock().await;
-        let rec = records.get_mut(id).ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+        let rec = records
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
         rec.state = RepoState::Failed;
         rec.error = Some(error.to_string());
         Ok(rec.clone())
@@ -158,7 +166,9 @@ impl RepoHarness {
     /// Mark a repo as scaffolded (feature code generated).
     pub async fn mark_scaffolded(&self, id: &str) -> WireResult<RepoRecord> {
         let mut records = self.records.lock().await;
-        let rec = records.get_mut(id).ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+        let rec = records
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
         rec.state = RepoState::Scaffolded;
         rec.scaffolded_at = Some(utc_now());
         Ok(rec.clone())
@@ -171,7 +181,11 @@ impl RepoHarness {
 
     /// The git clone command for a repo (advisory; execution is sandboxed).
     pub fn clone_command(&self, rec: &RepoRecord) -> String {
-        format!("git clone --depth 1 {} {}", rec.url, self.target_dir(&rec.id).display())
+        format!(
+            "git clone --depth 1 {} {}",
+            rec.url,
+            self.target_dir(&rec.id).display()
+        )
     }
 
     /// Generate a feature scaffold for a repo: a Rust module + route + panel stub.

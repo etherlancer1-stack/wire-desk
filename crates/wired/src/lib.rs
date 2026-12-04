@@ -3,7 +3,6 @@
 //! Autonomous multi-agent AI operations, defensive security auditing, and task
 //! orchestration engine. Low-footprint, multi-tenant, SQLite-backed.
 
-pub mod auth;
 pub mod agent;
 pub mod agent_bus;
 pub mod agent_dev;
@@ -11,6 +10,7 @@ pub mod api_gateway;
 pub mod approvals;
 pub mod artifacts;
 pub mod attack_surface;
+pub mod auth;
 pub mod billing;
 pub mod billing_v2;
 pub mod bla_shield;
@@ -55,10 +55,10 @@ pub mod repo_harness;
 pub mod report;
 pub mod repository;
 pub mod router;
+pub mod routes;
 pub mod secrets;
 pub mod security;
 pub mod server;
-pub mod routes;
 pub mod service_account;
 pub mod streaming;
 pub mod telemetry;
@@ -73,4 +73,6 @@ pub use config::AppConfig;
 pub use error::{WireError, WireResult};
 pub use models::*;
 pub use report::*;
-pub use service_account::{ServiceAccountAuth, ServiceAccountCredentials, TokenResponse, from_key_file, from_json, scopes};
+pub use service_account::{
+    from_json, from_key_file, scopes, ServiceAccountAuth, ServiceAccountCredentials, TokenResponse,
+};

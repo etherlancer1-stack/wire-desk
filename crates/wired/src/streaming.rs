@@ -57,7 +57,10 @@ impl TraceManager {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(256);
-        Self { runs: Arc::new(Mutex::new(HashMap::new())), buffer }
+        Self {
+            runs: Arc::new(Mutex::new(HashMap::new())),
+            buffer,
+        }
     }
 
     /// Start a new run trace.
@@ -78,7 +81,10 @@ impl TraceManager {
         };
         self.runs.lock().await.insert(
             run_id.to_string(),
-            RunState { trace: trace.clone(), sender: tx },
+            RunState {
+                trace: trace.clone(),
+                sender: tx,
+            },
         );
         Ok(trace)
     }
@@ -142,7 +148,12 @@ impl TraceManager {
 
     /// List all runs.
     pub async fn list(&self) -> Vec<RunTrace> {
-        self.runs.lock().await.values().map(|s| s.trace.clone()).collect()
+        self.runs
+            .lock()
+            .await
+            .values()
+            .map(|s| s.trace.clone())
+            .collect()
     }
 }
 
@@ -160,9 +171,15 @@ mod tests {
     async fn trace_accumulates_and_completes() {
         let tm = TraceManager::new();
         tm.start("run1", "a1").await.unwrap();
-        tm.push("run1", "thought", Some("a1"), "thinking", 10, 0.001).await.unwrap();
-        tm.push("run1", "tool_call", Some("a1"), "nmap", 5, 0.0).await.unwrap();
-        tm.push("run1", "done", Some("a1"), "finished", 20, 0.002).await.unwrap();
+        tm.push("run1", "thought", Some("a1"), "thinking", 10, 0.001)
+            .await
+            .unwrap();
+        tm.push("run1", "tool_call", Some("a1"), "nmap", 5, 0.0)
+            .await
+            .unwrap();
+        tm.push("run1", "done", Some("a1"), "finished", 20, 0.002)
+            .await
+            .unwrap();
 
         let trace = tm.get("run1").await.unwrap();
         assert_eq!(trace.events.len(), 3);
@@ -176,7 +193,9 @@ mod tests {
         let tm = TraceManager::new();
         tm.start("run1", "a1").await.unwrap();
         let mut rx = tm.subscribe("run1").await.unwrap();
-        tm.push("run1", "token", Some("a1"), "tok", 1, 0.0).await.unwrap();
+        tm.push("run1", "token", Some("a1"), "tok", 1, 0.0)
+            .await
+            .unwrap();
         let ev = rx.recv().await.unwrap();
         assert_eq!(ev.event_type, "token");
     }

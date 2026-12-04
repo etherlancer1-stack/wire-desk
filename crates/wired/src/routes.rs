@@ -5,19 +5,21 @@ use crate::auth::{Auth, OAuthProviderConfig};
 use crate::error::{ErrorCode, WireError, WireResult};
 use crate::hermes_routes::hermes_router as hermes_routes_router;
 use crate::middleware::AppState;
-use crate::models::{ApiEnvelope, utc_now, NewTenant, NewUser, OAuthAccount, OAuthProvider, OAuthState, User};
+use crate::models::{
+    utc_now, ApiEnvelope, NewTenant, NewUser, OAuthAccount, OAuthProvider, OAuthState, User,
+};
 use axum::{
-    extract::{Extension, Path, State, Query},
+    extract::{Extension, Path, Query, State},
     response::{IntoResponse, Json, Redirect},
-    routing::{get, post, patch, put, delete},
+    routing::{delete, get, patch, post, put},
     Router,
 };
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tower_http::services::ServeDir;
 use urlencoding;
 
@@ -29,10 +31,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .filter(|p| p.exists())
         .or_else(|| {
             let local = PathBuf::from("./web");
-            if local.exists() { Some(local) } else { None }
+            if local.exists() {
+                Some(local)
+            } else {
+                None
+            }
         })
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web"));
-    
+
     Router::new()
         // Public health / status (no auth).
         .route("/healthz", get(healthz))
@@ -57,9 +63,15 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/keys/:id", delete(delete_api_key))
         // Workspace routes (spec #203).
         // Workspace routes (spec #203) — real DB-backed handlers registered below.
-        .route("/api/v1/workspaces/:id/scope", patch(update_workspace_scope))
+        .route(
+            "/api/v1/workspaces/:id/scope",
+            patch(update_workspace_scope),
+        )
         // Agent routes (spec #204).
-        .route("/api/v1/agents/runs", post(create_agent_run).get(list_agent_runs))
+        .route(
+            "/api/v1/agents/runs",
+            post(create_agent_run).get(list_agent_runs),
+        )
         .route("/api/v1/agents/runs/:id", get(get_agent_run))
         .route("/api/v1/agents/runs/:id/cancel", post(cancel_agent_run))
         .route("/api/v1/agents/runs/:id/stream", get(stream_agent_run))
@@ -80,7 +92,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/admin/overview", get(admin_overview))
         .route("/api/v1/export", get(export_tenant))
         // Public security grader (spec #179).
-        .route("/api/v1/public/security-grade", post(public_security_grader))
+        .route(
+            "/api/v1/public/security-grade",
+            post(public_security_grader),
+        )
         // LLM models by provider (for service health checks)
         .route("/api/v1/llm/models", get(llm_models_by_provider))
         // Kali / offensive tool routes (spec #161).
@@ -102,54 +117,161 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/artex/logs", get(artex_logs))
         .route("/api/v1/artex/logs/history", get(artex_logs_history))
         .route("/api/v1/artex/logs/stream", get(artex_logs_stream))
-        .route("/api/v1/artex/tasks", get(artex_list_tasks).post(artex_create_task))
+        .route(
+            "/api/v1/artex/tasks",
+            get(artex_list_tasks).post(artex_create_task),
+        )
         .route("/api/v1/artex/tasks/:id", get(artex_get_task))
         .route("/api/v1/artex/tasks/:id/outcome", get(artex_task_outcome))
         .route("/api/v1/artex/tasks/:id/lessons", get(artex_task_lessons))
-        .route("/api/v1/artex/tasks/:id/lessons/extract", post(artex_extract_lessons))
-        .route("/api/v1/artex/tasks/:id/intercept-rules", get(artex_list_intercept_rules).post(artex_create_intercept_rule))
-        .route("/api/v1/artex/tasks/{id}/intercept-rules/:rid", put(artex_update_intercept_rule).delete(artex_delete_intercept_rule))
-        .route("/api/v1/artex/tasks/{id}/intercept-rules/:rid/toggle", post(artex_toggle_intercept_rule))
-        .route("/api/v1/artex/tasks/:id/target-pins", get(artex_list_target_pins))
-        .route("/api/v1/artex/tasks/{id}/target-pins/:pid/revoke", post(artex_revoke_target_pin))
-        .route("/api/v1/artex/tasks/:id/credentials", get(artex_list_credentials).post(artex_add_credential))
-        .route("/api/v1/artex/tasks/{id}/credentials/:cid", delete(artex_delete_credential))
+        .route(
+            "/api/v1/artex/tasks/:id/lessons/extract",
+            post(artex_extract_lessons),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/intercept-rules",
+            get(artex_list_intercept_rules).post(artex_create_intercept_rule),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/intercept-rules/:rid",
+            put(artex_update_intercept_rule).delete(artex_delete_intercept_rule),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/intercept-rules/:rid/toggle",
+            post(artex_toggle_intercept_rule),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/target-pins",
+            get(artex_list_target_pins),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/target-pins/:pid/revoke",
+            post(artex_revoke_target_pin),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/credentials",
+            get(artex_list_credentials).post(artex_add_credential),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/credentials/:cid",
+            delete(artex_delete_credential),
+        )
         .route("/api/v1/artex/tasks/:id/archive", post(artex_archive_task))
         .route("/api/v1/artex/tasks/:id/coverage", get(artex_task_coverage))
-        .route("/api/v1/artex/tasks/:id/coverage-graph", get(artex_task_coverage_graph))
-        .route("/api/v1/artex/tasks/:id/asset-refs", get(artex_task_asset_refs))
-        .route("/api/v1/artex/tasks/:id/assets", post(artex_attach_assets).delete(artex_detach_asset))
-        .route("/api/v1/artex/tasks/:id/intent-assets", get(artex_task_intent_assets))
-        .route("/api/v1/artex/tasks/:id/scope", get(artex_task_scope_list).post(artex_task_scope_add))
-        .route("/api/v1/artex/tasks/{id}/scope/:sid", delete(artex_task_scope_delete))
-        .route("/api/v1/artex/tasks/:id/goals", get(artex_list_goals).post(artex_add_goal))
-        .route("/api/v1/artex/tasks/{id}/goals/:gid", patch(artex_edit_goal).delete(artex_delete_goal))
-        .route("/api/v1/artex/tasks/:id/constraints", get(artex_list_constraints).post(artex_add_constraint))
-        .route("/api/v1/artex/tasks/{id}/constraints/:cid", patch(artex_edit_constraint).delete(artex_delete_constraint))
+        .route(
+            "/api/v1/artex/tasks/:id/coverage-graph",
+            get(artex_task_coverage_graph),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/asset-refs",
+            get(artex_task_asset_refs),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/assets",
+            post(artex_attach_assets).delete(artex_detach_asset),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/intent-assets",
+            get(artex_task_intent_assets),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/scope",
+            get(artex_task_scope_list).post(artex_task_scope_add),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/scope/:sid",
+            delete(artex_task_scope_delete),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/goals",
+            get(artex_list_goals).post(artex_add_goal),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/goals/:gid",
+            patch(artex_edit_goal).delete(artex_delete_goal),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/constraints",
+            get(artex_list_constraints).post(artex_add_constraint),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/constraints/:cid",
+            patch(artex_edit_constraint).delete(artex_delete_constraint),
+        )
         .route("/api/v1/artex/tasks/:id/control", post(artex_control_task))
-        .route("/api/v1/artex/tasks/:id/retarget", post(artex_retarget_task))
+        .route(
+            "/api/v1/artex/tasks/:id/retarget",
+            post(artex_retarget_task),
+        )
         .route("/api/v1/artex/tasks/:id/extend", post(artex_extend_task))
         .route("/api/v1/artex/tasks/:id/llm", put(artex_update_task_llm))
-        .route("/api/v1/artex/tasks/:id/llm/resolution", get(artex_task_llm_resolution))
-        .route("/api/v1/artex/tasks/{id}/intents/:iid/control", post(artex_control_intent))
-        .route("/api/v1/artex/tasks/{id}/intents/:iid/messages", post(artex_send_worker_message))
-        .route("/api/v1/artex/tasks/{id}/intents/:iid/rerun", post(artex_rerun_intent))
-        .route("/api/v1/artex/tasks/:id/intents/rerun-blocked", post(artex_rerun_blocked))
-        .route("/api/v1/artex/task-categories", get(artex_list_categories).post(artex_create_category))
-        .route("/api/v1/artex/task-categories/:id", patch(artex_rename_category).delete(artex_delete_category))
-        .route("/api/v1/artex/task-templates", get(artex_list_templates).post(artex_create_template))
-        .route("/api/v1/artex/task-templates/:id", patch(artex_update_template).delete(artex_delete_template))
-        .route("/api/v1/artex/tasks/category/batch", post(artex_batch_update_category))
-        .route("/api/v1/artex/tasks/control/batch", post(artex_batch_control))
+        .route(
+            "/api/v1/artex/tasks/:id/llm/resolution",
+            get(artex_task_llm_resolution),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/intents/:iid/control",
+            post(artex_control_intent),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/intents/:iid/messages",
+            post(artex_send_worker_message),
+        )
+        .route(
+            "/api/v1/artex/tasks/{id}/intents/:iid/rerun",
+            post(artex_rerun_intent),
+        )
+        .route(
+            "/api/v1/artex/tasks/:id/intents/rerun-blocked",
+            post(artex_rerun_blocked),
+        )
+        .route(
+            "/api/v1/artex/task-categories",
+            get(artex_list_categories).post(artex_create_category),
+        )
+        .route(
+            "/api/v1/artex/task-categories/:id",
+            patch(artex_rename_category).delete(artex_delete_category),
+        )
+        .route(
+            "/api/v1/artex/task-templates",
+            get(artex_list_templates).post(artex_create_template),
+        )
+        .route(
+            "/api/v1/artex/task-templates/:id",
+            patch(artex_update_template).delete(artex_delete_template),
+        )
+        .route(
+            "/api/v1/artex/tasks/category/batch",
+            post(artex_batch_update_category),
+        )
+        .route(
+            "/api/v1/artex/tasks/control/batch",
+            post(artex_batch_control),
+        )
         .route("/api/v1/artex/task-archives", get(artex_list_archives))
-        .route("/api/v1/artex/task-archives/:id", get(artex_get_archive).delete(artex_delete_archive))
-        .route("/api/v1/artex/task-archives/:id/restore", post(artex_restore_archive))
+        .route(
+            "/api/v1/artex/task-archives/:id",
+            get(artex_get_archive).delete(artex_delete_archive),
+        )
+        .route(
+            "/api/v1/artex/task-archives/:id/restore",
+            post(artex_restore_archive),
+        )
         .route("/api/v1/artex/active", post(artex_set_active))
         .route("/api/v1/artex/llm", get(artex_get_llm).post(artex_set_llm))
         .route("/api/v1/artex/llm/test", post(artex_test_llm))
-        .route("/api/v1/artex/assets", get(artex_list_assets).post(artex_insert_assets).delete(artex_delete_assets))
+        .route(
+            "/api/v1/artex/assets",
+            get(artex_list_assets)
+                .post(artex_insert_assets)
+                .delete(artex_delete_assets),
+        )
         .route("/api/v1/artex/assets/counts", get(artex_asset_counts))
-        .route("/api/v1/artex/companies", get(artex_list_companies).post(artex_create_company))
+        .route(
+            "/api/v1/artex/companies",
+            get(artex_list_companies).post(artex_create_company),
+        )
         .route("/api/v1/artex/workspace/list", get(artex_ws_list))
         .route("/api/v1/artex/workspace/read", get(artex_ws_read))
         .route("/api/v1/artex/workspace/write", post(artex_ws_write))
@@ -160,72 +282,156 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/artex/auth/status", get(artex_auth_status))
         .route("/api/v1/artex/auth/init", post(artex_auth_init))
         .route("/api/v1/artex/auth/login", post(artex_auth_login))
-        .route("/api/v1/artex/auth/change-password", post(artex_auth_change_password))
-        .route("/api/v1/artex/side-questions/:requestID/events", get(artex_side_events))
-        .route("/api/v1/artex/side-questions/:requestID/cancel", post(artex_cancel_side_request))
+        .route(
+            "/api/v1/artex/auth/change-password",
+            post(artex_auth_change_password),
+        )
+        .route(
+            "/api/v1/artex/side-questions/:requestID/events",
+            get(artex_side_events),
+        )
+        .route(
+            "/api/v1/artex/side-questions/:requestID/cancel",
+            post(artex_cancel_side_request),
+        )
         // Finding traffic endpoints
-        .route("/api/v1/artex/findings/:id/traffic", get(artex_finding_traffic).post(artex_bind_finding_traffic))
-        .route("/api/v1/artex/findings/{id}/traffic/:binding_id", patch(artex_edit_finding_traffic).delete(artex_edit_finding_traffic))
-        .route("/api/v1/artex/findings/:id/traffic/order", put(artex_edit_finding_traffic))
-        .route("/api/v1/artex/findings/{id}/traffic/:binding_id/body", get(artex_finding_traffic_body))
+        .route(
+            "/api/v1/artex/findings/:id/traffic",
+            get(artex_finding_traffic).post(artex_bind_finding_traffic),
+        )
+        .route(
+            "/api/v1/artex/findings/{id}/traffic/:binding_id",
+            patch(artex_edit_finding_traffic).delete(artex_edit_finding_traffic),
+        )
+        .route(
+            "/api/v1/artex/findings/:id/traffic/order",
+            put(artex_edit_finding_traffic),
+        )
+        .route(
+            "/api/v1/artex/findings/{id}/traffic/:binding_id/body",
+            get(artex_finding_traffic_body),
+        )
         // Embedded Repositories routes
-        .route("/api/v1/repos/embedded", get(list_embedded_repos).post(add_embedded_repo))
+        .route(
+            "/api/v1/repos/embedded",
+            get(list_embedded_repos).post(add_embedded_repo),
+        )
         .route("/api/v1/repos/embedded/:name", delete(remove_embedded_repo))
         // Tor Network routes
         .route("/api/v1/tor/status", get(tor_status))
         .route("/api/v1/tor/circuit/new", post(tor_new_circuit))
         .route("/api/v1/tor/circuit/current", get(tor_current_circuit))
-        .route("/api/v1/tor/hidden-service/create", post(tor_create_hidden_service))
-        .route("/api/v1/tor/hidden-service/list", get(tor_list_hidden_services))
+        .route(
+            "/api/v1/tor/hidden-service/create",
+            post(tor_create_hidden_service),
+        )
+        .route(
+            "/api/v1/tor/hidden-service/list",
+            get(tor_list_hidden_services),
+        )
         .route("/api/v1/tor/proxy/test", get(tor_test_proxy))
         .route("/api/v1/tor/config", get(tor_get_config))
         // Hermes AI Agent routes (spec #342).
         .merge(hermes_routes_router(state.clone()))
         // Multi-agent orchestration routes
-        .route("/api/v1/orchestration/workflows", get(list_workflows).post(create_workflow))
+        .route(
+            "/api/v1/orchestration/workflows",
+            get(list_workflows).post(create_workflow),
+        )
         .route("/api/v1/orchestration/workflows/:id", get(get_workflow))
-        .route("/api/v1/orchestration/executions", get(list_executions).post(start_execution))
+        .route(
+            "/api/v1/orchestration/executions",
+            get(list_executions).post(start_execution),
+        )
         .route("/api/v1/orchestration/executions/:id", get(get_execution))
-        .route("/api/v1/orchestration/executions/:id/approve/:node_id", post(approve_node))
-        .route("/api/v1/orchestration/memory/:agent_id", get(get_memory).post(store_memory))
+        .route(
+            "/api/v1/orchestration/executions/:id/approve/:node_id",
+            post(approve_node),
+        )
+        .route(
+            "/api/v1/orchestration/memory/:agent_id",
+            get(get_memory).post(store_memory),
+        )
         // Agent marketplace routes
-        .route("/api/v1/marketplace/agents", get(list_marketplace_agents).post(publish_agent))
+        .route(
+            "/api/v1/marketplace/agents",
+            get(list_marketplace_agents).post(publish_agent),
+        )
         .route("/api/v1/marketplace/agents/:id", get(get_marketplace_agent))
         .route("/api/v1/marketplace/agents/:id/fork", post(fork_agent))
-        .route("/api/v1/marketplace/agents/:id/purchase", post(purchase_agent))
+        .route(
+            "/api/v1/marketplace/agents/:id/purchase",
+            post(purchase_agent),
+        )
         .route("/api/v1/marketplace/search", get(search_marketplace))
         .route("/api/v1/marketplace/stats", get(marketplace_stats))
         // Vulnerability triage routes
-        .route("/api/v1/triage/findings", get(list_triaged_findings).post(triage_findings))
+        .route(
+            "/api/v1/triage/findings",
+            get(list_triaged_findings).post(triage_findings),
+        )
         .route("/api/v1/triage/findings/:id", get(get_triaged_finding))
         .route("/api/v1/triage/findings/:id/accept", post(accept_finding))
         .route("/api/v1/triage/findings/:id/resolve", post(resolve_finding))
         .route("/api/v1/triage/summary", get(triage_summary))
         // Billing routes
-        .route("/api/v1/billing/subscription", get(get_subscription).post(create_subscription))
+        .route(
+            "/api/v1/billing/subscription",
+            get(get_subscription).post(create_subscription),
+        )
         .route("/api/v1/billing/quota", get(check_quota))
-        .route("/api/v1/billing/credits", get(list_credits).post(purchase_credits))
+        .route(
+            "/api/v1/billing/credits",
+            get(list_credits).post(purchase_credits),
+        )
         .route("/api/v1/billing/usage", get(list_usage))
         .route("/api/v1/billing/summary", get(billing_summary))
         // Enterprise SSO routes
-        .route("/api/v1/enterprise/sso/providers", get(list_sso_providers).post(register_sso_provider))
-        .route("/api/v1/enterprise/sso/providers/:id", get(get_sso_provider).delete(remove_sso_provider))
-        .route("/api/v1/enterprise/sso/auth-url/:id", get(build_sso_auth_url))
+        .route(
+            "/api/v1/enterprise/sso/providers",
+            get(list_sso_providers).post(register_sso_provider),
+        )
+        .route(
+            "/api/v1/enterprise/sso/providers/:id",
+            get(get_sso_provider).delete(remove_sso_provider),
+        )
+        .route(
+            "/api/v1/enterprise/sso/auth-url/:id",
+            get(build_sso_auth_url),
+        )
         // RBAC routes
-        .route("/api/v1/enterprise/rbac/roles", get(list_roles).post(create_role))
+        .route(
+            "/api/v1/enterprise/rbac/roles",
+            get(list_roles).post(create_role),
+        )
         .route("/api/v1/enterprise/rbac/assign", post(assign_role))
-        .route("/api/v1/enterprise/rbac/permissions/:user_id", get(get_user_permissions))
+        .route(
+            "/api/v1/enterprise/rbac/permissions/:user_id",
+            get(get_user_permissions),
+        )
         // Audit log routes
         .route("/api/v1/enterprise/audit/logs", get(query_audit_logs))
-        .route("/api/v1/enterprise/audit/siem", get(list_siem_destinations).post(add_siem_destination))
+        .route(
+            "/api/v1/enterprise/audit/siem",
+            get(list_siem_destinations).post(add_siem_destination),
+        )
         // Agent CI/CD routes
-        .route("/api/v1/agent-dev/pipelines", get(list_pipelines).post(create_pipeline))
+        .route(
+            "/api/v1/agent-dev/pipelines",
+            get(list_pipelines).post(create_pipeline),
+        )
         .route("/api/v1/agent-dev/pipelines/:id", get(get_pipeline))
         .route("/api/v1/agent-dev/test", post(run_agent_tests))
         .route("/api/v1/agent-dev/evaluate", post(evaluate_agent))
         // Agent playground routes
-        .route("/api/v1/agent-dev/playground/sessions", get(list_playground_sessions).post(create_playground_session))
-        .route("/api/v1/agent-dev/playground/:id/chat", post(playground_chat))
+        .route(
+            "/api/v1/agent-dev/playground/sessions",
+            get(list_playground_sessions).post(create_playground_session),
+        )
+        .route(
+            "/api/v1/agent-dev/playground/:id/chat",
+            post(playground_chat),
+        )
         // Agent templates routes
         .route("/api/v1/agent-dev/templates", get(list_templates))
         .route("/api/v1/agent-dev/templates/search", get(search_templates))
@@ -234,7 +440,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/agent-dev/cost/select", get(select_cost_model))
         // Guardrails routes
         .route("/api/v1/guardrails/check", post(check_guardrails))
-        .route("/api/v1/guardrails/policies", get(list_guardrail_policies).post(add_guardrail_policy))
+        .route(
+            "/api/v1/guardrails/policies",
+            get(list_guardrail_policies).post(add_guardrail_policy),
+        )
         // Memory (vector DB) routes
         .route("/api/v1/memory/store", post(memory_store))
         .route("/api/v1/memory/search", post(memory_search))
@@ -244,7 +453,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         // Observability routes
         .route("/api/v1/observability/summary", get(observability_summary))
         .route("/api/v1/observability/record", post(observability_record))
-        .route("/api/v1/observability/anomalies", get(observability_anomalies))
+        .route(
+            "/api/v1/observability/anomalies",
+            get(observability_anomalies),
+        )
         .route("/api/v1/observability/export", get(observability_export))
         // Agent versioning routes
         .route("/api/v1/versioning/commit", post(version_commit))
@@ -253,12 +465,24 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/versioning/rollback", post(version_rollback))
         .route("/api/v1/versioning/diff", get(version_diff))
         // Integrations routes
-        .route("/api/v1/integrations", get(integrations_list).post(integrations_connect))
-        .route("/api/v1/integrations/:id", get(integrations_get).delete(integrations_disconnect))
-        .route("/api/v1/integrations/:id/execute", post(integrations_execute))
+        .route(
+            "/api/v1/integrations",
+            get(integrations_list).post(integrations_connect),
+        )
+        .route(
+            "/api/v1/integrations/:id",
+            get(integrations_get).delete(integrations_disconnect),
+        )
+        .route(
+            "/api/v1/integrations/:id/execute",
+            post(integrations_execute),
+        )
         .route("/api/v1/integrations/results", get(integrations_results))
         // API gateway routes
-        .route("/api/v1/gateway/keys", get(gateway_list_keys).post(gateway_issue_key))
+        .route(
+            "/api/v1/gateway/keys",
+            get(gateway_list_keys).post(gateway_issue_key),
+        )
         .route("/api/v1/gateway/keys/:id", delete(gateway_revoke_key))
         .route("/api/v1/gateway/keys/:id/reset", post(gateway_reset_key))
         // Growth routes
@@ -266,13 +490,25 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/growth/referral/stats", get(referral_stats))
         .route("/api/v1/growth/referral/convert", post(referral_convert))
         .route("/api/v1/growth/usage-alerts", get(usage_alerts_list))
-        .route("/api/v1/growth/usage-alerts/evaluate", post(usage_alerts_evaluate))
-        .route("/api/v1/growth/run-marketplace/listings", get(run_marketplace_listings).post(run_marketplace_create))
-        .route("/api/v1/growth/run-marketplace/purchase", post(run_marketplace_purchase))
+        .route(
+            "/api/v1/growth/usage-alerts/evaluate",
+            post(usage_alerts_evaluate),
+        )
+        .route(
+            "/api/v1/growth/run-marketplace/listings",
+            get(run_marketplace_listings).post(run_marketplace_create),
+        )
+        .route(
+            "/api/v1/growth/run-marketplace/purchase",
+            post(run_marketplace_purchase),
+        )
         .route("/api/v1/growth/prepay/quote", get(prepay_quote))
         // Artifact & cache routes
         .route("/api/v1/artifacts", get(artifacts_list).post(artifacts_put))
-        .route("/api/v1/artifacts/:id", get(artifacts_get).delete(artifacts_delete))
+        .route(
+            "/api/v1/artifacts/:id",
+            get(artifacts_get).delete(artifacts_delete),
+        )
         .route("/api/v1/cache/stats", get(cache_stats))
         // Agent message bus routes
         .route("/api/v1/bus/publish", post(bus_publish))
@@ -280,27 +516,45 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/bus/channels", get(bus_channels))
         .route("/api/v1/bus/channel/:channel", get(bus_channel_messages))
         .route("/api/v1/bus/subscribe", post(bus_subscribe))
-        .route("/api/v1/bus/subscriptions/:agent_id", get(bus_subscriptions))
+        .route(
+            "/api/v1/bus/subscriptions/:agent_id",
+            get(bus_subscriptions),
+        )
         // Streaming trace routes
         .route("/api/v1/streaming/start", post(streaming_start))
         .route("/api/v1/streaming/:run_id/push", post(streaming_push))
         .route("/api/v1/streaming/:run_id", get(streaming_get))
         .route("/api/v1/streaming", get(streaming_list))
         // Approval workflow routes
-        .route("/api/v1/approvals", get(approvals_list).post(approvals_request))
+        .route(
+            "/api/v1/approvals",
+            get(approvals_list).post(approvals_request),
+        )
         .route("/api/v1/approvals/pending", get(approvals_pending))
-        .route("/api/v1/approvals/:id", get(approvals_get).post(approvals_resolve))
+        .route(
+            "/api/v1/approvals/:id",
+            get(approvals_get).post(approvals_resolve),
+        )
         // Fine-tuning routes
-        .route("/api/v1/finetune/jobs", get(finetune_list).post(finetune_create))
+        .route(
+            "/api/v1/finetune/jobs",
+            get(finetune_list).post(finetune_create),
+        )
         .route("/api/v1/finetune/jobs/:id", get(finetune_get))
         .route("/api/v1/finetune/ingest", post(finetune_ingest))
         .route("/api/v1/finetune/export", get(finetune_export))
         // Compliance routes
-        .route("/api/v1/compliance/reports", get(compliance_list).post(compliance_generate))
+        .route(
+            "/api/v1/compliance/reports",
+            get(compliance_list).post(compliance_generate),
+        )
         .route("/api/v1/compliance/reports/:id", get(compliance_get))
         .route("/api/v1/compliance/frameworks", get(compliance_frameworks))
         // Threat intelligence & SBOM routes
-        .route("/api/v1/threat-intel/indicators", get(threat_list).post(threat_ingest))
+        .route(
+            "/api/v1/threat-intel/indicators",
+            get(threat_list).post(threat_ingest),
+        )
         .route("/api/v1/threat-intel/match", post(threat_match))
         .route("/api/v1/threat-intel/matches", get(threat_matches))
         .route("/api/v1/sbom", get(sbom_list).post(sbom_generate))
@@ -317,23 +571,38 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/secrets/rotate", post(secrets_rotate))
         .route("/api/v1/secrets/rotations", get(secrets_rotations))
         // Incident response & purple team routes
-        .route("/api/v1/incidents", get(incidents_list).post(incidents_create))
+        .route(
+            "/api/v1/incidents",
+            get(incidents_list).post(incidents_create),
+        )
         .route("/api/v1/incidents/:id", get(incidents_get))
-        .route("/api/v1/incidents/:id/transition", post(incidents_transition))
-        .route("/api/v1/incidents/:id/auto-contain", post(incidents_auto_contain))
+        .route(
+            "/api/v1/incidents/:id/transition",
+            post(incidents_transition),
+        )
+        .route(
+            "/api/v1/incidents/:id/auto-contain",
+            post(incidents_auto_contain),
+        )
         .route("/api/v1/purple-team/share", post(purple_share))
         .route("/api/v1/purple-team/findings", get(purple_list))
         .route("/api/v1/purple-team/ack/:id", post(purple_ack))
         // Attack surface & continuous pentest routes
         .route("/api/v1/asm/assets", get(asm_list).post(asm_upsert))
         .route("/api/v1/asm/summary", get(asm_summary))
-        .route("/api/v1/pentest/runs", get(pentest_list).post(pentest_start))
+        .route(
+            "/api/v1/pentest/runs",
+            get(pentest_list).post(pentest_start),
+        )
         .route("/api/v1/pentest/runs/:id", get(pentest_get))
         .route("/api/v1/pentest/runs/:id/advance", post(pentest_advance))
         .route("/api/v1/exploit/verify", post(exploit_verify))
         .route("/api/v1/exploit/verifications", get(exploit_list))
         // Prompt lab routes
-        .route("/api/v1/prompt-lab/revisions", get(prompt_revisions).post(prompt_commit))
+        .route(
+            "/api/v1/prompt-lab/revisions",
+            get(prompt_revisions).post(prompt_commit),
+        )
         .route("/api/v1/prompt-lab/experiment", post(prompt_experiment))
         .route("/api/v1/prompt-lab/pick", get(prompt_pick))
         .route("/api/v1/prompt-lab/quality", post(prompt_quality))
@@ -348,48 +617,105 @@ pub fn router(state: Arc<AppState>) -> Router {
         // Profiling & debugging routes
         .route("/api/v1/profiling/record", post(profiling_record))
         .route("/api/v1/profiling/report", get(profiling_report))
-        .route("/api/v1/debug/breakpoints", get(debug_breakpoints).post(debug_set_breakpoint))
+        .route(
+            "/api/v1/debug/breakpoints",
+            get(debug_breakpoints).post(debug_set_breakpoint),
+        )
         .route("/api/v1/debug/capture", post(debug_capture))
         .route("/api/v1/debug/snapshots", get(debug_snapshots))
         .route("/api/v1/deps/manifest", post(deps_set_manifest))
         .route("/api/v1/deps/resolve", get(deps_resolve))
         // Multimodal & workspace routes
         .route("/api/v1/multimodal/process", post(multimodal_process))
-        .route("/api/v1/workspaces", get(workspaces_list).post(workspaces_create))
-        .route("/api/v1/workspaces/:id", get(workspaces_get).delete(workspaces_destroy))
-        .route("/api/v1/workspaces/:id/allow-host", post(workspaces_allow_host))
-        .route("/api/v1/workspaces/:id/host-allowed", get(workspaces_host_allowed))
+        .route(
+            "/api/v1/workspaces",
+            get(workspaces_list).post(workspaces_create),
+        )
+        .route(
+            "/api/v1/workspaces/:id",
+            get(workspaces_get).delete(workspaces_destroy),
+        )
+        .route(
+            "/api/v1/workspaces/:id/allow-host",
+            post(workspaces_allow_host),
+        )
+        .route(
+            "/api/v1/workspaces/:id/host-allowed",
+            get(workspaces_host_allowed),
+        )
         // Enterprise v2 routes
-        .route("/api/v1/enterprise-v2/residency", get(residency_list).post(residency_set))
+        .route(
+            "/api/v1/enterprise-v2/residency",
+            get(residency_list).post(residency_set),
+        )
         .route("/api/v1/enterprise-v2/sla", get(sla_get).post(sla_create))
-        .route("/api/v1/enterprise-v2/dedicated", get(dedicated_list).post(dedicated_provision))
-        .route("/api/v1/enterprise-v2/custom-models", get(custom_models_list).post(custom_model_deploy))
-        .route("/api/v1/enterprise-v2/white-label", get(white_label_get).post(white_label_configure))
+        .route(
+            "/api/v1/enterprise-v2/dedicated",
+            get(dedicated_list).post(dedicated_provision),
+        )
+        .route(
+            "/api/v1/enterprise-v2/custom-models",
+            get(custom_models_list).post(custom_model_deploy),
+        )
+        .route(
+            "/api/v1/enterprise-v2/white-label",
+            get(white_label_get).post(white_label_configure),
+        )
         .route("/api/v1/enterprise-v2/procurement", get(procurement_list))
-        .route("/api/v1/enterprise-v2/contracts", get(contracts_list).post(contract_create))
-        .route("/api/v1/enterprise-v2/contracts/:id/activate", post(contract_activate))
-        .route("/api/v1/enterprise-v2/health", get(health_get).post(health_compute))
-        .route("/api/v1/enterprise-v2/partners", get(partners_list).post(partner_enroll))
-        .route("/api/v1/enterprise-v2/onboarding", get(onboarding_list).post(onboarding_schedule))
+        .route(
+            "/api/v1/enterprise-v2/contracts",
+            get(contracts_list).post(contract_create),
+        )
+        .route(
+            "/api/v1/enterprise-v2/contracts/:id/activate",
+            post(contract_activate),
+        )
+        .route(
+            "/api/v1/enterprise-v2/health",
+            get(health_get).post(health_compute),
+        )
+        .route(
+            "/api/v1/enterprise-v2/partners",
+            get(partners_list).post(partner_enroll),
+        )
+        .route(
+            "/api/v1/enterprise-v2/onboarding",
+            get(onboarding_list).post(onboarding_schedule),
+        )
         // Infrastructure routes
-        .route("/api/v1/infra/autoscale/pools", get(pools_list).post(pool_register))
+        .route(
+            "/api/v1/infra/autoscale/pools",
+            get(pools_list).post(pool_register),
+        )
         .route("/api/v1/infra/autoscale/scale", post(pool_scale))
-        .route("/api/v1/infra/regions", get(regions_list).post(region_register))
+        .route(
+            "/api/v1/infra/regions",
+            get(regions_list).post(region_register),
+        )
         .route("/api/v1/infra/regions/update", post(region_update))
         .route("/api/v1/infra/regions/rebalance", post(regions_rebalance))
         .route("/api/v1/infra/router/route", get(router_route))
         .route("/api/v1/infra/queue/enqueue", post(queue_enqueue))
         .route("/api/v1/infra/queue/dequeue", post(queue_dequeue))
         .route("/api/v1/infra/queue/depth", get(queue_depth))
-        .route("/api/v1/infra/dr/snapshots", get(dr_snapshots).post(dr_snapshot))
+        .route(
+            "/api/v1/infra/dr/snapshots",
+            get(dr_snapshots).post(dr_snapshot),
+        )
         .route("/api/v1/infra/dr/objectives", post(dr_objectives))
         .route("/api/v1/infra/hpa", get(hpa_list).post(hpa_register))
         .route("/api/v1/infra/hpa/compute", post(hpa_compute))
         // Ecosystem routes
         .route("/api/v1/ecosystem/channels", get(ecosystem_list))
         .route("/api/v1/ecosystem/channels/:channel", get(ecosystem_get))
-        .route("/api/v1/ecosystem/channels/:channel/publish", post(ecosystem_publish))
-        .route("/api/v1/ecosystem/terraform-snippet", get(ecosystem_terraform))
+        .route(
+            "/api/v1/ecosystem/channels/:channel/publish",
+            post(ecosystem_publish),
+        )
+        .route(
+            "/api/v1/ecosystem/terraform-snippet",
+            get(ecosystem_terraform),
+        )
         // Repo catalog & harness routes
         .route("/api/v1/repos/catalog", get(repo_catalog_list))
         .route("/api/v1/repos/catalog/stats", get(repo_catalog_stats))
@@ -398,15 +724,27 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/repos/catalog/:id/scaffold", post(repo_scaffold))
         .route("/api/v1/repos/clone-all", get(repo_clone_all))
         // Red team & attack simulation routes
-        .route("/api/v1/redteam/exercises", get(redteam_list).post(redteam_start))
+        .route(
+            "/api/v1/redteam/exercises",
+            get(redteam_list).post(redteam_start),
+        )
         .route("/api/v1/redteam/exercises/:id", get(redteam_get))
-        .route("/api/v1/redteam/exercises/:id/advance", post(redteam_advance))
+        .route(
+            "/api/v1/redteam/exercises/:id/advance",
+            post(redteam_advance),
+        )
         .route("/api/v1/waf/test", post(waf_test))
         .route("/api/v1/waf/results", get(waf_results))
-        .route("/api/v1/social/campaigns", get(social_list).post(social_create))
+        .route(
+            "/api/v1/social/campaigns",
+            get(social_list).post(social_create),
+        )
         .route("/api/v1/social/campaigns/:id/record", post(social_record))
         // Dev mode routes
-        .route("/api/v1/deployments", get(deployments_list).post(deployment_deploy))
+        .route(
+            "/api/v1/deployments",
+            get(deployments_list).post(deployment_deploy),
+        )
         .route("/api/v1/deployments/:id/live", post(deployment_live))
         .route("/api/v1/dev/sessions", get(dev_sessions).post(dev_start))
         .route("/api/v1/dev/sessions/:id/stop", post(dev_stop))
@@ -420,21 +758,41 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/pricing/quote", post(pricing_quote))
         .route("/api/v1/pricing/tiers", get(pricing_tiers))
         .route("/api/v1/pricing/roi", post(pricing_roi))
-        .route("/api/v1/bug-bounty/programs", get(bounty_programs).post(bounty_create_program))
-        .route("/api/v1/bug-bounty/submissions", get(bounty_submissions).post(bounty_submit))
-        .route("/api/v1/bug-bounty/submissions/:id/triage", post(bounty_triage))
+        .route(
+            "/api/v1/bug-bounty/programs",
+            get(bounty_programs).post(bounty_create_program),
+        )
+        .route(
+            "/api/v1/bug-bounty/submissions",
+            get(bounty_submissions).post(bounty_submit),
+        )
+        .route(
+            "/api/v1/bug-bounty/submissions/:id/triage",
+            post(bounty_triage),
+        )
         .route("/api/v1/bug-bounty/submissions/:id/pay", post(bounty_pay))
         // Static file serving for frontend (must be last for catch-all)
-        .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
+        .nest_service(
+            "/",
+            ServeDir::new(web_dir).append_index_html_on_directories(true),
+        )
         .with_state(state)
 }
 
 // ----- Request/Response DTOs -----
 
 #[derive(Debug, Deserialize)]
-pub struct RegisterReq { pub email: String, pub password: String, pub tenant_name: Option<String>, pub tenant_slug: Option<String> }
+pub struct RegisterReq {
+    pub email: String,
+    pub password: String,
+    pub tenant_name: Option<String>,
+    pub tenant_slug: Option<String>,
+}
 #[derive(Debug, Deserialize)]
-pub struct LoginReq { pub email: String, pub password: String }
+pub struct LoginReq {
+    pub email: String,
+    pub password: String,
+}
 
 // OAuth DTOs
 #[derive(Debug, Serialize)]
@@ -456,19 +814,30 @@ pub struct OAuthCallbackQuery {
 /* ---------------------------------------------------------------- */
 
 async fn healthz() -> impl IntoResponse {
-    Json(ApiEnvelope::ok(serde_json::json!({ "ok": true }), crate::models::new_id()))
+    Json(ApiEnvelope::ok(
+        serde_json::json!({ "ok": true }),
+        crate::models::new_id(),
+    ))
 }
 
 async fn readyz() -> impl IntoResponse {
-    Json(ApiEnvelope::ok(serde_json::json!({ "ready": true }), crate::models::new_id()))
+    Json(ApiEnvelope::ok(
+        serde_json::json!({ "ready": true }),
+        crate::models::new_id(),
+    ))
 }
 
 async fn status() -> impl IntoResponse {
-    Json(ApiEnvelope::ok(serde_json::json!({ "status": "operational", "utc": utc_now() }), crate::models::new_id()))
+    Json(ApiEnvelope::ok(
+        serde_json::json!({ "status": "operational", "utc": utc_now() }),
+        crate::models::new_id(),
+    ))
 }
 
 async fn openapi_spec() -> impl IntoResponse {
-    Json(serde_json::json!({ "openapi": "3.1.0", "info": { "title": "Wire Desk API", "version": "0.1.0" } }))
+    Json(
+        serde_json::json!({ "openapi": "3.1.0", "info": { "title": "Wire Desk API", "version": "0.1.0" } }),
+    )
 }
 
 /// Public configuration endpoint for frontend.
@@ -476,14 +845,26 @@ async fn openapi_spec() -> impl IntoResponse {
 async fn public_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let config = &state.config;
     let mut oauth_providers = Vec::new();
-    
-    if config.github_client_id.is_some() { oauth_providers.push("github"); }
-    if config.google_client_id.is_some() { oauth_providers.push("google"); }
-    if config.gitlab_client_id.is_some() { oauth_providers.push("gitlab"); }
-    if config.microsoft_client_id.is_some() { oauth_providers.push("microsoft"); }
-    if config.slack_client_id.is_some() { oauth_providers.push("slack"); }
-    if config.discord_client_id.is_some() { oauth_providers.push("discord"); }
-    
+
+    if config.github_client_id.is_some() {
+        oauth_providers.push("github");
+    }
+    if config.google_client_id.is_some() {
+        oauth_providers.push("google");
+    }
+    if config.gitlab_client_id.is_some() {
+        oauth_providers.push("gitlab");
+    }
+    if config.microsoft_client_id.is_some() {
+        oauth_providers.push("microsoft");
+    }
+    if config.slack_client_id.is_some() {
+        oauth_providers.push("slack");
+    }
+    if config.discord_client_id.is_some() {
+        oauth_providers.push("discord");
+    }
+
     let json = json!({
         "env": config.env,
         "version": env!("CARGO_PKG_VERSION"),
@@ -561,7 +942,7 @@ async fn public_config(State(state): State<Arc<AppState>>) -> impl IntoResponse 
         },
         "stripe": config.stripe_publishable_key.is_some(),
     });
-    
+
     Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
 }
 
@@ -573,42 +954,103 @@ async fn auth_register(
     let password = payload.password.clone();
     if email.is_empty() || !email.contains('@') || password.len() < 8 {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: ErrorCode::ValidationError, message: "a valid email and a password of >= 8 chars are required".into(), details: None },
+            crate::error::ApiErrorBody {
+                code: ErrorCode::ValidationError,
+                message: "a valid email and a password of >= 8 chars are required".into(),
+                details: None,
+            },
             crate::models::new_id(),
-        )).into_response();
+        ))
+        .into_response();
     }
     let hash = match crate::auth::Auth::hash_password(&password) {
         Ok(h) => h,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::InternalError,
+                    message: e.to_string(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
-    let tenant_name = payload.tenant_name.clone().unwrap_or_else(|| format!("{}'s workspace", email));
-    let tenant_slug = payload.tenant_slug.clone().unwrap_or_else(|| format!("t-{}", &uuid::Uuid::new_v4().to_string()[..8]));
+    let tenant_name = payload
+        .tenant_name
+        .clone()
+        .unwrap_or_else(|| format!("{}'s workspace", email));
+    let tenant_slug = payload
+        .tenant_slug
+        .clone()
+        .unwrap_or_else(|| format!("t-{}", &uuid::Uuid::new_v4().to_string()[..8]));
     let db_path = state.db_path.clone();
     let email_for_db = email.clone();
-    let created = tokio::task::spawn_blocking(move || -> WireResult<(String, String, String, String)> {
-        let repo = crate::repository::Repository::new(&db_path);
-        if repo.get_user_by_email(&email_for_db)?.is_some() {
-            return Err(WireError::Validation("email already registered".into()));
-        }
-        let tenant = repo.create_tenant(&NewTenant { name: tenant_name, slug: tenant_slug, plan_tier: Some("free".into()) })?;
-        let user = repo.create_user_with_tenant(
-            &tenant.id,
-            &NewUser { email: email_for_db, password: String::new(), role: Some("owner".into()) },
-            &hash,
-        )?;
-        Ok((user.id, user.tenant_id, user.email, user.role))
-    }).await;
+    let created =
+        tokio::task::spawn_blocking(move || -> WireResult<(String, String, String, String)> {
+            let repo = crate::repository::Repository::new(&db_path);
+            if repo.get_user_by_email(&email_for_db)?.is_some() {
+                return Err(WireError::Validation("email already registered".into()));
+            }
+            let tenant = repo.create_tenant(&NewTenant {
+                name: tenant_name,
+                slug: tenant_slug,
+                plan_tier: Some("free".into()),
+            })?;
+            let user = repo.create_user_with_tenant(
+                &tenant.id,
+                &NewUser {
+                    email: email_for_db,
+                    password: String::new(),
+                    role: Some("owner".into()),
+                },
+                &hash,
+            )?;
+            Ok((user.id, user.tenant_id, user.email, user.role))
+        })
+        .await;
 
     match created {
         Ok(Ok((uid, tid, email, role))) => {
             let token = match state.auth.issue_token(&uid, &tid, &email, &role) {
                 Ok(t) => t,
-                Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+                Err(e) => {
+                    return Json(ApiEnvelope::<serde_json::Value>::err(
+                        crate::error::ApiErrorBody {
+                            code: ErrorCode::InternalError,
+                            message: e.to_string(),
+                            details: None,
+                        },
+                        crate::models::new_id(),
+                    ))
+                    .into_response()
+                }
             };
-            Json(ApiEnvelope::ok(json!({ "token": token, "user_id": uid, "tenant_id": tid, "role": role }), crate::models::new_id())).into_response()
+            Json(ApiEnvelope::ok(
+                json!({ "token": token, "user_id": uid, "tenant_id": tid, "role": role }),
+                crate::models::new_id(),
+            ))
+            .into_response()
         }
-        Ok(Err(e)) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: format!("registration task failed: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Ok(Err(e)) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::InternalError,
+                message: format!("registration task failed: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -619,43 +1061,80 @@ async fn auth_login(
     let email = payload.email.trim().to_lowercase();
     let password = payload.password.clone();
     let db_path = state.db_path.clone();
-    let verified = tokio::task::spawn_blocking(move || -> WireResult<Option<(String, String, String, String)>> {
-        let repo = crate::repository::Repository::new(&db_path);
-        let user = match repo.get_user_by_email(&email)? {
-            Some(u) => u,
-            None => return Ok(None),
-        };
-        if !user.is_active { return Ok(None); }
-        if !crate::auth::Auth::verify_password(&password, &user.password_hash)? { return Ok(None); }
-        Ok(Some((user.id, user.tenant_id, user.email, user.role)))
-    }).await;
+    let verified = tokio::task::spawn_blocking(
+        move || -> WireResult<Option<(String, String, String, String)>> {
+            let repo = crate::repository::Repository::new(&db_path);
+            let user = match repo.get_user_by_email(&email)? {
+                Some(u) => u,
+                None => return Ok(None),
+            };
+            if !user.is_active {
+                return Ok(None);
+            }
+            if !crate::auth::Auth::verify_password(&password, &user.password_hash)? {
+                return Ok(None);
+            }
+            Ok(Some((user.id, user.tenant_id, user.email, user.role)))
+        },
+    )
+    .await;
 
     match verified {
         Ok(Ok(Some((uid, tid, email, role)))) => {
             let token = match state.auth.issue_token(&uid, &tid, &email, &role) {
                 Ok(t) => t,
-                Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+                Err(e) => {
+                    return Json(ApiEnvelope::<serde_json::Value>::err(
+                        crate::error::ApiErrorBody {
+                            code: ErrorCode::InternalError,
+                            message: e.to_string(),
+                            details: None,
+                        },
+                        crate::models::new_id(),
+                    ))
+                    .into_response()
+                }
             };
-            Json(ApiEnvelope::ok(json!({ "token": token, "user_id": uid, "tenant_id": tid, "role": role }), crate::models::new_id())).into_response()
+            Json(ApiEnvelope::ok(
+                json!({ "token": token, "user_id": uid, "tenant_id": tid, "role": role }),
+                crate::models::new_id(),
+            ))
+            .into_response()
         }
-        _ => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: ErrorCode::Unauthorized, message: "invalid credentials".into(), details: None }, crate::models::new_id())).into_response(),
+        _ => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::Unauthorized,
+                message: "invalid credentials".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 async fn auth_me() -> impl IntoResponse {
-    Json(ApiEnvelope::ok(serde_json::json!({ "user": "placeholder" }), crate::models::new_id()))
+    Json(ApiEnvelope::ok(
+        serde_json::json!({ "user": "placeholder" }),
+        crate::models::new_id(),
+    ))
 }
 
 /// List available OAuth providers.
 async fn list_oauth_providers(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     let conn = match state.db_pool.get() {
         Ok(c) => c,
-        Err(_) => return Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(vec![], crate::models::new_id())).into_response(),
+        Err(_) => {
+            return Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(
+                vec![],
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     let providers = tokio::task::spawn_blocking(move || -> WireResult<Vec<OAuthProviderInfo>> {
-        let mut stmt = conn.prepare(
-            "SELECT id, name FROM oauth_providers WHERE is_enabled = 1 ORDER BY id",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT id, name FROM oauth_providers WHERE is_enabled = 1 ORDER BY id")?;
         let rows = stmt.query_map([], |row| {
             Ok(OAuthProviderInfo {
                 id: row.get(0)?,
@@ -673,7 +1152,11 @@ async fn list_oauth_providers(State(state): State<Arc<AppState>>) -> impl IntoRe
 
     match providers {
         Ok(list) => Json(ApiEnvelope::ok(list, crate::models::new_id())).into_response(),
-        Err(_e) => Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(vec![], crate::models::new_id())).into_response(),
+        Err(_e) => Json(ApiEnvelope::<Vec<OAuthProviderInfo>>::ok(
+            vec![],
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -686,10 +1169,17 @@ async fn oauth_start(
     // Get provider config from database
     let conn = match state.db_pool.get() {
         Ok(c) => c,
-        Err(_) => return Json(ApiEnvelope::<()>::err(
-            crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "DB pool error".into(), details: None },
-            crate::models::new_id(),
-        )).into_response(),
+        Err(_) => {
+            return Json(ApiEnvelope::<()>::err(
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::InternalError,
+                    message: "DB pool error".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     let provider_id_for_db = provider_id.clone();
     let provider = tokio::task::spawn_blocking(move || -> WireResult<Option<OAuthProvider>> {
@@ -721,14 +1211,22 @@ async fn oauth_start(
         Ok(Some(p)) => p,
         Ok(None) => {
             return Json(ApiEnvelope::<()>::err(
-                crate::error::ApiErrorBody { code: ErrorCode::NotFound, message: "OAuth provider not found".into(), details: None },
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::NotFound,
+                    message: "OAuth provider not found".into(),
+                    details: None,
+                },
                 crate::models::new_id(),
             ))
             .into_response();
         }
         Err(e) => {
             return Json(ApiEnvelope::<()>::err(
-                crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: format!("DB error: {}", e), details: None },
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::InternalError,
+                    message: format!("DB error: {}", e),
+                    details: None,
+                },
                 crate::models::new_id(),
             ))
             .into_response();
@@ -744,7 +1242,11 @@ async fn oauth_start(
         Some(s) => s,
         None => {
             return Json(ApiEnvelope::<()>::err(
-                crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "OAuth provider not configured (secret not loaded at startup)".into(), details: None },
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::InternalError,
+                    message: "OAuth provider not configured (secret not loaded at startup)".into(),
+                    details: None,
+                },
                 crate::models::new_id(),
             ))
             .into_response();
@@ -753,18 +1255,30 @@ async fn oauth_start(
 
     // Generate state token for CSRF protection
     let state_token = crate::auth::generate_oauth_state();
-    let redirect_after = params.get("redirect_after").cloned().unwrap_or_else(|| "/".to_string());
+    let redirect_after = params
+        .get("redirect_after")
+        .cloned()
+        .unwrap_or_else(|| "/".to_string());
 
     // Store state in database with expiry
     let conn = match state.db_pool.get() {
         Ok(c) => c,
-        Err(_) => return Json(ApiEnvelope::<()>::err(
-            crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "DB pool error".into(), details: None },
-            crate::models::new_id(),
-        )).into_response(),
+        Err(_) => {
+            return Json(ApiEnvelope::<()>::err(
+                crate::error::ApiErrorBody {
+                    code: ErrorCode::InternalError,
+                    message: "DB pool error".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     let state_id = crate::models::new_id();
-    let expires_at = (Utc::now() + Duration::minutes(10)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let expires_at = (Utc::now() + Duration::minutes(10))
+        .format("%Y-%m-%dT%H:%M:%SZ")
+        .to_string();
     let state_token_for_store = state_token.clone();
     let provider_id_for_store = provider_id.clone();
     let redirect_after_for_store = redirect_after.clone();
@@ -780,7 +1294,11 @@ async fn oauth_start(
 
     if store_result.is_err() {
         return Json(ApiEnvelope::<()>::err(
-            crate::error::ApiErrorBody { code: ErrorCode::InternalError, message: "Failed to store OAuth state".into(), details: None },
+            crate::error::ApiErrorBody {
+                code: ErrorCode::InternalError,
+                message: "Failed to store OAuth state".into(),
+                details: None,
+            },
             crate::models::new_id(),
         ))
         .into_response();
@@ -814,7 +1332,8 @@ async fn oauth_callback(
     // Check for OAuth error
     if let Some(error) = params.error {
         let msg = params.error_description.unwrap_or_else(|| error.clone());
-        return Redirect::to(&format!("/?oauth_error={}", urlencoding::encode(&msg))).into_response();
+        return Redirect::to(&format!("/?oauth_error={}", urlencoding::encode(&msg)))
+            .into_response();
     }
 
     let code = match params.code {
@@ -873,7 +1392,10 @@ async fn oauth_callback(
         Err(_) => return Redirect::to("/?oauth_error=db_pool_error").into_response(),
     };
     let _ = tokio::task::spawn_blocking(move || -> WireResult<()> {
-        conn2.execute("DELETE FROM oauth_states WHERE id = ?", rusqlite::params![state_record.id])?;
+        conn2.execute(
+            "DELETE FROM oauth_states WHERE id = ?",
+            rusqlite::params![state_record.id],
+        )?;
         Ok(())
     })
     .await;
@@ -937,13 +1459,28 @@ async fn oauth_callback(
     // Exchange code for token
     let token_response = match oauth_config.exchange_code(&code).await {
         Ok(t) => t,
-        Err(e) => return Redirect::to(&format!("/?oauth_error={}", urlencoding::encode(&e.to_string()))).into_response(),
+        Err(e) => {
+            return Redirect::to(&format!(
+                "/?oauth_error={}",
+                urlencoding::encode(&e.to_string())
+            ))
+            .into_response()
+        }
     };
 
     // Fetch user info
-    let user_info = match oauth_config.fetch_user_info(&token_response.access_token).await {
+    let user_info = match oauth_config
+        .fetch_user_info(&token_response.access_token)
+        .await
+    {
         Ok(u) => u,
-        Err(e) => return Redirect::to(&format!("/?oauth_error={}", urlencoding::encode(&e.to_string()))).into_response(),
+        Err(e) => {
+            return Redirect::to(&format!(
+                "/?oauth_error={}",
+                urlencoding::encode(&e.to_string())
+            ))
+            .into_response()
+        }
     };
 
     // Check if OAuth account already exists
@@ -983,7 +1520,10 @@ async fn oauth_callback(
         Ok(Some(account)) => (account.user_id, false),
         _ => {
             // Create or find user by email
-            let email = user_info.email.clone().unwrap_or_else(|| format!("{}@oauth.local", user_info.id));
+            let email = user_info
+                .email
+                .clone()
+                .unwrap_or_else(|| format!("{}@oauth.local", user_info.id));
             let conn5 = match state.db_pool.get() {
                 Ok(c) => c,
                 Err(_) => return Redirect::to("/?oauth_error=db_pool_error").into_response(),
@@ -1015,13 +1555,19 @@ async fn oauth_callback(
                     // Create new user with a placeholder password (OAuth-only user)
                     let new_user_id = crate::models::new_id();
                     let tenant_id = "tenant_demo_000000000001"; // Default demo tenant
-                    let password_hash = crate::auth::Auth::hash_password(&format!("oauth_{}", crate::models::new_id())).unwrap_or_default();
+                    let password_hash = crate::auth::Auth::hash_password(&format!(
+                        "oauth_{}",
+                        crate::models::new_id()
+                    ))
+                    .unwrap_or_default();
                     let email_for_insert = email.clone();
                     let new_user_id_for_insert = new_user_id.clone();
 
                     let conn6 = match state.db_pool.get() {
                         Ok(c) => c,
-                        Err(_) => return Redirect::to("/?oauth_error=db_pool_error").into_response(),
+                        Err(_) => {
+                            return Redirect::to("/?oauth_error=db_pool_error").into_response()
+                        }
                     };
                     let _ = tokio::task::spawn_blocking(move || -> WireResult<()> {
                         conn6.execute(
@@ -1038,12 +1584,17 @@ async fn oauth_callback(
     };
 
     // Upsert OAuth account
-    let access_token_hash = crate::auth::hash_oauth_secret(&token_response.access_token).unwrap_or_default();
-    let refresh_token_hash = token_response.refresh_token.as_ref()
+    let access_token_hash =
+        crate::auth::hash_oauth_secret(&token_response.access_token).unwrap_or_default();
+    let refresh_token_hash = token_response
+        .refresh_token
+        .as_ref()
         .and_then(|rt| crate::auth::hash_oauth_secret(rt).ok())
         .unwrap_or_default();
     let token_expires_at = token_response.expires_in.map(|secs| {
-        (Utc::now() + Duration::seconds(secs)).format("%Y-%m-%dT%H:%M:%SZ").to_string()
+        (Utc::now() + Duration::seconds(secs))
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .to_string()
     });
 
     let conn7 = match state.db_pool.get() {
@@ -1125,10 +1676,14 @@ async fn oauth_callback(
     };
 
     let auth = Auth::new(&state.config.jwt_secret);
-    let token = auth.issue_token(&user.id, &user.tenant_id, &user.email, &user.role).unwrap_or_default();
+    let token = auth
+        .issue_token(&user.id, &user.tenant_id, &user.email, &user.role)
+        .unwrap_or_default();
 
     // Redirect to frontend with token
-    let redirect_url = state_record.redirect_after.unwrap_or_else(|| "/".to_string());
+    let redirect_url = state_record
+        .redirect_after
+        .unwrap_or_else(|| "/".to_string());
     let _separator = if redirect_url.contains('?') { "&" } else { "?" };
     let final_url = format!("{}?token={}", redirect_url, token);
     Redirect::to(&final_url).into_response()
@@ -1144,17 +1699,35 @@ async fn google_token_exchange(
         Some(s) => s.clone(),
         None => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: "Google OAuth not configured (client_secret not loaded at startup)".into(), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::InternalError,
+                    message: "Google OAuth not configured (client_secret not loaded at startup)"
+                        .into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
-    let redirect_uri = payload.redirect_uri.unwrap_or_else(|| format!("{}/api/v1/auth/callback/google", state.config.allowed_origins.first().unwrap_or(&"http://localhost:8080".to_string())));
+    let redirect_uri = payload.redirect_uri.unwrap_or_else(|| {
+        format!(
+            "{}/api/v1/auth/callback/google",
+            state
+                .config
+                .allowed_origins
+                .first()
+                .unwrap_or(&"http://localhost:8080".to_string())
+        )
+    });
 
     let params = [
         ("code", payload.code.as_str()),
-        ("client_id", state.config.google_client_id.as_deref().unwrap_or("")),
+        (
+            "client_id",
+            state.config.google_client_id.as_deref().unwrap_or(""),
+        ),
         ("client_secret", client_secret.as_str()),
         ("redirect_uri", redirect_uri.as_str()),
         ("grant_type", "authorization_code"),
@@ -1171,9 +1744,14 @@ async fn google_token_exchange(
         Ok(r) => r,
         Err(e) => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Token exchange request failed: {}", e), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: format!("Token exchange request failed: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
@@ -1182,18 +1760,32 @@ async fn google_token_exchange(
         Ok(b) => b,
         Err(e) => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Failed to parse token response: {}", e), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: format!("Failed to parse token response: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
     if !status.is_success() {
-        let err_msg = body.get("error_description").and_then(|v| v.as_str()).unwrap_or("Token exchange failed").to_string();
+        let err_msg = body
+            .get("error_description")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Token exchange failed")
+            .to_string();
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: err_msg, details: Some(serde_json::json!(body.to_string())) },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: err_msg,
+                details: Some(serde_json::json!(body.to_string())),
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
 
     Json(ApiEnvelope::ok(body, crate::models::new_id())).into_response()
@@ -1208,14 +1800,22 @@ async fn google_token_refresh(
         Some(s) => s.clone(),
         None => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: "Google OAuth not configured".into(), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::InternalError,
+                    message: "Google OAuth not configured".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
     let params = [
-        ("client_id", state.config.google_client_id.as_deref().unwrap_or("")),
+        (
+            "client_id",
+            state.config.google_client_id.as_deref().unwrap_or(""),
+        ),
         ("client_secret", client_secret.as_str()),
         ("refresh_token", payload.refresh_token.as_str()),
         ("grant_type", "refresh_token"),
@@ -1231,9 +1831,14 @@ async fn google_token_refresh(
         Ok(r) => r,
         Err(e) => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Token refresh request failed: {}", e), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: format!("Token refresh request failed: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
@@ -1242,18 +1847,32 @@ async fn google_token_refresh(
         Ok(b) => b,
         Err(e) => {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Failed to parse token response: {}", e), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: format!("Failed to parse token response: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     };
 
     if !status.is_success() {
-        let err_msg = body.get("error_description").and_then(|v| v.as_str()).unwrap_or("Token refresh failed").to_string();
+        let err_msg = body
+            .get("error_description")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Token refresh failed")
+            .to_string();
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: err_msg, details: Some(serde_json::json!(body.to_string())) },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: err_msg,
+                details: Some(serde_json::json!(body.to_string())),
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
 
     Json(ApiEnvelope::ok(body, crate::models::new_id())).into_response()
@@ -1275,39 +1894,162 @@ struct GoogleTokenRefreshReq {
 // (This is a temporary workaround; ideally it would be in the config struct)
 // We'll read it from env directly in the handler
 
-async fn create_api_key() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn list_api_keys() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn delete_api_key() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-
-async fn update_workspace_scope() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-
-async fn create_agent_run() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn list_agent_runs() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn get_agent_run() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn cancel_agent_run() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn stream_agent_run() -> impl IntoResponse {
-    // SSE stream (spec #108): returns a single completed event placeholder.
-    Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({ "stream": "sse endpoint; connect via /api/v1/agents/runs/:id/stream" }), crate::models::new_id()))
+async fn create_api_key() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn list_api_keys() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn delete_api_key() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
 }
 
-async fn create_scan() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn list_scans() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn get_scan() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn list_findings() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn update_finding() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn get_scan_report() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
+async fn update_workspace_scope() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
 
-async fn billing_plans() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn billing_checkout() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn billing_portal() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn stripe_webhook() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({ "received": true }), crate::models::new_id())) }
+async fn create_agent_run() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn list_agent_runs() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn get_agent_run() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn cancel_agent_run() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn stream_agent_run() -> impl IntoResponse {
+    // SSE stream (spec #108): returns a single completed event placeholder.
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({ "stream": "sse endpoint; connect via /api/v1/agents/runs/:id/stream" }),
+        crate::models::new_id(),
+    ))
+}
 
-async fn create_webhook() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn list_webhooks() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn list_audit_logs() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
-async fn admin_overview() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn export_tenant() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
-async fn public_security_grader() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!({}), crate::models::new_id())) }
+async fn create_scan() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn list_scans() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn get_scan() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn list_findings() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn update_finding() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn get_scan_report() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+
+async fn billing_plans() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn billing_checkout() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn billing_portal() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn stripe_webhook() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({ "received": true }),
+        crate::models::new_id(),
+    ))
+}
+
+async fn create_webhook() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn list_webhooks() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn list_audit_logs() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
+async fn admin_overview() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn export_tenant() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
+async fn public_security_grader() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!({}),
+        crate::models::new_id(),
+    ))
+}
 
 /// Get available LLM models by provider (for service health checks)
 async fn llm_models_by_provider(
@@ -1316,28 +2058,52 @@ async fn llm_models_by_provider(
 ) -> impl IntoResponse {
     let provider = params.get("provider").map(|s| s.as_str()).unwrap_or("");
     let config = &state.config;
-    
+
     let models = match provider {
         "openrouter" if config.openrouter_api_key.is_some() => {
-            vec!["openrouter/auto", "openrouter/anthropic/claude-3.5-sonnet", "openrouter/google/gemini-pro-1.5", "openrouter/deepseek/deepseek-coder", "openrouter/meta-llama/llama-3.1-405b"]
+            vec![
+                "openrouter/auto",
+                "openrouter/anthropic/claude-3.5-sonnet",
+                "openrouter/google/gemini-pro-1.5",
+                "openrouter/deepseek/deepseek-coder",
+                "openrouter/meta-llama/llama-3.1-405b",
+            ]
         }
         "nim" if config.nvidia_nim_api_key.is_some() => {
-            vec!["nim/nvidia/nemotron-3-ultra", "nim/nvidia/llama-3.1-nemotron-70b", "nim/meta/llama-3.1-405b-instruct"]
+            vec![
+                "nim/nvidia/nemotron-3-ultra",
+                "nim/nvidia/llama-3.1-nemotron-70b",
+                "nim/meta/llama-3.1-405b-instruct",
+            ]
         }
         "gemini" if config.gemini_api_key.is_some() => {
             vec!["gemini-1.5-pro", "gemini-1.5-flash", "gemini-1.0-pro"]
         }
         "vertex_ai" if config.vertex_ai_project_id.is_some() => {
-            vec!["gemini-1.5-pro-001", "gemini-1.5-flash-001", "claude-3-5-sonnet@20240620"]
+            vec![
+                "gemini-1.5-pro-001",
+                "gemini-1.5-flash-001",
+                "claude-3-5-sonnet@20240620",
+            ]
         }
         "deepseek" if config.deepseek_api_key.is_some() => {
             vec!["deepseek-chat", "deepseek-coder"]
         }
         "anthropic" if config.anthropic_api_key.is_some() => {
-            vec!["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"]
+            vec![
+                "claude-3-5-sonnet-20241022",
+                "claude-3-5-haiku-20241022",
+                "claude-3-opus-20240229",
+            ]
         }
         "openai" if config.openai_api_key.is_some() => {
-            vec!["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview", "o1-mini"]
+            vec![
+                "gpt-4o",
+                "gpt-4o-mini",
+                "gpt-4-turbo",
+                "o1-preview",
+                "o1-mini",
+            ]
         }
         "xai" if config.xai_api_key.is_some() => {
             vec!["grok-2", "grok-2-mini", "grok-1"]
@@ -1346,26 +2112,44 @@ async fn llm_models_by_provider(
             vec!["glm-4", "glm-4-air", "glm-4-flash"]
         }
         "local" => {
-            vec!["ollama/llama3.1", "ollama/codellama", "ollama/mistral", "lmstudio/local-model"]
+            vec![
+                "ollama/llama3.1",
+                "ollama/codellama",
+                "ollama/mistral",
+                "lmstudio/local-model",
+            ]
         }
         "custom" if config.custom_api_url.is_some() => {
             vec!["custom/model"]
         }
         _ => vec![],
     };
-    
-    Json(ApiEnvelope::ok(serde_json::json!({ "provider": provider, "models": models }), crate::models::new_id())).into_response()
+
+    Json(ApiEnvelope::ok(
+        serde_json::json!({ "provider": provider, "models": models }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
-async fn changelog() -> impl IntoResponse { Json(ApiEnvelope::<serde_json::Value>::ok(serde_json::json!([]), crate::models::new_id())) }
+async fn changelog() -> impl IntoResponse {
+    Json(ApiEnvelope::<serde_json::Value>::ok(
+        serde_json::json!([]),
+        crate::models::new_id(),
+    ))
+}
 
 // ----- Kali / offensive tool handlers -----
 
 #[derive(Debug, Deserialize)]
-pub struct KaliInstallReq { pub tool: String }
+pub struct KaliInstallReq {
+    pub tool: String,
+}
 
 #[derive(Debug, Deserialize)]
-pub struct KaliSyncReq { pub force: Option<bool> }
+pub struct KaliSyncReq {
+    pub force: Option<bool>,
+}
 
 async fn kali_sync(
     State(state): State<Arc<AppState>>,
@@ -1378,11 +2162,31 @@ async fn kali_sync(
         Ok(catalog) => {
             let total: usize = catalog.0.values().map(|v| v.len()).sum();
             match manager.sync_catalog(&catalog) {
-                Ok(count) => Json(ApiEnvelope::ok(serde_json::json!({ "synced": count, "total_in_catalog": total }), crate::models::new_id())).into_response(),
-                Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+                Ok(count) => Json(ApiEnvelope::ok(
+                    serde_json::json!({ "synced": count, "total_in_catalog": total }),
+                    crate::models::new_id(),
+                ))
+                .into_response(),
+                Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::InternalError,
+                        message: e.to_string(),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response(),
             }
         }
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::InternalError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -1395,7 +2199,15 @@ async fn kali_install(
     let manager = crate::kali::KaliManager::new(repo);
     match manager.install_tool(&payload.tool) {
         Ok(install) => Json(ApiEnvelope::ok(install, crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::InternalError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -1426,7 +2238,9 @@ async fn artex_traffic(
 }
 
 #[derive(Debug, Deserialize)]
-struct ArtexLoadSkillReq { pub skill: String }
+struct ArtexLoadSkillReq {
+    pub skill: String,
+}
 
 async fn artex_load_skill(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
@@ -1434,53 +2248,84 @@ async fn artex_load_skill(
 ) -> impl IntoResponse {
     let artex_path = std::env::var("ARTEX_PATH").unwrap_or_else(|_| "./artex".to_string());
     let hermes_home = std::env::var("HERMES_HOME").unwrap_or_else(|_| {
-        dirs::home_dir().map(|p| p.join(".hermes")).unwrap_or_default().to_string_lossy().to_string()
+        dirs::home_dir()
+            .map(|p| p.join(".hermes"))
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string()
     });
-    
-    let src_path = std::path::Path::new(&artex_path).join("skills").join(&payload.skill);
-    let dst_path = std::path::Path::new(&hermes_home).join("skills").join(&payload.skill);
-    
+
+    let src_path = std::path::Path::new(&artex_path)
+        .join("skills")
+        .join(&payload.skill);
+    let dst_path = std::path::Path::new(&hermes_home)
+        .join("skills")
+        .join(&payload.skill);
+
     if !src_path.exists() {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: format!("Skill not found: {}", payload.skill), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: format!("Skill not found: {}", payload.skill),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     if dst_path.exists() {
         let _ = std::fs::remove_dir_all(&dst_path);
     }
-    
+
     match std::fs::create_dir_all(&dst_path) {
         Ok(_) => {
             // Copy skill directory recursively
             if let Err(e) = copy_dir_all(&src_path, &dst_path) {
                 return Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None },
-                    crate::models::new_id()
-                )).into_response();
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::InternalError,
+                        message: e.to_string(),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response();
             }
             Json(ApiEnvelope::ok(serde_json::json!({ "success": true, "message": format!("Loaded ARTEX skill: {}", payload.skill) }), crate::models::new_id())).into_response()
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::InternalError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 #[derive(Debug, Deserialize)]
-struct ArtexRunSkillReq { pub skill: String, pub args: Option<String> }
+struct ArtexRunSkillReq {
+    pub skill: String,
+    pub args: Option<String>,
+}
 
 async fn artex_run_skill(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<ArtexRunSkillReq>,
 ) -> impl IntoResponse {
-    let mut args = vec!["hermes".to_string(), "skill".to_string(), "run".to_string(), payload.skill];
+    let mut args = vec![
+        "hermes".to_string(),
+        "skill".to_string(),
+        "run".to_string(),
+        payload.skill,
+    ];
     if let Some(skill_args) = payload.args {
         args.extend(skill_args.split_whitespace().map(|s| s.to_string()));
     }
-    
+
     let output = (|| -> crate::error::WireResult<(Option<i32>, String)> {
         let child = std::process::Command::new(&args[0])
             .args(&args[1..])
@@ -1499,7 +2344,7 @@ async fn artex_run_skill(
         );
         Ok((code, combined))
     })();
-    
+
     match output {
         Ok((exit_code, combined)) => Json(ApiEnvelope::ok(serde_json::json!({ "success": exit_code == Some(0), "output": combined, "exit_code": exit_code }), crate::models::new_id())).into_response(),
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
@@ -1507,142 +2352,255 @@ async fn artex_run_skill(
 }
 
 async fn proxy_artex(path: &str) -> impl IntoResponse {
-    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let artex_addr =
+        std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
     let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
-    
+
     let client = reqwest::Client::new();
-    match client.get(&url).timeout(std::time::Duration::from_secs(10)).send().await {
+    match client
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&body) {
-                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
-                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                    Ok(json) => {
+                        Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
+                    }
+                    Err(_) => Json(ApiEnvelope::ok(
+                        serde_json::json!({ "raw": body }),
+                        crate::models::new_id(),
+                    ))
+                    .into_response(),
                 }
             } else {
                 Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(serde_json::json!(body)) },
-                    crate::models::new_id()
-                )).into_response()
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("ARTEX returned {}", status),
+                        details: Some(serde_json::json!(body)),
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
             }
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("ARTEX unreachable: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 async fn proxy_artex_post(path: &str, body: serde_json::Value) -> impl IntoResponse {
-    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let artex_addr =
+        std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
     let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
-    
+
     let client = reqwest::Client::new();
-    match client.post(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+    match client
+        .post(&url)
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&body) {
-                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
-                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                    Ok(json) => {
+                        Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
+                    }
+                    Err(_) => Json(ApiEnvelope::ok(
+                        serde_json::json!({ "raw": body }),
+                        crate::models::new_id(),
+                    ))
+                    .into_response(),
                 }
             } else {
                 Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(serde_json::json!(body)) },
-                    crate::models::new_id()
-                )).into_response()
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("ARTEX returned {}", status),
+                        details: Some(serde_json::json!(body)),
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
             }
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("ARTEX unreachable: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 async fn proxy_artex_patch(path: &str, body: serde_json::Value) -> impl IntoResponse {
-    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let artex_addr =
+        std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
     let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
-    
+
     let client = reqwest::Client::new();
-    match client.patch(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+    match client
+        .patch(&url)
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&body) {
-                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
-                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                    Ok(json) => {
+                        Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
+                    }
+                    Err(_) => Json(ApiEnvelope::ok(
+                        serde_json::json!({ "raw": body }),
+                        crate::models::new_id(),
+                    ))
+                    .into_response(),
                 }
             } else {
                 Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(serde_json::json!(body)) },
-                    crate::models::new_id()
-                )).into_response()
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("ARTEX returned {}", status),
+                        details: Some(serde_json::json!(body)),
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
             }
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("ARTEX unreachable: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 async fn proxy_artex_delete(path: &str) -> impl IntoResponse {
-    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let artex_addr =
+        std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
     let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
-    
+
     let client = reqwest::Client::new();
-    match client.delete(&url).timeout(std::time::Duration::from_secs(10)).send().await {
+    match client
+        .delete(&url)
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&body) {
-                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
-                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                    Ok(json) => {
+                        Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
+                    }
+                    Err(_) => Json(ApiEnvelope::ok(
+                        serde_json::json!({ "raw": body }),
+                        crate::models::new_id(),
+                    ))
+                    .into_response(),
                 }
             } else {
                 Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(serde_json::json!(body)) },
-                    crate::models::new_id()
-                )).into_response()
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("ARTEX returned {}", status),
+                        details: Some(serde_json::json!(body)),
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
             }
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("ARTEX unreachable: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
 async fn proxy_artex_put(path: &str, body: serde_json::Value) -> impl IntoResponse {
-    let artex_addr = std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
+    let artex_addr =
+        std::env::var("ARTEX_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
     let url = format!("{}{}", artex_addr.trim_end_matches('/'), path);
-    
+
     let client = reqwest::Client::new();
-    match client.put(&url).json(&body).timeout(std::time::Duration::from_secs(30)).send().await {
+    match client
+        .put(&url)
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             let body = resp.text().await.unwrap_or_default();
             if status.is_success() {
                 match serde_json::from_str::<serde_json::Value>(&body) {
-                    Ok(json) => Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response(),
-                    Err(_) => Json(ApiEnvelope::ok(serde_json::json!({ "raw": body }), crate::models::new_id())).into_response(),
+                    Ok(json) => {
+                        Json(ApiEnvelope::ok(json, crate::models::new_id())).into_response()
+                    }
+                    Err(_) => Json(ApiEnvelope::ok(
+                        serde_json::json!({ "raw": body }),
+                        crate::models::new_id(),
+                    ))
+                    .into_response(),
                 }
             } else {
                 Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX returned {}", status), details: Some(serde_json::json!(body)) },
-                    crate::models::new_id()
-                )).into_response()
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("ARTEX returned {}", status),
+                        details: Some(serde_json::json!(body)),
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
             }
         }
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("ARTEX unreachable: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("ARTEX unreachable: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -1650,128 +2608,709 @@ async fn proxy_artex_put(path: &str, body: serde_json::Value) -> impl IntoRespon
 // ARTEX Proxy Handlers (all endpoints)
 // ============================================================
 
-async fn artex_health(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/health").await }
-async fn artex_ready(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/ready").await }
-async fn artex_stats(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/stats").await }
-async fn artex_logs(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs").await }
-async fn artex_logs_history(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/history").await }
-async fn artex_logs_stream(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/logs/stream").await }
-
-async fn artex_list_tasks(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/tasks").await }
-async fn artex_create_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks", payload).await }
-async fn artex_get_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}", id)).await }
-async fn artex_task_outcome(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/outcome", id)).await }
-async fn artex_task_lessons(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/lessons", id)).await }
-async fn artex_extract_lessons(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/lessons/extract", id), payload).await }
-
-async fn artex_list_intercept_rules(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intercept-rules", id)).await }
-async fn artex_create_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules", id), payload).await }
-async fn artex_update_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/intercept-rules/{}", id, rid), payload).await }
-async fn artex_delete_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/intercept-rules/{}", id, rid)).await }
-async fn artex_toggle_intercept_rule(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, rid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intercept-rules/{}/toggle", id, rid), payload).await }
-
-async fn artex_list_target_pins(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/target-pins", id)).await }
-async fn artex_revoke_target_pin(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, pid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/target-pins/{}/revoke", id, pid), payload).await }
-
-async fn artex_list_credentials(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/credentials", id)).await }
-async fn artex_add_credential(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/credentials", id), payload).await }
-async fn artex_delete_credential(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/credentials/{}", id, cid)).await }
-
-async fn artex_archive_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/archive", id), payload).await }
-
-async fn artex_task_coverage(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage", id)).await }
-async fn artex_task_coverage_graph(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/coverage-graph", id)).await }
-
-async fn artex_task_asset_refs(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/asset-refs", id)).await }
-async fn artex_attach_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/assets", id), payload).await }
-async fn artex_detach_asset(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, asset_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/assets/{}", id, asset_id)).await }
-
-async fn artex_task_intent_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/intent-assets", id)).await }
-
-async fn artex_task_scope_list(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/scope", id)).await }
-async fn artex_task_scope_add(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/scope", id), payload).await }
-async fn artex_task_scope_delete(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, sid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/scope/{}", id, sid)).await }
-
-async fn artex_list_goals(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/goals", id)).await }
-async fn artex_add_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/goals", id), payload).await }
-async fn artex_edit_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/goals/{}", id, gid), payload).await }
-async fn artex_delete_goal(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, gid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/goals/{}", id, gid)).await }
-
-async fn artex_list_constraints(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/constraints", id)).await }
-async fn artex_add_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/constraints", id), payload).await }
-async fn artex_edit_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/tasks/{}/constraints/{}", id, cid), payload).await }
-async fn artex_delete_constraint(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, cid)): Path<(String, String)>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/tasks/{}/constraints/{}", id, cid)).await }
-
-async fn artex_control_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/control", id), payload).await }
-async fn artex_retarget_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/retarget", id), payload).await }
-async fn artex_extend_task(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/extend", id), payload).await }
-
-async fn artex_update_task_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_put(&format!("/api/tasks/{}/llm", id), payload).await }
-async fn artex_task_llm_resolution(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/tasks/{}/llm/resolution", id)).await }
-
-async fn artex_control_intent(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/control", id, iid), payload).await }
-async fn artex_send_worker_message(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/messages", id, iid), payload).await }
-async fn artex_rerun_intent(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, iid)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/{}/rerun", id, iid), payload).await }
-async fn artex_rerun_blocked(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/tasks/{}/intents/rerun-blocked", id), payload).await }
-
-async fn artex_list_categories(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-categories").await }
-async fn artex_create_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-categories", payload).await }
-async fn artex_rename_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-categories/{}", id), payload).await }
-async fn artex_delete_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-categories/{}", id)).await }
-
-async fn artex_list_templates(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-templates").await }
-async fn artex_create_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/task-templates", payload).await }
-async fn artex_update_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/task-templates/{}", id), payload).await }
-async fn artex_delete_template(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-templates/{}", id)).await }
-
-async fn artex_batch_update_category(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/category/batch", payload).await }
-async fn artex_batch_control(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/tasks/control/batch", payload).await }
-
-async fn artex_list_archives(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/task-archives").await }
-async fn artex_get_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/task-archives/{}", id)).await }
-async fn artex_restore_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/task-archives/{}/restore", id), payload).await }
-async fn artex_delete_archive(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex_delete(&format!("/api/task-archives/{}", id)).await }
-
-async fn artex_set_active(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/active", payload).await }
-
-async fn artex_get_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/llm").await }
-async fn artex_set_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm", payload).await }
-async fn artex_test_llm(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/llm/test", payload).await }
-
-async fn artex_list_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets").await }
-async fn artex_insert_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await }
-async fn artex_delete_assets(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/assets", payload).await } // DELETE with body
-async fn artex_asset_counts(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/assets/counts").await }
-
-async fn artex_list_companies(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/companies").await }
-async fn artex_create_company(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/companies", payload).await }
-
-async fn artex_ws_list(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/workspace/list").await }
-async fn artex_ws_read(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
-    let path = params.get("path").map(|p| format!("/api/workspace/read?path={}", p)).unwrap_or_else(|| "/api/workspace/read".to_string());
-    proxy_artex(&path).await 
+async fn artex_health(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/health").await
 }
-async fn artex_ws_write(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/write", payload).await }
-async fn artex_ws_mkdir(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/mkdir", payload).await }
-async fn artex_ws_delete(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/delete", payload).await }
-async fn artex_ws_download(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Query(params): Query<HashMap<String, String>>) -> impl IntoResponse { 
-    let path = params.get("path").map(|p| format!("/api/workspace/download?path={}", p)).unwrap_or_else(|| "/api/workspace/download".to_string());
-    proxy_artex(&path).await 
+async fn artex_ready(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/ready").await
 }
-async fn artex_ws_upload(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/workspace/upload", payload).await }
+async fn artex_stats(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/stats").await
+}
+async fn artex_logs(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/logs").await
+}
+async fn artex_logs_history(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/logs/history").await
+}
+async fn artex_logs_stream(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/logs/stream").await
+}
 
-async fn artex_auth_status(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>) -> impl IntoResponse { proxy_artex("/api/auth/status").await }
-async fn artex_auth_init(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/init", payload).await }
-async fn artex_auth_login(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/login", payload).await }
-async fn artex_auth_change_password(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post("/api/auth/change-password", payload).await }
+async fn artex_list_tasks(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/tasks").await
+}
+async fn artex_create_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/tasks", payload).await
+}
+async fn artex_get_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}", id)).await
+}
+async fn artex_task_outcome(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/outcome", id)).await
+}
+async fn artex_task_lessons(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/lessons", id)).await
+}
+async fn artex_extract_lessons(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/lessons/extract", id), payload).await
+}
 
-async fn artex_side_events(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/side-questions/{}/events", request_id)).await }
-async fn artex_cancel_side_request(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(request_id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/side-questions/{}/cancel", request_id), payload).await }
+async fn artex_list_intercept_rules(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/intercept-rules", id)).await
+}
+async fn artex_create_intercept_rule(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/intercept-rules", id), payload).await
+}
+async fn artex_update_intercept_rule(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, rid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_put(
+        &format!("/api/tasks/{}/intercept-rules/{}", id, rid),
+        payload,
+    )
+    .await
+}
+async fn artex_delete_intercept_rule(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, rid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/intercept-rules/{}", id, rid)).await
+}
+async fn artex_toggle_intercept_rule(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, rid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(
+        &format!("/api/tasks/{}/intercept-rules/{}/toggle", id, rid),
+        payload,
+    )
+    .await
+}
 
-async fn artex_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic", id)).await }
-async fn artex_bind_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path(id): Path<String>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_post(&format!("/api/findings/{}/traffic", id), payload).await }
-async fn artex_edit_finding_traffic(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>, Json(payload): Json<serde_json::Value>) -> impl IntoResponse { proxy_artex_patch(&format!("/api/findings/{}/traffic/{}", id, binding_id), payload).await }
-async fn artex_finding_traffic_body(State(_state): State<Arc<AppState>>, Extension(_auth): Extension<crate::middleware::AuthContext>, Path((id, binding_id)): Path<(String, String)>) -> impl IntoResponse { proxy_artex(&format!("/api/findings/{}/traffic/{}/body", id, binding_id)).await }
+async fn artex_list_target_pins(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/target-pins", id)).await
+}
+async fn artex_revoke_target_pin(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, pid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(
+        &format!("/api/tasks/{}/target-pins/{}/revoke", id, pid),
+        payload,
+    )
+    .await
+}
+
+async fn artex_list_credentials(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/credentials", id)).await
+}
+async fn artex_add_credential(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/credentials", id), payload).await
+}
+async fn artex_delete_credential(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, cid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/credentials/{}", id, cid)).await
+}
+
+async fn artex_archive_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/archive", id), payload).await
+}
+
+async fn artex_task_coverage(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/coverage", id)).await
+}
+async fn artex_task_coverage_graph(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/coverage-graph", id)).await
+}
+
+async fn artex_task_asset_refs(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/asset-refs", id)).await
+}
+async fn artex_attach_assets(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/assets", id), payload).await
+}
+async fn artex_detach_asset(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, asset_id)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/assets/{}", id, asset_id)).await
+}
+
+async fn artex_task_intent_assets(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/intent-assets", id)).await
+}
+
+async fn artex_task_scope_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/scope", id)).await
+}
+async fn artex_task_scope_add(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/scope", id), payload).await
+}
+async fn artex_task_scope_delete(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, sid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/scope/{}", id, sid)).await
+}
+
+async fn artex_list_goals(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/goals", id)).await
+}
+async fn artex_add_goal(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/goals", id), payload).await
+}
+async fn artex_edit_goal(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, gid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_patch(&format!("/api/tasks/{}/goals/{}", id, gid), payload).await
+}
+async fn artex_delete_goal(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, gid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/goals/{}", id, gid)).await
+}
+
+async fn artex_list_constraints(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/constraints", id)).await
+}
+async fn artex_add_constraint(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/constraints", id), payload).await
+}
+async fn artex_edit_constraint(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, cid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_patch(&format!("/api/tasks/{}/constraints/{}", id, cid), payload).await
+}
+async fn artex_delete_constraint(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, cid)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/tasks/{}/constraints/{}", id, cid)).await
+}
+
+async fn artex_control_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/control", id), payload).await
+}
+async fn artex_retarget_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/retarget", id), payload).await
+}
+async fn artex_extend_task(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/extend", id), payload).await
+}
+
+async fn artex_update_task_llm(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_put(&format!("/api/tasks/{}/llm", id), payload).await
+}
+async fn artex_task_llm_resolution(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/tasks/{}/llm/resolution", id)).await
+}
+
+async fn artex_control_intent(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, iid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(
+        &format!("/api/tasks/{}/intents/{}/control", id, iid),
+        payload,
+    )
+    .await
+}
+async fn artex_send_worker_message(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, iid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(
+        &format!("/api/tasks/{}/intents/{}/messages", id, iid),
+        payload,
+    )
+    .await
+}
+async fn artex_rerun_intent(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, iid)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/intents/{}/rerun", id, iid), payload).await
+}
+async fn artex_rerun_blocked(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/tasks/{}/intents/rerun-blocked", id), payload).await
+}
+
+async fn artex_list_categories(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/task-categories").await
+}
+async fn artex_create_category(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/task-categories", payload).await
+}
+async fn artex_rename_category(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_patch(&format!("/api/task-categories/{}", id), payload).await
+}
+async fn artex_delete_category(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/task-categories/{}", id)).await
+}
+
+async fn artex_list_templates(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/task-templates").await
+}
+async fn artex_create_template(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/task-templates", payload).await
+}
+async fn artex_update_template(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_patch(&format!("/api/task-templates/{}", id), payload).await
+}
+async fn artex_delete_template(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/task-templates/{}", id)).await
+}
+
+async fn artex_batch_update_category(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/tasks/category/batch", payload).await
+}
+async fn artex_batch_control(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/tasks/control/batch", payload).await
+}
+
+async fn artex_list_archives(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/task-archives").await
+}
+async fn artex_get_archive(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/task-archives/{}", id)).await
+}
+async fn artex_restore_archive(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/task-archives/{}/restore", id), payload).await
+}
+async fn artex_delete_archive(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex_delete(&format!("/api/task-archives/{}", id)).await
+}
+
+async fn artex_set_active(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/active", payload).await
+}
+
+async fn artex_get_llm(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/llm").await
+}
+async fn artex_set_llm(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/llm", payload).await
+}
+async fn artex_test_llm(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/llm/test", payload).await
+}
+
+async fn artex_list_assets(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/assets").await
+}
+async fn artex_insert_assets(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/assets", payload).await
+}
+async fn artex_delete_assets(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/assets", payload).await
+} // DELETE with body
+async fn artex_asset_counts(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/assets/counts").await
+}
+
+async fn artex_list_companies(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/companies").await
+}
+async fn artex_create_company(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/companies", payload).await
+}
+
+async fn artex_ws_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/workspace/list").await
+}
+async fn artex_ws_read(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let path = params
+        .get("path")
+        .map(|p| format!("/api/workspace/read?path={}", p))
+        .unwrap_or_else(|| "/api/workspace/read".to_string());
+    proxy_artex(&path).await
+}
+async fn artex_ws_write(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/workspace/write", payload).await
+}
+async fn artex_ws_mkdir(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/workspace/mkdir", payload).await
+}
+async fn artex_ws_delete(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/workspace/delete", payload).await
+}
+async fn artex_ws_download(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let path = params
+        .get("path")
+        .map(|p| format!("/api/workspace/download?path={}", p))
+        .unwrap_or_else(|| "/api/workspace/download".to_string());
+    proxy_artex(&path).await
+}
+async fn artex_ws_upload(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/workspace/upload", payload).await
+}
+
+async fn artex_auth_status(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    proxy_artex("/api/auth/status").await
+}
+async fn artex_auth_init(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/auth/init", payload).await
+}
+async fn artex_auth_login(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/auth/login", payload).await
+}
+async fn artex_auth_change_password(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post("/api/auth/change-password", payload).await
+}
+
+async fn artex_side_events(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(request_id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/side-questions/{}/events", request_id)).await
+}
+async fn artex_cancel_side_request(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(request_id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(
+        &format!("/api/side-questions/{}/cancel", request_id),
+        payload,
+    )
+    .await
+}
+
+async fn artex_finding_traffic(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/findings/{}/traffic", id)).await
+}
+async fn artex_bind_finding_traffic(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_post(&format!("/api/findings/{}/traffic", id), payload).await
+}
+async fn artex_edit_finding_traffic(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, binding_id)): Path<(String, String)>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    proxy_artex_patch(
+        &format!("/api/findings/{}/traffic/{}", id, binding_id),
+        payload,
+    )
+    .await
+}
+async fn artex_finding_traffic_body(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path((id, binding_id)): Path<(String, String)>,
+) -> impl IntoResponse {
+    proxy_artex(&format!("/api/findings/{}/traffic/{}/body", id, binding_id)).await
+}
 
 fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
@@ -1800,10 +3339,15 @@ async fn list_embedded_repos(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     let repos = &state.config.embedded_repos;
-    let repo_list: Vec<serde_json::Value> = repos.iter()
+    let repo_list: Vec<serde_json::Value> = repos
+        .iter()
         .map(|(name, url)| json!({ "name": name, "url": url }))
         .collect();
-    Json(ApiEnvelope::ok(json!({ "repos": repo_list }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "repos": repo_list }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn add_embedded_repo(
@@ -1814,13 +3358,14 @@ async fn add_embedded_repo(
     // In a real implementation, this would persist to config file or database
     // For now, return success but note it's not persisted
     Json(ApiEnvelope::ok(
-        json!({ 
-            "success": true, 
+        json!({
+            "success": true,
             "message": "Repository added (requires config persistence to survive restart)",
             "repo": { "name": payload.name, "url": payload.url }
         }),
-        crate::models::new_id()
-    )).into_response()
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn remove_embedded_repo(
@@ -1830,13 +3375,14 @@ async fn remove_embedded_repo(
 ) -> impl IntoResponse {
     // In a real implementation, this would persist to config file or database
     Json(ApiEnvelope::ok(
-        json!({ 
-            "success": true, 
+        json!({
+            "success": true,
             "message": "Repository removed (requires config persistence to survive restart)",
             "name": name
         }),
-        crate::models::new_id()
-    )).into_response()
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ----- Tor Network handlers -----
@@ -1848,7 +3394,7 @@ async fn tor_status(
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::ok(json!({ "enabled": false, "message": "Tor not enabled (set WIREDESK_TOR_ENABLED=true)" }), crate::models::new_id())).into_response();
     }
-    
+
     // Test Tor connection via SOCKS5
     let proxy = &state.config.tor_socks5_proxy;
     let builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10));
@@ -1856,39 +3402,45 @@ async fn tor_status(
         Ok(p) => builder.proxy(p).build(),
         Err(_) => builder.build(),
     };
-    
+
     let (connected, ip, _circuit): (bool, String, Option<String>) = match client {
-        Ok(c) => {
-            match c.get("https://check.torproject.org/api/ip").send().await {
-                Ok(resp) => {
-                    if resp.status().is_success() {
-                        let body: serde_json::Value = resp.json().await.unwrap_or_default();
-                        let is_tor = body.get("IsTor").and_then(|v| v.as_bool()).unwrap_or(false);
-                        let ip = body.get("IP").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
-                        (is_tor, ip, None)
-                    } else {
-                        (false, "unknown".to_string(), None)
-                    }
+        Ok(c) => match c.get("https://check.torproject.org/api/ip").send().await {
+            Ok(resp) => {
+                if resp.status().is_success() {
+                    let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                    let is_tor = body.get("IsTor").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let ip = body
+                        .get("IP")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("unknown")
+                        .to_string();
+                    (is_tor, ip, None)
+                } else {
+                    (false, "unknown".to_string(), None)
                 }
-                Err(_) => (false, "unreachable".to_string(), None),
             }
-        }
+            Err(_) => (false, "unreachable".to_string(), None),
+        },
         Err(_) => (false, "client_error".to_string(), None),
     };
-    
-    Json(ApiEnvelope::ok(json!({
-        "enabled": true,
-        "connected": connected,
-        "proxy": proxy,
-        "exit_ip": ip,
-        "control_port": state.config.tor_control_port,
-        "onion_service_dir": state.config.tor_onion_service_dir,
-        "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
-        "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
-        "enforce_onion_only": state.config.tor_enforce_onion_only,
-        "use_bridges": state.config.tor_use_bridges,
-        "client_only": state.config.tor_client_only,
-    }), crate::models::new_id())).into_response()
+
+    Json(ApiEnvelope::ok(
+        json!({
+            "enabled": true,
+            "connected": connected,
+            "proxy": proxy,
+            "exit_ip": ip,
+            "control_port": state.config.tor_control_port,
+            "onion_service_dir": state.config.tor_onion_service_dir,
+            "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
+            "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
+            "enforce_onion_only": state.config.tor_enforce_onion_only,
+            "use_bridges": state.config.tor_use_bridges,
+            "client_only": state.config.tor_client_only,
+        }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn tor_new_circuit(
@@ -1897,28 +3449,41 @@ async fn tor_new_circuit(
 ) -> impl IntoResponse {
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Tor not enabled".into(), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Tor not enabled".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     // Send NEWNYM signal via control port
+    use std::io::{BufRead, BufReader, Write};
     use std::net::TcpStream;
-    use std::io::{Write, BufRead, BufReader};
     use std::time::Duration;
-    
+
     let control_addr = format!("127.0.0.1:{}", state.config.tor_control_port);
-    let mut stream = match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
-        Ok(s) => s,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Control port connection failed: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response(),
-    };
-    
+    let mut stream =
+        match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
+            Ok(s) => s,
+            Err(e) => {
+                return Json(ApiEnvelope::<serde_json::Value>::err(
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("Control port connection failed: {}", e),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
+            }
+        };
+
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
-    
+
     // Authenticate
     if let Some(password) = &state.config.tor_control_password {
         let auth_cmd = format!("AUTHENTICATE \"{}\"\r\n", password);
@@ -1928,9 +3493,14 @@ async fn tor_new_circuit(
         reader.read_line(&mut line).ok();
         if !line.starts_with("250") {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::Unauthorized,
+                    message: "Control port authentication failed".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     } else {
         let auth_cmd = "AUTHENTICATE\r\n";
@@ -1952,26 +3522,40 @@ async fn tor_new_circuit(
             };
             if !line.starts_with("250") {
                 return Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
-                    crate::models::new_id()
-                )).into_response();
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::Unauthorized,
+                        message: "Control port authentication failed".into(),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response();
             }
         }
     }
-    
+
     // Send NEWNYM
     stream.write_all(b"SIGNAL NEWNYM\r\n").ok();
     let mut reader = BufReader::new(&stream);
     let mut line = String::new();
     reader.read_line(&mut line).ok();
-    
+
     if line.starts_with("250") {
-        Json(ApiEnvelope::ok(json!({ "success": true, "message": "New Tor circuit requested" }), crate::models::new_id())).into_response()
+        Json(ApiEnvelope::ok(
+            json!({ "success": true, "message": "New Tor circuit requested" }),
+            crate::models::new_id(),
+        ))
+        .into_response()
     } else {
         Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("NEWNYM failed: {}", line), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: format!("NEWNYM failed: {}", line),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response()
     }
 }
 
@@ -1981,28 +3565,41 @@ async fn tor_current_circuit(
 ) -> impl IntoResponse {
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Tor not enabled".into(), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Tor not enabled".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     // Get current circuit info via control port
+    use std::io::{BufRead, BufReader, Write};
     use std::net::TcpStream;
-    use std::io::{Write, BufRead, BufReader};
     use std::time::Duration;
-    
+
     let control_addr = format!("127.0.0.1:{}", state.config.tor_control_port);
-    let mut stream = match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
-        Ok(s) => s,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Control port connection failed: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response(),
-    };
-    
+    let mut stream =
+        match TcpStream::connect_timeout(&control_addr.parse().unwrap(), Duration::from_secs(5)) {
+            Ok(s) => s,
+            Err(e) => {
+                return Json(ApiEnvelope::<serde_json::Value>::err(
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::UpstreamError,
+                        message: format!("Control port connection failed: {}", e),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
+            }
+        };
+
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(5))).ok();
-    
+
     // Authenticate
     if let Some(password) = &state.config.tor_control_password {
         let auth_cmd = format!("AUTHENTICATE \"{}\"\r\n", password);
@@ -2012,9 +3609,14 @@ async fn tor_current_circuit(
         reader.read_line(&mut line).ok();
         if !line.starts_with("250") {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::Unauthorized,
+                    message: "Control port authentication failed".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     } else {
         stream.write_all(b"AUTHENTICATE\r\n").ok();
@@ -2023,12 +3625,17 @@ async fn tor_current_circuit(
         reader.read_line(&mut line).ok();
         if !line.starts_with("250") {
             return Json(ApiEnvelope::<serde_json::Value>::err(
-                crate::error::ApiErrorBody { code: crate::error::ErrorCode::Unauthorized, message: "Control port authentication failed".into(), details: None },
-                crate::models::new_id()
-            )).into_response();
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::Unauthorized,
+                    message: "Control port authentication failed".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response();
         }
     }
-    
+
     // Get circuit info
     stream.write_all(b"GETINFO circuit-status\r\n").ok();
     let mut reader = BufReader::new(&stream);
@@ -2042,8 +3649,12 @@ async fn tor_current_circuit(
             circuits.push(line.trim().to_string());
         }
     }
-    
-    Json(ApiEnvelope::ok(json!({ "circuits": circuits }), crate::models::new_id())).into_response()
+
+    Json(ApiEnvelope::ok(
+        json!({ "circuits": circuits }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn tor_create_hidden_service(
@@ -2053,19 +3664,28 @@ async fn tor_create_hidden_service(
 ) -> impl IntoResponse {
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Tor not enabled".into(), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Tor not enabled".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     // This would use the control port to create an onion service
     // For now, return a placeholder response
-    Json(ApiEnvelope::ok(json!({
-        "success": true,
-        "message": "Hidden service creation requires Tor control port with proper permissions",
-        "requested_config": payload,
-        "note": "Set WIREDESK_TOR_ONION_SERVICE_DIR and ensure Tor has write access"
-    }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({
+            "success": true,
+            "message": "Hidden service creation requires Tor control port with proper permissions",
+            "requested_config": payload,
+            "note": "Set WIREDESK_TOR_ONION_SERVICE_DIR and ensure Tor has write access"
+        }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn tor_list_hidden_services(
@@ -2074,29 +3694,47 @@ async fn tor_list_hidden_services(
 ) -> impl IntoResponse {
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Tor not enabled".into(), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Tor not enabled".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     // List onion services from the service directory
     if let Some(dir) = &state.config.tor_onion_service_dir {
         let path = std::path::Path::new(dir);
         if path.exists() {
             let entries: Vec<_> = std::fs::read_dir(path)
                 .map(|entries| {
-                    entries.filter_map(|e| e.ok())
+                    entries
+                        .filter_map(|e| e.ok())
                         .filter(|e| e.file_type().map(|ft| ft.is_dir()).unwrap_or(false))
                         .map(|e| e.file_name().to_string_lossy().to_string())
                         .collect()
                 })
                 .unwrap_or_default();
-            Json(ApiEnvelope::ok(json!({ "hidden_services": entries }), crate::models::new_id())).into_response()
+            Json(ApiEnvelope::ok(
+                json!({ "hidden_services": entries }),
+                crate::models::new_id(),
+            ))
+            .into_response()
         } else {
-            Json(ApiEnvelope::ok(json!({ "hidden_services": [] }), crate::models::new_id())).into_response()
+            Json(ApiEnvelope::ok(
+                json!({ "hidden_services": [] }),
+                crate::models::new_id(),
+            ))
+            .into_response()
         }
     } else {
-        Json(ApiEnvelope::ok(json!({ "hidden_services": [], "message": "No onion service directory configured" }), crate::models::new_id())).into_response()
+        Json(ApiEnvelope::ok(
+            json!({ "hidden_services": [], "message": "No onion service directory configured" }),
+            crate::models::new_id(),
+        ))
+        .into_response()
     }
 }
 
@@ -2106,11 +3744,16 @@ async fn tor_test_proxy(
 ) -> impl IntoResponse {
     if !state.config.tor_enabled {
         return Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Tor not enabled".into(), details: None },
-            crate::models::new_id()
-        )).into_response();
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Tor not enabled".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
-    
+
     let proxy = &state.config.tor_socks5_proxy;
     let start = std::time::Instant::now();
 
@@ -2119,37 +3762,50 @@ async fn tor_test_proxy(
         Ok(p) => builder.proxy(p).build(),
         Err(_) => builder.build(),
     };
-    
+
     match client {
-        Ok(c) => {
-            match c.get("https://httpbin.org/ip").send().await {
-                Ok(resp) => {
-                    let elapsed = start.elapsed().as_millis();
-                    if resp.status().is_success() {
-                        let body: serde_json::Value = resp.json().await.unwrap_or_default();
-                        Json(ApiEnvelope::ok(json!({
+        Ok(c) => match c.get("https://httpbin.org/ip").send().await {
+            Ok(resp) => {
+                let elapsed = start.elapsed().as_millis();
+                if resp.status().is_success() {
+                    let body: serde_json::Value = resp.json().await.unwrap_or_default();
+                    Json(ApiEnvelope::ok(json!({
                             "success": true,
                             "latency_ms": elapsed,
                             "exit_ip": body.get("origin").and_then(|v| v.as_str()).unwrap_or("unknown"),
                             "proxy": proxy
                         }), crate::models::new_id())).into_response()
-                    } else {
-                        Json(ApiEnvelope::<serde_json::Value>::err(
-                            crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("HTTP {}", resp.status()), details: None },
-                            crate::models::new_id()
-                        )).into_response()
-                    }
+                } else {
+                    Json(ApiEnvelope::<serde_json::Value>::err(
+                        crate::error::ApiErrorBody {
+                            code: crate::error::ErrorCode::UpstreamError,
+                            message: format!("HTTP {}", resp.status()),
+                            details: None,
+                        },
+                        crate::models::new_id(),
+                    ))
+                    .into_response()
                 }
-                Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-                    crate::error::ApiErrorBody { code: crate::error::ErrorCode::UpstreamError, message: format!("Request failed: {}", e), details: None },
-                    crate::models::new_id()
-                )).into_response()
             }
-        }
+            Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: format!("Request failed: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response(),
+        },
         Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
-            crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: format!("Client build failed: {}", e), details: None },
-            crate::models::new_id()
-        )).into_response()
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::InternalError,
+                message: format!("Client build failed: {}", e),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2157,25 +3813,29 @@ async fn tor_get_config(
     State(state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
-    Json(ApiEnvelope::ok(json!({
-        "enabled": state.config.tor_enabled,
-        "socks5_proxy": state.config.tor_socks5_proxy,
-        "control_port": state.config.tor_control_port,
-        "has_control_password": state.config.tor_control_password.is_some(),
-        "onion_service_dir": state.config.tor_onion_service_dir,
-        "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
-        "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
-        "enforce_onion_only": state.config.tor_enforce_onion_only,
-        "bridge_lines_count": state.config.tor_bridge_lines.len(),
-        "entry_nodes": state.config.tor_entry_nodes,
-        "exit_nodes": state.config.tor_exit_nodes,
-        "exclude_nodes": state.config.tor_exclude_nodes,
-        "strict_nodes": state.config.tor_strict_nodes,
-        "use_bridges": state.config.tor_use_bridges,
-        "client_only": state.config.tor_client_only,
-        "avoid_disk_writes": state.config.tor_avoid_disk_writes,
-        "safe_logging": state.config.tor_safe_logging,
-    }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({
+            "enabled": state.config.tor_enabled,
+            "socks5_proxy": state.config.tor_socks5_proxy,
+            "control_port": state.config.tor_control_port,
+            "has_control_password": state.config.tor_control_password.is_some(),
+            "onion_service_dir": state.config.tor_onion_service_dir,
+            "circuit_timeout_ms": state.config.tor_circuit_timeout_ms,
+            "new_circuit_period_secs": state.config.tor_new_circuit_period_secs,
+            "enforce_onion_only": state.config.tor_enforce_onion_only,
+            "bridge_lines_count": state.config.tor_bridge_lines.len(),
+            "entry_nodes": state.config.tor_entry_nodes,
+            "exit_nodes": state.config.tor_exit_nodes,
+            "exclude_nodes": state.config.tor_exclude_nodes,
+            "strict_nodes": state.config.tor_strict_nodes,
+            "use_bridges": state.config.tor_use_bridges,
+            "client_only": state.config.tor_client_only,
+            "avoid_disk_writes": state.config.tor_avoid_disk_writes,
+            "safe_logging": state.config.tor_safe_logging,
+        }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ----- Kali / offensive tool handlers -----
@@ -2188,7 +3848,15 @@ async fn kali_tools(
     let manager = crate::kali::KaliManager::new(repo);
     match manager.list_tools() {
         Ok(tools) => Json(ApiEnvelope::ok(tools, crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::InternalError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::InternalError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2205,7 +3873,11 @@ async fn list_workflows(
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     let workflows = engine.list_workflows().await;
-    Json(ApiEnvelope::ok(json!({ "workflows": workflows }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "workflows": workflows }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2222,7 +3894,15 @@ async fn create_workflow(
     Json(payload): Json<CreateWorkflowReq>,
 ) -> impl IntoResponse {
     if payload.name.is_empty() || payload.name.len() > 200 {
-        return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Invalid workflow name".into(), details: None }, crate::models::new_id())).into_response();
+        return Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: "Invalid workflow name".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response();
     }
 
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
@@ -2230,16 +3910,37 @@ async fn create_workflow(
         id: crate::models::new_id(),
         name: payload.name,
         description: payload.description.unwrap_or_default(),
-        nodes: payload.nodes.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect(),
-        edges: payload.edges.unwrap_or_default().into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect(),
+        nodes: payload
+            .nodes
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect(),
+        edges: payload
+            .edges
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect(),
         version: 1,
         created_at: crate::models::utc_now(),
         updated_at: crate::models::utc_now(),
     };
 
     match engine.register_workflow(workflow).await {
-        Ok(w) => Json(ApiEnvelope::ok(json!({ "workflow": w }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(w) => Json(ApiEnvelope::ok(
+            json!({ "workflow": w }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2249,9 +3950,26 @@ async fn get_workflow(
     Path(id): Path<String>,
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
-    match engine.list_workflows().await.into_iter().find(|w| w.id == id) {
-        Some(w) => Json(ApiEnvelope::ok(json!({ "workflow": w }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Workflow not found".into(), details: None }, crate::models::new_id())).into_response(),
+    match engine
+        .list_workflows()
+        .await
+        .into_iter()
+        .find(|w| w.id == id)
+    {
+        Some(w) => Json(ApiEnvelope::ok(
+            json!({ "workflow": w }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Workflow not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2261,7 +3979,11 @@ async fn list_executions(
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     let executions = engine.list_executions().await;
-    Json(ApiEnvelope::ok(json!({ "executions": executions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "executions": executions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2277,8 +3999,20 @@ async fn start_execution(
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     match engine.execute(&payload.workflow_id, &payload.input).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "execution": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "execution": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2289,8 +4023,20 @@ async fn get_execution(
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     match engine.get_execution(&id).await {
-        Some(e) => Json(ApiEnvelope::ok(json!({ "execution": e }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Execution not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(e) => Json(ApiEnvelope::ok(
+            json!({ "execution": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Execution not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2301,8 +4047,20 @@ async fn approve_node(
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     match engine.approve_node(&execution_id, &node_id).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2315,7 +4073,11 @@ async fn get_memory(
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
     let prefix = params.get("prefix").map(|s| s.as_str());
     let memories = engine.memory().retrieve(&agent_id, prefix).await;
-    Json(ApiEnvelope::ok(json!({ "memories": memories }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "memories": memories }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2332,9 +4094,30 @@ async fn store_memory(
     Json(payload): Json<StoreMemoryReq>,
 ) -> impl IntoResponse {
     let engine = crate::orchestration::OrchestrationEngine::new(&state.config);
-    match engine.memory().store(&agent_id, &payload.key, &payload.content, payload.importance.unwrap_or(0.5)).await {
-        Ok(m) => Json(ApiEnvelope::ok(json!({ "memory": m }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match engine
+        .memory()
+        .store(
+            &agent_id,
+            &payload.key,
+            &payload.content,
+            payload.importance.unwrap_or(0.5),
+        )
+        .await
+    {
+        Ok(m) => Json(ApiEnvelope::ok(
+            json!({ "memory": m }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2348,7 +4131,11 @@ async fn list_marketplace_agents(
 ) -> impl IntoResponse {
     let mp = crate::marketplace::AgentMarketplace::new(&state.config);
     let agents = mp.list().await;
-    Json(ApiEnvelope::ok(json!({ "agents": agents }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "agents": agents }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2382,7 +4169,12 @@ async fn publish_agent(
         system_prompt: payload.system_prompt,
         tools: payload.tools.unwrap_or_default(),
         model_config: HashMap::new(),
-        price_tiers: payload.price_tiers.unwrap_or_default().into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect(),
+        price_tiers: payload
+            .price_tiers
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|v| serde_json::from_value(v).ok())
+            .collect(),
         forked_from: None,
         stars: 0,
         forks: 0,
@@ -2394,8 +4186,20 @@ async fn publish_agent(
     };
 
     match mp.publish(agent).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "agent": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "agent": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2406,8 +4210,20 @@ async fn get_marketplace_agent(
 ) -> impl IntoResponse {
     let mp = crate::marketplace::AgentMarketplace::new(&state.config);
     match mp.get(&id).await {
-        Some(a) => Json(ApiEnvelope::ok(json!({ "agent": a }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Agent not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(a) => Json(ApiEnvelope::ok(
+            json!({ "agent": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Agent not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2425,8 +4241,20 @@ async fn fork_agent(
 ) -> impl IntoResponse {
     let mp = crate::marketplace::AgentMarketplace::new(&state.config);
     match mp.fork(&id, &payload.forked_by, &payload.fork_name).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "agent": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "agent": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2444,8 +4272,20 @@ async fn purchase_agent(
 ) -> impl IntoResponse {
     let mp = crate::marketplace::AgentMarketplace::new(&state.config);
     match mp.purchase(&id, &payload.buyer_id, &payload.tier).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "purchase": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "purchase": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2458,7 +4298,11 @@ async fn search_marketplace(
     let query = params.get("q").map(|s| s.as_str()).unwrap_or("");
     let category = params.get("category").map(|s| s.as_str());
     let agents = mp.search(query, category).await;
-    Json(ApiEnvelope::ok(json!({ "agents": agents }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "agents": agents }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn marketplace_stats(
@@ -2467,7 +4311,11 @@ async fn marketplace_stats(
 ) -> impl IntoResponse {
     let mp = crate::marketplace::AgentMarketplace::new(&state.config);
     let stats = mp.stats().await;
-    Json(ApiEnvelope::ok(json!({ "stats": stats }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "stats": stats }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2480,7 +4328,11 @@ async fn list_triaged_findings(
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
     let findings = triage.list().await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn triage_findings(
@@ -2489,10 +4341,25 @@ async fn triage_findings(
     Json(payload): Json<Vec<serde_json::Value>>,
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
-    let findings: Vec<crate::triage::RawFinding> = payload.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+    let findings: Vec<crate::triage::RawFinding> = payload
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect();
     match triage.triage_batch(findings).await {
-        Ok(f) => Json(ApiEnvelope::ok(json!({ "findings": f }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(f) => Json(ApiEnvelope::ok(
+            json!({ "findings": f }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2503,8 +4370,20 @@ async fn get_triaged_finding(
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
     match triage.get(&id).await {
-        Some(f) => Json(ApiEnvelope::ok(json!({ "finding": f }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Finding not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(f) => Json(ApiEnvelope::ok(
+            json!({ "finding": f }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Finding not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2515,8 +4394,20 @@ async fn accept_finding(
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
     match triage.accept(&id).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2527,8 +4418,20 @@ async fn resolve_finding(
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
     match triage.resolve(&id).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2538,7 +4441,11 @@ async fn triage_summary(
 ) -> impl IntoResponse {
     let triage = crate::triage::VulnerabilityTriage::new(&state.config);
     let summary = triage.summary().await;
-    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "summary": summary }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2553,8 +4460,20 @@ async fn get_subscription(
     let billing = crate::billing_v2::BillingManager::new(&state.config);
     let user_id = params.get("user_id").map(|s| s.as_str()).unwrap_or("");
     match billing.get_subscription(user_id).await {
-        Some(s) => Json(ApiEnvelope::ok(json!({ "subscription": s }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No subscription found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(s) => Json(ApiEnvelope::ok(
+            json!({ "subscription": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No subscription found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2575,13 +4494,38 @@ async fn create_subscription(
         "pro" => crate::billing_v2::SubscriptionTier::Pro,
         "team" => crate::billing_v2::SubscriptionTier::Team,
         "enterprise" => crate::billing_v2::SubscriptionTier::Enterprise,
-        _ => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Invalid tier".into(), details: None }, crate::models::new_id())).into_response(),
+        _ => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: "Invalid tier".into(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     let billing = crate::billing_v2::BillingManager::new(&state.config);
     let cycle = payload.billing_cycle.as_deref().unwrap_or("monthly");
-    match billing.create_subscription(&payload.user_id, tier, cycle).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "subscription": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match billing
+        .create_subscription(&payload.user_id, tier, cycle)
+        .await
+    {
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "subscription": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2593,8 +4537,20 @@ async fn check_quota(
     let billing = crate::billing_v2::BillingManager::new(&state.config);
     let user_id = params.get("user_id").map(|s| s.as_str()).unwrap_or("");
     match billing.check_quota(user_id).await {
-        Ok(q) => Json(ApiEnvelope::ok(json!({ "quota": q }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(q) => Json(ApiEnvelope::ok(
+            json!({ "quota": q }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2604,7 +4560,11 @@ async fn list_credits(
 ) -> impl IntoResponse {
     let _billing = crate::billing_v2::BillingManager::new(&state.config);
     // Return empty list for now
-    Json(ApiEnvelope::ok(json!({ "credits": [] }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "credits": [] }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -2619,9 +4579,24 @@ async fn purchase_credits(
     Json(payload): Json<PurchaseCreditsReq>,
 ) -> impl IntoResponse {
     let billing = crate::billing_v2::BillingManager::new(&state.config);
-    match billing.purchase_credits(&payload.user_id, payload.tokens).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "credit": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match billing
+        .purchase_credits(&payload.user_id, payload.tokens)
+        .await
+    {
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "credit": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2631,7 +4606,11 @@ async fn list_usage(
 ) -> impl IntoResponse {
     let _billing = crate::billing_v2::BillingManager::new(&state.config);
     // Return empty list for now
-    Json(ApiEnvelope::ok(json!({ "usage": [] }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "usage": [] }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn billing_summary(
@@ -2640,7 +4619,11 @@ async fn billing_summary(
 ) -> impl IntoResponse {
     let billing = crate::billing_v2::BillingManager::new(&state.config);
     let summary = billing.summary().await;
-    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "summary": summary }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2655,7 +4638,11 @@ async fn list_sso_providers(
     let sso = crate::enterprise::SsoManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let providers = sso.list_providers(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "providers": providers }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "providers": providers }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn register_sso_provider(
@@ -2666,11 +4653,33 @@ async fn register_sso_provider(
     let sso = crate::enterprise::SsoManager::new(&state.config);
     let provider: crate::enterprise::SsoProvider = match serde_json::from_value(payload) {
         Ok(p) => p,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid provider: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid provider: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match sso.register_provider(provider).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "provider": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "provider": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2681,8 +4690,20 @@ async fn get_sso_provider(
 ) -> impl IntoResponse {
     let sso = crate::enterprise::SsoManager::new(&state.config);
     match sso.get_provider(&id).await {
-        Some(p) => Json(ApiEnvelope::ok(json!({ "provider": p }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Provider not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(p) => Json(ApiEnvelope::ok(
+            json!({ "provider": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Provider not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2693,7 +4714,11 @@ async fn remove_sso_provider(
 ) -> impl IntoResponse {
     let sso = crate::enterprise::SsoManager::new(&state.config);
     let removed = sso.remove_provider(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn build_sso_auth_url(
@@ -2707,10 +4732,30 @@ async fn build_sso_auth_url(
     let state_param = params.get("state").map(|s| s.as_str()).unwrap_or("");
     match sso.get_provider(&id).await {
         Some(p) => match sso.build_oidc_auth_url(&p, redirect_uri, state_param) {
-            Ok(url) => Json(ApiEnvelope::ok(json!({ "auth_url": url }), crate::models::new_id())).into_response(),
-            Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+            Ok(url) => Json(ApiEnvelope::ok(
+                json!({ "auth_url": url }),
+                crate::models::new_id(),
+            ))
+            .into_response(),
+            Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: e.to_string(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response(),
         },
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Provider not found".into(), details: None }, crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Provider not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2724,7 +4769,11 @@ async fn list_roles(
 ) -> impl IntoResponse {
     let rbac = crate::enterprise::RbacManager::new();
     let roles = rbac.list_roles().await;
-    Json(ApiEnvelope::ok(json!({ "roles": roles }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "roles": roles }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn create_role(
@@ -2736,11 +4785,27 @@ async fn create_role(
     let name = payload["name"].as_str().unwrap_or("");
     let permissions: Vec<crate::enterprise::Permission> = payload["permissions"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match rbac.create_role(name, permissions).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "role": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "role": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2754,9 +4819,24 @@ async fn assign_role(
     let role_id = payload["role_id"].as_str().unwrap_or("");
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let assigned_by = payload["assigned_by"].as_str().unwrap_or("");
-    match rbac.assign_role(user_id, role_id, tenant_id, assigned_by).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "assignment": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match rbac
+        .assign_role(user_id, role_id, tenant_id, assigned_by)
+        .await
+    {
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "assignment": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2767,7 +4847,11 @@ async fn get_user_permissions(
 ) -> impl IntoResponse {
     let rbac = crate::enterprise::RbacManager::new();
     let roles = rbac.get_user_roles(&user_id).await;
-    Json(ApiEnvelope::ok(json!({ "roles": roles }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "roles": roles }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2782,16 +4866,27 @@ async fn query_audit_logs(
     let audit = crate::enterprise::AuditLogManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let action = params.get("action").map(|s| s.as_str());
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(100);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(100);
     let entries = audit.query(tenant_id, action, limit).await;
-    Json(ApiEnvelope::ok(json!({ "entries": entries }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "entries": entries }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn list_siem_destinations(
     State(_state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
-    Json(ApiEnvelope::ok(json!({ "destinations": [] }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "destinations": [] }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn add_siem_destination(
@@ -2802,10 +4897,24 @@ async fn add_siem_destination(
     let audit = crate::enterprise::AuditLogManager::new();
     let dest: crate::enterprise::SiemDestination = match serde_json::from_value(payload) {
         Ok(d) => d,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid destination: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid destination: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     audit.add_siem_destination(dest).await;
-    Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "success": true }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2818,7 +4927,11 @@ async fn list_pipelines(
 ) -> impl IntoResponse {
     let cicd = crate::agent_dev::AgentCiCd::new(&state.config);
     let pipelines = cicd.list_pipelines().await;
-    Json(ApiEnvelope::ok(json!({ "pipelines": pipelines }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "pipelines": pipelines }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn create_pipeline(
@@ -2835,7 +4948,11 @@ async fn create_pipeline(
         _ => crate::agent_dev::PipelineStage::Test,
     };
     let run = cicd.create_pipeline(agent_id, stage).await;
-    Json(ApiEnvelope::ok(json!({ "pipeline": run }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "pipeline": run }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn get_pipeline(
@@ -2845,8 +4962,20 @@ async fn get_pipeline(
 ) -> impl IntoResponse {
     let cicd = crate::agent_dev::AgentCiCd::new(&state.config);
     match cicd.get_pipeline(&id).await {
-        Some(p) => Json(ApiEnvelope::ok(json!({ "pipeline": p }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Pipeline not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(p) => Json(ApiEnvelope::ok(
+            json!({ "pipeline": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Pipeline not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2860,11 +4989,27 @@ async fn run_agent_tests(
     let system_prompt = payload["system_prompt"].as_str().unwrap_or("");
     let test_cases: Vec<crate::agent_dev::AgentTestCase> = payload["test_cases"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match cicd.run_tests(agent_id, system_prompt, test_cases).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "results": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "results": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2877,10 +5022,18 @@ async fn evaluate_agent(
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     let results: Vec<crate::agent_dev::AgentTestResult> = payload["results"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     let eval = cicd.evaluate(agent_id, results).await;
-    Json(ApiEnvelope::ok(json!({ "evaluation": eval }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "evaluation": eval }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2893,7 +5046,11 @@ async fn list_playground_sessions(
 ) -> impl IntoResponse {
     let pg = crate::agent_dev::AgentPlayground::new(&state.config);
     let sessions = pg.list_sessions().await;
-    Json(ApiEnvelope::ok(json!({ "sessions": sessions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "sessions": sessions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn create_playground_session(
@@ -2905,8 +5062,20 @@ async fn create_playground_session(
     let system_prompt = payload["system_prompt"].as_str().unwrap_or("");
     let agent_id = payload["agent_id"].as_str();
     match pg.create_session(system_prompt, agent_id).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "session": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2919,8 +5088,20 @@ async fn playground_chat(
     let pg = crate::agent_dev::AgentPlayground::new(&state.config);
     let message = payload["message"].as_str().unwrap_or("");
     match pg.chat(&id, message).await {
-        Ok((content, tokens, cost)) => Json(ApiEnvelope::ok(json!({ "content": content, "tokens": tokens, "cost_usd": cost }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok((content, tokens, cost)) => Json(ApiEnvelope::ok(
+            json!({ "content": content, "tokens": tokens, "cost_usd": cost }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2939,7 +5120,11 @@ async fn list_templates(
         Some(cat) => lib.list_by_category(cat).await,
         None => lib.list().await,
     };
-    Json(ApiEnvelope::ok(json!({ "templates": templates }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "templates": templates }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn search_templates(
@@ -2950,7 +5135,11 @@ async fn search_templates(
     let lib = crate::agent_dev::AgentTemplateLibrary::new();
     let q = params.get("q").map(|s| s.as_str()).unwrap_or("");
     let templates = lib.search(q).await;
-    Json(ApiEnvelope::ok(json!({ "templates": templates }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "templates": templates }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -2962,7 +5151,11 @@ async fn list_cost_tiers(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     let opt = crate::agent_dev::CostOptimizer::new(&state.config);
-    Json(ApiEnvelope::ok(json!({ "tiers": opt.tiers() }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "tiers": opt.tiers() }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn select_cost_model(
@@ -2971,11 +5164,29 @@ async fn select_cost_model(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let opt = crate::agent_dev::CostOptimizer::new(&state.config);
-    let min_quality = params.get("min_quality").and_then(|s| s.parse().ok()).unwrap_or(0.8);
-    let context = params.get("context").and_then(|s| s.parse().ok()).unwrap_or(4000);
+    let min_quality = params
+        .get("min_quality")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.8);
+    let context = params
+        .get("context")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4000);
     match opt.select_model(min_quality, context) {
-        Some(tier) => Json(ApiEnvelope::ok(json!({ "model": tier }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No model meets quality bar".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(tier) => Json(ApiEnvelope::ok(
+            json!({ "model": tier }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No model meets quality bar".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -2992,8 +5203,20 @@ async fn check_guardrails(
     let content = payload["content"].as_str().unwrap_or("");
     let context = payload["context"].as_str();
     match engine.check(content, context).await {
-        Ok(results) => Json(ApiEnvelope::ok(json!({ "results": results }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(results) => Json(ApiEnvelope::ok(
+            json!({ "results": results }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3003,7 +5226,11 @@ async fn list_guardrail_policies(
 ) -> impl IntoResponse {
     let engine = crate::guardrails::GuardrailEngine::new(&state.config);
     let policies = engine.list_policies().await;
-    Json(ApiEnvelope::ok(json!({ "policies": policies }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "policies": policies }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn add_guardrail_policy(
@@ -3014,11 +5241,33 @@ async fn add_guardrail_policy(
     let engine = crate::guardrails::GuardrailEngine::new(&state.config);
     let policy: crate::guardrails::GuardrailPolicy = match serde_json::from_value(payload) {
         Ok(p) => p,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid policy: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid policy: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match engine.add_policy(policy).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3039,17 +5288,45 @@ async fn memory_store(
     let importance = payload["importance"].as_f64().unwrap_or(0.5) as f32;
     let metadata: HashMap<String, String> = payload["metadata"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     // Use provided embedding or fall back to deterministic local embedding.
-    let dim = std::env::var("WIREDESK_EMBEDDING_DIM").ok().and_then(|v| v.parse().ok()).unwrap_or(256);
+    let dim = std::env::var("WIREDESK_EMBEDDING_DIM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(256);
     let embedding: Vec<f32> = payload["embedding"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| v.as_f64().map(|f| f as f32)).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_f64().map(|f| f as f32))
+                .collect()
+        })
         .unwrap_or_else(|| crate::memory::local_embed(content, dim));
-    match mgr.store(tenant_id, agent_id, session_id, content, embedding, metadata, importance).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "record": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .store(
+            tenant_id, agent_id, session_id, content, embedding, metadata, importance,
+        )
+        .await
+    {
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "record": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3063,13 +5340,24 @@ async fn memory_search(
     let query = payload["query"].as_str().unwrap_or("");
     let limit = payload["limit"].as_u64().unwrap_or(20) as usize;
     let min_score = payload["min_score"].as_f64().unwrap_or(0.0) as f32;
-    let dim = std::env::var("WIREDESK_EMBEDDING_DIM").ok().and_then(|v| v.parse().ok()).unwrap_or(256);
+    let dim = std::env::var("WIREDESK_EMBEDDING_DIM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(256);
     let embedding: Vec<f32> = payload["embedding"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| v.as_f64().map(|f| f as f32)).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_f64().map(|f| f as f32))
+                .collect()
+        })
         .unwrap_or_else(|| crate::memory::local_embed(query, dim));
     let results = mgr.search(agent_id, &embedding, limit, min_score).await;
-    Json(ApiEnvelope::ok(json!({ "results": results }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "results": results }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn memory_list(
@@ -3079,9 +5367,16 @@ async fn memory_list(
 ) -> impl IntoResponse {
     let mgr = crate::memory::MemoryManager::new(&state.config);
     let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let records = mgr.list(agent_id, limit).await;
-    Json(ApiEnvelope::ok(json!({ "records": records }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "records": records }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn memory_get(
@@ -3091,8 +5386,20 @@ async fn memory_get(
 ) -> impl IntoResponse {
     let mgr = crate::memory::MemoryManager::new(&state.config);
     match mgr.get(&id).await {
-        Some(r) => Json(ApiEnvelope::ok(json!({ "record": r }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Memory not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(r) => Json(ApiEnvelope::ok(
+            json!({ "record": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Memory not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3103,7 +5410,11 @@ async fn memory_delete(
 ) -> impl IntoResponse {
     let mgr = crate::memory::MemoryManager::new(&state.config);
     let removed = mgr.delete(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn memory_usage(
@@ -3114,7 +5425,11 @@ async fn memory_usage(
     let mgr = crate::memory::MemoryManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let (bytes, count) = mgr.usage(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "bytes": bytes, "records": count }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "bytes": bytes, "records": count }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3129,7 +5444,11 @@ async fn observability_summary(
     let mgr = crate::observability::ObservabilityManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let summary = mgr.summary(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "summary": summary }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn observability_record(
@@ -3140,11 +5459,33 @@ async fn observability_record(
     let mgr = crate::observability::ObservabilityManager::new(&state.config);
     let metric: crate::observability::RunMetric = match serde_json::from_value(payload) {
         Ok(m) => m,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid metric: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid metric: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.record(metric).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3155,9 +5496,16 @@ async fn observability_anomalies(
 ) -> impl IntoResponse {
     let mgr = crate::observability::ObservabilityManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let anomalies = mgr.list_anomalies(tenant_id, limit).await;
-    Json(ApiEnvelope::ok(json!({ "anomalies": anomalies }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "anomalies": anomalies }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn observability_export(
@@ -3168,7 +5516,11 @@ async fn observability_export(
     let mgr = crate::observability::ObservabilityManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let metrics = mgr.export(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "metrics": metrics }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "metrics": metrics }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3183,14 +5535,44 @@ async fn version_commit(
     let vm = crate::versioning::VersionManager::new();
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     let system_prompt = payload["system_prompt"].as_str().unwrap_or("");
-    let tools: Vec<String> = payload["tools"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let tools: Vec<String> = payload["tools"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     let model = payload["model"].as_str();
     let config_json = payload["config_json"].as_str().unwrap_or("{}");
     let message = payload["message"].as_str().unwrap_or("");
     let created_by = payload["created_by"].as_str().unwrap_or("");
-    match vm.commit(agent_id, system_prompt, tools, model, config_json, message, created_by).await {
-        Ok(v) => Json(ApiEnvelope::ok(json!({ "version": v }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match vm
+        .commit(
+            agent_id,
+            system_prompt,
+            tools,
+            model,
+            config_json,
+            message,
+            created_by,
+        )
+        .await
+    {
+        Ok(v) => Json(ApiEnvelope::ok(
+            json!({ "version": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3202,7 +5584,11 @@ async fn version_list(
     let vm = crate::versioning::VersionManager::new();
     let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
     let versions = vm.list(agent_id).await;
-    Json(ApiEnvelope::ok(json!({ "versions": versions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "versions": versions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn version_current(
@@ -3213,8 +5599,20 @@ async fn version_current(
     let vm = crate::versioning::VersionManager::new();
     let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
     match vm.current(agent_id).await {
-        Some(v) => Json(ApiEnvelope::ok(json!({ "version": v }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No versions".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(v) => Json(ApiEnvelope::ok(
+            json!({ "version": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No versions".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3228,8 +5626,20 @@ async fn version_rollback(
     let target = payload["target_version"].as_u64().unwrap_or(1) as u32;
     let created_by = payload["created_by"].as_str().unwrap_or("");
     match vm.rollback(agent_id, target, created_by).await {
-        Ok(v) => Json(ApiEnvelope::ok(json!({ "version": v }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(v) => Json(ApiEnvelope::ok(
+            json!({ "version": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3243,8 +5653,20 @@ async fn version_diff(
     let from = params.get("from").and_then(|s| s.parse().ok()).unwrap_or(1);
     let to = params.get("to").and_then(|s| s.parse().ok()).unwrap_or(1);
     match vm.diff(agent_id, from, to).await {
-        Ok(changed) => Json(ApiEnvelope::ok(json!({ "changed": changed }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(changed) => Json(ApiEnvelope::ok(
+            json!({ "changed": changed }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3260,7 +5682,11 @@ async fn integrations_list(
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let conns = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "connections": conns }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "connections": conns }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn integrations_connect(
@@ -3271,11 +5697,33 @@ async fn integrations_connect(
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     let conn: crate::integrations::IntegrationConnection = match serde_json::from_value(payload) {
         Ok(c) => c,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid connection: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid connection: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.connect(conn).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "connection": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "connection": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3286,8 +5734,20 @@ async fn integrations_get(
 ) -> impl IntoResponse {
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     match mgr.get(&id).await {
-        Some(c) => Json(ApiEnvelope::ok(json!({ "connection": c }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Connection not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(c) => Json(ApiEnvelope::ok(
+            json!({ "connection": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Connection not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3298,7 +5758,11 @@ async fn integrations_disconnect(
 ) -> impl IntoResponse {
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     let removed = mgr.disconnect(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn integrations_execute(
@@ -3310,11 +5774,33 @@ async fn integrations_execute(
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     let action: crate::integrations::IntegrationAction = match serde_json::from_value(payload) {
         Ok(a) => a,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid action: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid action: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.execute(&id, action).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "result": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3325,9 +5811,16 @@ async fn integrations_results(
 ) -> impl IntoResponse {
     let mgr = crate::integrations::IntegrationManager::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let results = mgr.results(tenant_id, limit).await;
-    Json(ApiEnvelope::ok(json!({ "results": results }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "results": results }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3343,7 +5836,11 @@ async fn gateway_list_keys(
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let team_id = params.get("team_id").map(|s| s.as_str());
     let keys = gw.list(tenant_id, team_id).await;
-    Json(ApiEnvelope::ok(json!({ "keys": keys }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "keys": keys }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn gateway_issue_key(
@@ -3355,12 +5852,34 @@ async fn gateway_issue_key(
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let team_id = payload["team_id"].as_str().unwrap_or("");
     let name = payload["name"].as_str().unwrap_or("");
-    let scopes: Vec<String> = payload["scopes"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let scopes: Vec<String> = payload["scopes"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     let quota = payload["quota"].as_u64().unwrap_or(0);
     let window = payload["window"].as_str().unwrap_or("month");
-    match gw.issue(tenant_id, team_id, name, scopes, quota, window).await {
-        Ok(k) => Json(ApiEnvelope::ok(json!({ "key": k }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match gw
+        .issue(tenant_id, team_id, name, scopes, quota, window)
+        .await
+    {
+        Ok(k) => Json(ApiEnvelope::ok(
+            json!({ "key": k }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3371,7 +5890,11 @@ async fn gateway_revoke_key(
 ) -> impl IntoResponse {
     let gw = crate::api_gateway::ApiGateway::new(&state.config);
     let removed = gw.revoke(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn gateway_reset_key(
@@ -3381,7 +5904,11 @@ async fn gateway_reset_key(
 ) -> impl IntoResponse {
     let gw = crate::api_gateway::ApiGateway::new(&state.config);
     let reset = gw.reset_usage(&id).await;
-    Json(ApiEnvelope::ok(json!({ "reset": reset }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "reset": reset }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3396,8 +5923,20 @@ async fn referral_create_code(
     let rm = crate::growth::ReferralManager::new(&state.config);
     let user_id = payload["user_id"].as_str().unwrap_or("");
     match rm.create_code(user_id).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "code": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "code": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3409,8 +5948,20 @@ async fn referral_stats(
     let rm = crate::growth::ReferralManager::new(&state.config);
     let code = params.get("code").map(|s| s.as_str()).unwrap_or("");
     match rm.stats(code).await {
-        Some(c) => Json(ApiEnvelope::ok(json!({ "stats": c }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Referral code not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(c) => Json(ApiEnvelope::ok(
+            json!({ "stats": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Referral code not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3425,8 +5976,20 @@ async fn referral_convert(
     let plan = payload["plan"].as_str().unwrap_or("free");
     let mrr = payload["mrr_usd"].as_f64().unwrap_or(0.0);
     match rm.record_conversion(code, user_id, plan, mrr).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "conversion": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "conversion": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3438,7 +6001,11 @@ async fn usage_alerts_list(
     let mgr = crate::growth::UsageAlertManager::new();
     let user_id = params.get("user_id").map(|s| s.as_str()).unwrap_or("");
     let alerts = mgr.list(user_id).await;
-    Json(ApiEnvelope::ok(json!({ "alerts": alerts }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "alerts": alerts }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn usage_alerts_evaluate(
@@ -3452,7 +6019,11 @@ async fn usage_alerts_evaluate(
     let used = payload["used"].as_u64().unwrap_or(0);
     let quota = payload["quota"].as_u64().unwrap_or(0);
     let alert = mgr.evaluate(user_id, resource, used, quota).await;
-    Json(ApiEnvelope::ok(json!({ "alert": alert }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "alert": alert }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn run_marketplace_listings(
@@ -3461,7 +6032,11 @@ async fn run_marketplace_listings(
 ) -> impl IntoResponse {
     let m = crate::growth::RunMarketplace::new();
     let listings = m.list().await;
-    Json(ApiEnvelope::ok(json!({ "listings": listings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "listings": listings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn run_marketplace_create(
@@ -3475,9 +6050,24 @@ async fn run_marketplace_create(
     let title = payload["title"].as_str().unwrap_or("");
     let description = payload["description"].as_str().unwrap_or("");
     let price = payload["price_per_run_usd"].as_f64().unwrap_or(0.0);
-    match m.create_listing(seller_id, agent_id, title, description, price).await {
-        Ok(l) => Json(ApiEnvelope::ok(json!({ "listing": l }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match m
+        .create_listing(seller_id, agent_id, title, description, price)
+        .await
+    {
+        Ok(l) => Json(ApiEnvelope::ok(
+            json!({ "listing": l }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3490,8 +6080,20 @@ async fn run_marketplace_purchase(
     let listing_id = payload["listing_id"].as_str().unwrap_or("");
     let buyer_id = payload["buyer_id"].as_str().unwrap_or("");
     match m.purchase(listing_id, buyer_id).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "purchase": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "purchase": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3500,9 +6102,16 @@ async fn prepay_quote(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
-    let monthly = params.get("monthly_price_usd").and_then(|s| s.parse().ok()).unwrap_or(49.0);
+    let monthly = params
+        .get("monthly_price_usd")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(49.0);
     let quote = crate::growth::annual_prepay_quote(monthly);
-    Json(ApiEnvelope::ok(json!({ "quote": quote }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "quote": quote }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3516,9 +6125,16 @@ async fn artifacts_list(
 ) -> impl IntoResponse {
     let store = crate::artifacts::ArtifactStore::new(&state.config);
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let items = store.list(tenant_id, limit).await;
-    Json(ApiEnvelope::ok(json!({ "artifacts": items }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "artifacts": items }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn artifacts_put(
@@ -3530,16 +6146,43 @@ async fn artifacts_put(
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let agent_id = payload["agent_id"].as_str();
     let name = payload["name"].as_str().unwrap_or("");
-    let content_type = payload["content_type"].as_str().unwrap_or("application/octet-stream");
+    let content_type = payload["content_type"]
+        .as_str()
+        .unwrap_or("application/octet-stream");
     let content_b64 = payload["content_base64"].as_str().unwrap_or("");
     use base64::Engine;
     let bytes = match base64::engine::general_purpose::STANDARD.decode(content_b64.as_bytes()) {
         Ok(b) => b,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid base64: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid base64: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
-    match store.put(tenant_id, agent_id, name, content_type, &bytes).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "artifact": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match store
+        .put(tenant_id, agent_id, name, content_type, &bytes)
+        .await
+    {
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "artifact": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3550,8 +6193,20 @@ async fn artifacts_get(
 ) -> impl IntoResponse {
     let store = crate::artifacts::ArtifactStore::new(&state.config);
     match store.get(&id).await {
-        Some(a) => Json(ApiEnvelope::ok(json!({ "artifact": a }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Artifact not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(a) => Json(ApiEnvelope::ok(
+            json!({ "artifact": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Artifact not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3562,7 +6217,11 @@ async fn artifacts_delete(
 ) -> impl IntoResponse {
     let store = crate::artifacts::ArtifactStore::new(&state.config);
     let removed = store.delete(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn cache_stats(
@@ -3571,7 +6230,11 @@ async fn cache_stats(
 ) -> impl IntoResponse {
     let cache = crate::artifacts::ResultCache::new();
     let (hits, tokens_saved, cost_saved) = cache.stats().await;
-    Json(ApiEnvelope::ok(json!({ "hits": hits, "tokens_saved": tokens_saved, "cost_saved_usd": cost_saved }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "hits": hits, "tokens_saved": tokens_saved, "cost_saved_usd": cost_saved }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3586,11 +6249,33 @@ async fn bus_publish(
     let bus = crate::agent_bus::AgentBus::new();
     let msg: crate::agent_bus::AgentMessage = match serde_json::from_value(payload) {
         Ok(m) => m,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid message: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid message: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match bus.publish(msg).await {
-        Ok(m) => Json(ApiEnvelope::ok(json!({ "message": m }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(m) => Json(ApiEnvelope::ok(
+            json!({ "message": m }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3601,9 +6286,16 @@ async fn bus_inbox(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let bus = crate::agent_bus::AgentBus::new();
-    let drain = params.get("drain").map(|v| v == "true" || v == "1").unwrap_or(false);
+    let drain = params
+        .get("drain")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
     let messages = bus.inbox(&agent_id, drain).await;
-    Json(ApiEnvelope::ok(json!({ "messages": messages }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "messages": messages }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bus_channels(
@@ -3612,7 +6304,11 @@ async fn bus_channels(
 ) -> impl IntoResponse {
     let bus = crate::agent_bus::AgentBus::new();
     let channels = bus.channels().await;
-    Json(ApiEnvelope::ok(json!({ "channels": channels }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "channels": channels }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bus_channel_messages(
@@ -3622,10 +6318,20 @@ async fn bus_channel_messages(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let bus = crate::agent_bus::AgentBus::new();
-    let since = params.get("since").and_then(|s| s.parse().ok()).unwrap_or(0);
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let since = params
+        .get("since")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let messages = bus.channel_messages(&channel, since, limit).await;
-    Json(ApiEnvelope::ok(json!({ "messages": messages }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "messages": messages }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bus_subscribe(
@@ -3637,8 +6343,20 @@ async fn bus_subscribe(
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     let channel = payload["channel"].as_str().unwrap_or("");
     match bus.subscribe(agent_id, channel).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "subscription": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "subscription": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3649,7 +6367,11 @@ async fn bus_subscriptions(
 ) -> impl IntoResponse {
     let bus = crate::agent_bus::AgentBus::new();
     let subs = bus.subscriptions(&agent_id).await;
-    Json(ApiEnvelope::ok(json!({ "subscriptions": subs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "subscriptions": subs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3665,8 +6387,20 @@ async fn streaming_start(
     let run_id = payload["run_id"].as_str().unwrap_or("");
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     match tm.start(run_id, agent_id).await {
-        Ok(t) => Json(ApiEnvelope::ok(json!({ "trace": t }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(t) => Json(ApiEnvelope::ok(
+            json!({ "trace": t }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3682,9 +6416,24 @@ async fn streaming_push(
     let content = payload["content"].as_str().unwrap_or("");
     let tokens = payload["tokens"].as_u64().unwrap_or(0);
     let cost = payload["cost_usd"].as_f64().unwrap_or(0.0);
-    match tm.push(&run_id, event_type, agent_id, content, tokens, cost).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "event": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match tm
+        .push(&run_id, event_type, agent_id, content, tokens, cost)
+        .await
+    {
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "event": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3695,8 +6444,20 @@ async fn streaming_get(
 ) -> impl IntoResponse {
     let tm = crate::streaming::TraceManager::new();
     match tm.get(&run_id).await {
-        Some(t) => Json(ApiEnvelope::ok(json!({ "trace": t }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Run not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(t) => Json(ApiEnvelope::ok(
+            json!({ "trace": t }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Run not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3706,7 +6467,11 @@ async fn streaming_list(
 ) -> impl IntoResponse {
     let tm = crate::streaming::TraceManager::new();
     let runs = tm.list().await;
-    Json(ApiEnvelope::ok(json!({ "runs": runs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "runs": runs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3720,9 +6485,16 @@ async fn approvals_list(
 ) -> impl IntoResponse {
     let mgr = crate::approvals::ApprovalManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
-    let limit = params.get("limit").and_then(|s| s.parse().ok()).unwrap_or(50);
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
     let reqs = mgr.list(tenant_id, limit).await;
-    Json(ApiEnvelope::ok(json!({ "requests": reqs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "requests": reqs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn approvals_pending(
@@ -3733,7 +6505,11 @@ async fn approvals_pending(
     let mgr = crate::approvals::ApprovalManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let reqs = mgr.pending(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "requests": reqs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "requests": reqs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn approvals_request(
@@ -3755,12 +6531,40 @@ async fn approvals_request(
     };
     let params: HashMap<String, String> = payload["params"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     let requested_by = payload["requested_by"].as_str().unwrap_or("");
-    match mgr.request(tenant_id, agent_id, run_id, action, description, risk, params, requested_by).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "request": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .request(
+            tenant_id,
+            agent_id,
+            run_id,
+            action,
+            description,
+            risk,
+            params,
+            requested_by,
+        )
+        .await
+    {
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "request": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3771,8 +6575,20 @@ async fn approvals_get(
 ) -> impl IntoResponse {
     let mgr = crate::approvals::ApprovalManager::new();
     match mgr.get(&id).await {
-        Some(r) => Json(ApiEnvelope::ok(json!({ "request": r }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Request not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(r) => Json(ApiEnvelope::ok(
+            json!({ "request": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Request not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3787,8 +6603,20 @@ async fn approvals_resolve(
     let reviewer = payload["reviewer"].as_str().unwrap_or("");
     let note = payload["note"].as_str();
     match mgr.resolve(&id, approve, reviewer, note).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "request": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "request": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3804,7 +6632,11 @@ async fn finetune_list(
     let mgr = crate::finetune::FineTuneManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let jobs = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "jobs": jobs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "jobs": jobs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn finetune_create(
@@ -3818,9 +6650,24 @@ async fn finetune_create(
     let base_model = payload["base_model"].as_str().unwrap_or("");
     let epochs = payload["epochs"].as_u64().unwrap_or(3) as u32;
     let lr = payload["learning_rate"].as_f64().unwrap_or(0.0);
-    match mgr.create_job(tenant_id, name, base_model, epochs, lr).await {
-        Ok(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .create_job(tenant_id, name, base_model, epochs, lr)
+        .await
+    {
+        Ok(j) => Json(ApiEnvelope::ok(
+            json!({ "job": j }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3831,8 +6678,20 @@ async fn finetune_get(
 ) -> impl IntoResponse {
     let mgr = crate::finetune::FineTuneManager::new();
     match mgr.get(&id).await {
-        Some(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Job not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(j) => Json(ApiEnvelope::ok(
+            json!({ "job": j }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Job not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3844,11 +6703,33 @@ async fn finetune_ingest(
     let mgr = crate::finetune::FineTuneManager::new();
     let example: crate::finetune::TrainingExample = match serde_json::from_value(payload) {
         Ok(e) => e,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid example: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid example: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.ingest_trace(example).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true, "count": mgr.trace_count().await }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true, "count": mgr.trace_count().await }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3858,7 +6739,11 @@ async fn finetune_export(
 ) -> impl IntoResponse {
     let mgr = crate::finetune::FineTuneManager::new();
     let jsonl = mgr.export_jsonl().await;
-    Json(ApiEnvelope::ok(json!({ "jsonl": jsonl }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "jsonl": jsonl }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3873,7 +6758,11 @@ async fn compliance_list(
     let mgr = crate::compliance::ComplianceManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let reports = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "reports": reports }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "reports": reports }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn compliance_generate(
@@ -3883,16 +6772,34 @@ async fn compliance_generate(
 ) -> impl IntoResponse {
     let mgr = crate::compliance::ComplianceManager::new();
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
-    let framework = match crate::compliance::Framework::from_str(payload["framework"].as_str().unwrap_or("")) {
-        Some(f) => f,
-        None => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: "Unknown framework".into(), details: None }, crate::models::new_id())).into_response(),
-    };
+    let framework =
+        match crate::compliance::Framework::from_str(payload["framework"].as_str().unwrap_or("")) {
+            Some(f) => f,
+            None => {
+                return Json(ApiEnvelope::<serde_json::Value>::err(
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::ValidationError,
+                        message: "Unknown framework".into(),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
+            }
+        };
     let evidence: HashMap<String, Vec<String>> = payload["evidence"]
         .as_object()
         .map(|o| {
             o.iter()
                 .map(|(k, v)| {
-                    let ev = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                    let ev = v
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     (k.clone(), ev)
                 })
                 .collect()
@@ -3932,7 +6839,11 @@ async fn compliance_frameworks(
         .iter()
         .map(|f| json!({ "id": f.as_str(), "controls": f.controls() }))
         .collect();
-    Json(ApiEnvelope::ok(json!({ "frameworks": list }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "frameworks": list }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -3947,7 +6858,11 @@ async fn threat_list(
     let mgr = crate::threat_intel::ThreatIntelManager::new();
     let min = params.get("min_severity").map(|s| s.as_str());
     let indicators = mgr.list(min).await;
-    Json(ApiEnvelope::ok(json!({ "indicators": indicators }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "indicators": indicators }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn threat_ingest(
@@ -3958,11 +6873,33 @@ async fn threat_ingest(
     let mgr = crate::threat_intel::ThreatIntelManager::new();
     let ind: crate::threat_intel::ThreatIndicator = match serde_json::from_value(payload) {
         Ok(i) => i,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid indicator: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid indicator: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.ingest(ind).await {
-        Ok(i) => Json(ApiEnvelope::ok(json!({ "indicator": i }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(i) => Json(ApiEnvelope::ok(
+            json!({ "indicator": i }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -3985,7 +6922,11 @@ async fn threat_match(
         })
         .unwrap_or_default();
     let matches = mgr.match_assets(assets).await;
-    Json(ApiEnvelope::ok(json!({ "matches": matches }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "matches": matches }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn threat_matches(
@@ -3994,7 +6935,11 @@ async fn threat_matches(
 ) -> impl IntoResponse {
     let mgr = crate::threat_intel::ThreatIntelManager::new();
     let matches = mgr.matches().await;
-    Json(ApiEnvelope::ok(json!({ "matches": matches }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "matches": matches }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn sbom_list(
@@ -4003,7 +6948,11 @@ async fn sbom_list(
 ) -> impl IntoResponse {
     let mgr = crate::threat_intel::SbomManager::new();
     let sboms = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "sboms": sboms }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "sboms": sboms }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn sbom_generate(
@@ -4015,11 +6964,27 @@ async fn sbom_generate(
     let project = payload["project"].as_str().unwrap_or("");
     let components: Vec<crate::threat_intel::SbomComponent> = payload["components"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match mgr.generate(project, components).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "sbom": s, "cyclonedx": crate::threat_intel::SbomManager::to_cyclonedx(&s) }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "sbom": s, "cyclonedx": crate::threat_intel::SbomManager::to_cyclonedx(&s) }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4030,8 +6995,20 @@ async fn sbom_get(
 ) -> impl IntoResponse {
     let mgr = crate::threat_intel::SbomManager::new();
     match mgr.get(&id).await {
-        Some(s) => Json(ApiEnvelope::ok(json!({ "sbom": s }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "SBOM not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(s) => Json(ApiEnvelope::ok(
+            json!({ "sbom": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "SBOM not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4051,10 +7028,20 @@ async fn cspm_evaluate(
     let resource_id = payload["resource_id"].as_str().unwrap_or("");
     let config: HashMap<String, String> = payload["config"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
-    let findings = mgr.evaluate(provider, account, resource_type, resource_id, &config).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    let findings = mgr
+        .evaluate(provider, account, resource_type, resource_id, &config)
+        .await;
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn cspm_findings(
@@ -4065,7 +7052,11 @@ async fn cspm_findings(
     let mgr = crate::cloud_security::CspmManager::new();
     let account = params.get("account").map(|s| s.as_str()).unwrap_or("");
     let findings = mgr.findings(account).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn cspm_summary(
@@ -4076,7 +7067,11 @@ async fn cspm_summary(
     let mgr = crate::cloud_security::CspmManager::new();
     let account = params.get("account").map(|s| s.as_str()).unwrap_or("");
     let (compliant, total, score) = mgr.summary(account).await;
-    Json(ApiEnvelope::ok(json!({ "compliant": compliant, "total": total, "score": score }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "compliant": compliant, "total": total, "score": score }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn container_scan_image(
@@ -4088,10 +7083,18 @@ async fn container_scan_image(
     let image = payload["image"].as_str().unwrap_or("");
     let config: HashMap<String, String> = payload["config"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     let findings = mgr.scan_image(image, &config).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn container_scan_k8s(
@@ -4103,10 +7106,18 @@ async fn container_scan_k8s(
     let manifest = payload["manifest"].as_str().unwrap_or("");
     let config: HashMap<String, String> = payload["config"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     let findings = mgr.scan_k8s(manifest, &config).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4123,7 +7134,11 @@ async fn secrets_scan(
     let file = payload["file"].as_str().unwrap_or("");
     let content = payload["content"].as_str().unwrap_or("");
     let findings = mgr.scan(repo, file, content).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn secrets_findings(
@@ -4134,7 +7149,11 @@ async fn secrets_findings(
     let mgr = crate::secrets::SecretsScanner::new();
     let status = params.get("status").map(|s| s.as_str());
     let findings = mgr.findings(status).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn secrets_rotate(
@@ -4146,8 +7165,20 @@ async fn secrets_rotate(
     let finding_id = payload["finding_id"].as_str().unwrap_or("");
     let requested_by = payload["requested_by"].as_str().unwrap_or("");
     match mgr.request_rotation(finding_id, requested_by).await {
-        Ok(j) => Json(ApiEnvelope::ok(json!({ "rotation": j }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(j) => Json(ApiEnvelope::ok(
+            json!({ "rotation": j }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4157,7 +7188,11 @@ async fn secrets_rotations(
 ) -> impl IntoResponse {
     let mgr = crate::secrets::SecretsScanner::new();
     let rotations = mgr.rotations().await;
-    Json(ApiEnvelope::ok(json!({ "rotations": rotations }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "rotations": rotations }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4180,7 +7215,11 @@ async fn incidents_list(
         _ => None,
     });
     let incidents = mgr.list(tenant_id, status).await;
-    Json(ApiEnvelope::ok(json!({ "incidents": incidents }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "incidents": incidents }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn incidents_create(
@@ -4198,11 +7237,33 @@ async fn incidents_create(
         _ => crate::incident::IncidentSeverity::Medium,
     };
     let description = payload["description"].as_str().unwrap_or("");
-    let assets: Vec<String> = payload["affected_assets"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let assets: Vec<String> = payload["affected_assets"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     let automated = payload["automated"].as_bool().unwrap_or(false);
-    match mgr.create(tenant_id, title, severity, description, assets, automated).await {
-        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .create(tenant_id, title, severity, description, assets, automated)
+        .await
+    {
+        Ok(i) => Json(ApiEnvelope::ok(
+            json!({ "incident": i }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4213,8 +7274,20 @@ async fn incidents_get(
 ) -> impl IntoResponse {
     let mgr = crate::incident::IncidentManager::new();
     match mgr.get(&id).await {
-        Some(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Incident not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(i) => Json(ApiEnvelope::ok(
+            json!({ "incident": i }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Incident not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4236,8 +7309,20 @@ async fn incidents_transition(
     let actor = payload["actor"].as_str().unwrap_or("user");
     let detail = payload["detail"].as_str().unwrap_or("");
     match mgr.transition(&id, status, actor, detail).await {
-        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(i) => Json(ApiEnvelope::ok(
+            json!({ "incident": i }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4248,8 +7333,20 @@ async fn incidents_auto_contain(
 ) -> impl IntoResponse {
     let mgr = crate::incident::IncidentManager::new();
     match mgr.auto_contain(&id).await {
-        Ok(i) => Json(ApiEnvelope::ok(json!({ "incident": i }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(i) => Json(ApiEnvelope::ok(
+            json!({ "incident": i }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4260,14 +7357,33 @@ async fn purple_share(
 ) -> impl IntoResponse {
     let mgr = crate::incident::PurpleTeam::new();
     let exercise_id = payload["exercise_id"].as_str().unwrap_or("");
-    let side = if payload["side"].as_str().unwrap_or("red") == "blue" { crate::incident::TeamSide::Blue } else { crate::incident::TeamSide::Red };
+    let side = if payload["side"].as_str().unwrap_or("red") == "blue" {
+        crate::incident::TeamSide::Blue
+    } else {
+        crate::incident::TeamSide::Red
+    };
     let author = payload["author"].as_str().unwrap_or("");
     let title = payload["title"].as_str().unwrap_or("");
     let detail = payload["detail"].as_str().unwrap_or("");
     let technique = payload["mitre_technique"].as_str();
-    match mgr.share(exercise_id, side, author, title, detail, technique).await {
-        Ok(f) => Json(ApiEnvelope::ok(json!({ "finding": f }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .share(exercise_id, side, author, title, detail, technique)
+        .await
+    {
+        Ok(f) => Json(ApiEnvelope::ok(
+            json!({ "finding": f }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4278,9 +7394,21 @@ async fn purple_list(
 ) -> impl IntoResponse {
     let mgr = crate::incident::PurpleTeam::new();
     let exercise_id = params.get("exercise_id").map(|s| s.as_str()).unwrap_or("");
-    let side = params.get("side").and_then(|s| if s == "blue" { Some(crate::incident::TeamSide::Blue) } else if s == "red" { Some(crate::incident::TeamSide::Red) } else { None });
+    let side = params.get("side").and_then(|s| {
+        if s == "blue" {
+            Some(crate::incident::TeamSide::Blue)
+        } else if s == "red" {
+            Some(crate::incident::TeamSide::Red)
+        } else {
+            None
+        }
+    });
     let findings = mgr.list(exercise_id, side).await;
-    Json(ApiEnvelope::ok(json!({ "findings": findings }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "findings": findings }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn purple_ack(
@@ -4290,8 +7418,20 @@ async fn purple_ack(
 ) -> impl IntoResponse {
     let mgr = crate::incident::PurpleTeam::new();
     match mgr.acknowledge(&id).await {
-        Ok(f) => Json(ApiEnvelope::ok(json!({ "finding": f }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(f) => Json(ApiEnvelope::ok(
+            json!({ "finding": f }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4306,9 +7446,16 @@ async fn asm_list(
 ) -> impl IntoResponse {
     let mgr = crate::attack_surface::AsmManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
-    let shadow_only = params.get("shadow_only").map(|v| v == "true" || v == "1").unwrap_or(false);
+    let shadow_only = params
+        .get("shadow_only")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
     let assets = mgr.list(tenant_id, shadow_only).await;
-    Json(ApiEnvelope::ok(json!({ "assets": assets }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "assets": assets }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn asm_upsert(
@@ -4319,11 +7466,33 @@ async fn asm_upsert(
     let mgr = crate::attack_surface::AsmManager::new();
     let asset: crate::attack_surface::ExternalAsset = match serde_json::from_value(payload) {
         Ok(a) => a,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid asset: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid asset: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.upsert(asset).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "asset": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "asset": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4335,7 +7504,11 @@ async fn asm_summary(
     let mgr = crate::attack_surface::AsmManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let summary = mgr.summary(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "summary": summary }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn pentest_list(
@@ -4346,7 +7519,11 @@ async fn pentest_list(
     let mgr = crate::attack_surface::ContinuousPentest::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let runs = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "runs": runs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "runs": runs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn pentest_start(
@@ -4356,11 +7533,30 @@ async fn pentest_start(
 ) -> impl IntoResponse {
     let mgr = crate::attack_surface::ContinuousPentest::new();
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
-    let scope: Vec<String> = payload["target_scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let scope: Vec<String> = payload["target_scope"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     let schedule = payload["schedule"].as_str().unwrap_or("0 2 * * *");
     match mgr.start(tenant_id, scope, schedule).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "run": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4371,8 +7567,20 @@ async fn pentest_get(
 ) -> impl IntoResponse {
     let mgr = crate::attack_surface::ContinuousPentest::new();
     match mgr.get(&id).await {
-        Some(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Run not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(r) => Json(ApiEnvelope::ok(
+            json!({ "run": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Run not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4385,8 +7593,20 @@ async fn pentest_advance(
     let mgr = crate::attack_surface::ContinuousPentest::new();
     let findings = payload["findings"].as_u64().unwrap_or(0) as usize;
     match mgr.advance(&id, findings).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "run": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "run": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4401,11 +7621,27 @@ async fn exploit_verify(
     let target = payload["target"].as_str().unwrap_or("");
     let indicators: HashMap<String, String> = payload["indicators"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     match mgr.verify(tenant_id, cve, target, &indicators).await {
-        Ok(v) => Json(ApiEnvelope::ok(json!({ "verification": v }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(v) => Json(ApiEnvelope::ok(
+            json!({ "verification": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4417,7 +7653,11 @@ async fn exploit_list(
     let mgr = crate::attack_surface::ExploitVerifier::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let verifications = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "verifications": verifications }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "verifications": verifications }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4432,7 +7672,11 @@ async fn prompt_revisions(
     let lab = crate::prompt_lab::PromptLab::new();
     let prompt_id = params.get("prompt_id").map(|s| s.as_str()).unwrap_or("");
     let revisions = lab.revisions(prompt_id).await;
-    Json(ApiEnvelope::ok(json!({ "revisions": revisions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "revisions": revisions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn prompt_commit(
@@ -4446,8 +7690,20 @@ async fn prompt_commit(
     let model = payload["model"].as_str();
     let note = payload["note"].as_str().unwrap_or("");
     match lab.commit(prompt_id, template, model, note).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "revision": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "revision": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4461,9 +7717,24 @@ async fn prompt_experiment(
     let revision_a = payload["revision_a"].as_str().unwrap_or("");
     let revision_b = payload["revision_b"].as_str().unwrap_or("");
     let split = payload["split"].as_f64().unwrap_or(0.5) as f32;
-    match lab.create_experiment(experiment_id, revision_a, revision_b, split).await {
-        Ok(v) => Json(ApiEnvelope::ok(json!({ "variants": v }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match lab
+        .create_experiment(experiment_id, revision_a, revision_b, split)
+        .await
+    {
+        Ok(v) => Json(ApiEnvelope::ok(
+            json!({ "variants": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4473,11 +7744,29 @@ async fn prompt_pick(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let lab = crate::prompt_lab::PromptLab::new();
-    let experiment_id = params.get("experiment_id").map(|s| s.as_str()).unwrap_or("");
-    let roll = params.get("roll").and_then(|s| s.parse().ok()).unwrap_or(0.5);
+    let experiment_id = params
+        .get("experiment_id")
+        .map(|s| s.as_str())
+        .unwrap_or("");
+    let roll = params
+        .get("roll")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.5);
     match lab.pick(experiment_id, roll).await {
-        Some(v) => Json(ApiEnvelope::ok(json!({ "variant": v }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No variants".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(v) => Json(ApiEnvelope::ok(
+            json!({ "variant": v }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No variants".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4490,8 +7779,20 @@ async fn prompt_quality(
     let variant_id = payload["variant_id"].as_str().unwrap_or("");
     let quality = payload["quality"].as_f64().unwrap_or(0.0) as f32;
     match lab.record_quality(variant_id, quality).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4501,9 +7802,16 @@ async fn prompt_results(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let lab = crate::prompt_lab::PromptLab::new();
-    let experiment_id = params.get("experiment_id").map(|s| s.as_str()).unwrap_or("");
+    let experiment_id = params
+        .get("experiment_id")
+        .map(|s| s.as_str())
+        .unwrap_or("");
     let result = lab.results(experiment_id).await;
-    Json(ApiEnvelope::ok(json!({ "result": result }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "result": result }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn prompt_validate(
@@ -4511,13 +7819,28 @@ async fn prompt_validate(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
     Json(payload): Json<serde_json::Value>,
 ) -> impl IntoResponse {
-    let schema: crate::prompt_lab::JsonSchema = match serde_json::from_value(payload["schema"].clone()) {
-        Ok(s) => s,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid schema: {}", e), details: None }, crate::models::new_id())).into_response(),
-    };
+    let schema: crate::prompt_lab::JsonSchema =
+        match serde_json::from_value(payload["schema"].clone()) {
+            Ok(s) => s,
+            Err(e) => {
+                return Json(ApiEnvelope::<serde_json::Value>::err(
+                    crate::error::ApiErrorBody {
+                        code: crate::error::ErrorCode::ValidationError,
+                        message: format!("Invalid schema: {}", e),
+                        details: None,
+                    },
+                    crate::models::new_id(),
+                ))
+                .into_response()
+            }
+        };
     let value = &payload["value"];
     let errors = crate::prompt_lab::validate(&schema, value);
-    Json(ApiEnvelope::ok(json!({ "valid": errors.is_empty(), "errors": errors }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "valid": errors.is_empty(), "errors": errors }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn prompt_mock(
@@ -4528,7 +7851,11 @@ async fn prompt_mock(
     let provider = crate::prompt_lab::MockProvider::new();
     let input = payload["input"].as_str().unwrap_or("");
     let resp = provider.complete(input);
-    Json(ApiEnvelope::ok(json!({ "response": resp }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "response": resp }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4544,11 +7871,27 @@ async fn codegen_index(
     let repo = payload["repo"].as_str().unwrap_or("");
     let files: Vec<crate::codegen::RepoFile> = payload["files"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match engine.index_repo(repo, files).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "context": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "context": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4562,8 +7905,20 @@ async fn codegen_generate(
     let language = payload["language"].as_str().unwrap_or("");
     let context_id = payload["context_id"].as_str();
     match engine.generate(description, language, context_id).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "result": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4576,11 +7931,27 @@ async fn codegen_docs(
     let repo = payload["repo"].as_str().unwrap_or("");
     let symbols: Vec<crate::codegen::DocEntry> = payload["symbols"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match engine.generate_docs(repo, symbols).await {
-        Ok(d) => Json(ApiEnvelope::ok(json!({ "docs": d }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(d) => Json(ApiEnvelope::ok(
+            json!({ "docs": d }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4590,7 +7961,11 @@ async fn codegen_contexts(
 ) -> impl IntoResponse {
     let engine = crate::codegen::CodeGenEngine::new(&state.config);
     let contexts = engine.list_contexts().await;
-    Json(ApiEnvelope::ok(json!({ "contexts": contexts }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "contexts": contexts }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4605,11 +7980,33 @@ async fn profiling_record(
     let profiler = crate::profiling::Profiler::new();
     let sample: crate::profiling::ProfileSample = match serde_json::from_value(payload) {
         Ok(s) => s,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid sample: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid sample: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match profiler.record(sample).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4621,7 +8018,11 @@ async fn profiling_report(
     let profiler = crate::profiling::Profiler::new();
     let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
     let report = profiler.report(run_id).await;
-    Json(ApiEnvelope::ok(json!({ "report": report }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "report": report }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn debug_breakpoints(
@@ -4632,7 +8033,11 @@ async fn debug_breakpoints(
     let dbg = crate::profiling::Debugger::new();
     let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
     let bps = dbg.breakpoints(run_id).await;
-    Json(ApiEnvelope::ok(json!({ "breakpoints": bps }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "breakpoints": bps }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn debug_set_breakpoint(
@@ -4645,8 +8050,20 @@ async fn debug_set_breakpoint(
     let location = payload["location"].as_str().unwrap_or("");
     let condition = payload["condition"].as_str();
     match dbg.set_breakpoint(run_id, location, condition).await {
-        Ok(b) => Json(ApiEnvelope::ok(json!({ "breakpoint": b }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(b) => Json(ApiEnvelope::ok(
+            json!({ "breakpoint": b }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4659,12 +8076,35 @@ async fn debug_capture(
     let breakpoint_id = payload["breakpoint_id"].as_str().unwrap_or("");
     let variables: HashMap<String, String> = payload["variables"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
-    let call_stack: Vec<String> = payload["call_stack"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let call_stack: Vec<String> = payload["call_stack"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     match dbg.capture(breakpoint_id, variables, call_stack).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "snapshot": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "snapshot": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4676,7 +8116,11 @@ async fn debug_snapshots(
     let dbg = crate::profiling::Debugger::new();
     let run_id = params.get("run_id").map(|s| s.as_str()).unwrap_or("");
     let snaps = dbg.snapshots(run_id).await;
-    Json(ApiEnvelope::ok(json!({ "snapshots": snaps }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "snapshots": snaps }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn deps_set_manifest(
@@ -4688,11 +8132,27 @@ async fn deps_set_manifest(
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     let deps: Vec<crate::profiling::Dependency> = payload["dependencies"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match dm.set_manifest(agent_id, deps).await {
-        Ok(()) => Json(ApiEnvelope::ok(json!({ "success": true }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(()) => Json(ApiEnvelope::ok(
+            json!({ "success": true }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4705,7 +8165,11 @@ async fn deps_resolve(
     let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
     let res = dm.resolve(agent_id).await;
     let install = crate::profiling::DependencyManager::install_command(&res.resolved);
-    Json(ApiEnvelope::ok(json!({ "resolution": res, "install_command": install }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "resolution": res, "install_command": install }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4720,11 +8184,27 @@ async fn multimodal_process(
     let proc = crate::multimodal::MultiModalProcessor::new();
     let parts: Vec<crate::multimodal::ContentPart> = payload["parts"]
         .as_array()
-        .map(|arr| arr.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
         .unwrap_or_default();
     match proc.process(parts).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "result": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4736,7 +8216,11 @@ async fn workspaces_list(
     let mgr = crate::multimodal::WorkspaceManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let workspaces = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "workspaces": workspaces }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "workspaces": workspaces }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn workspaces_create(
@@ -4755,9 +8239,24 @@ async fn workspaces_create(
         "allow_listed" => crate::multimodal::NetworkPolicy::AllowListed,
         _ => crate::multimodal::NetworkPolicy::DenyAll,
     };
-    match mgr.create(agent_id, tenant_id, cpu, mem, disk, policy).await {
-        Ok(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .create(agent_id, tenant_id, cpu, mem, disk, policy)
+        .await
+    {
+        Ok(w) => Json(ApiEnvelope::ok(
+            json!({ "workspace": w }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4768,8 +8267,20 @@ async fn workspaces_get(
 ) -> impl IntoResponse {
     let mgr = crate::multimodal::WorkspaceManager::new();
     match mgr.get(&id).await {
-        Some(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Workspace not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(w) => Json(ApiEnvelope::ok(
+            json!({ "workspace": w }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Workspace not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4780,7 +8291,11 @@ async fn workspaces_destroy(
 ) -> impl IntoResponse {
     let mgr = crate::multimodal::WorkspaceManager::new();
     let removed = mgr.destroy(&id).await;
-    Json(ApiEnvelope::ok(json!({ "removed": removed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "removed": removed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn workspaces_allow_host(
@@ -4792,8 +8307,20 @@ async fn workspaces_allow_host(
     let mgr = crate::multimodal::WorkspaceManager::new();
     let host = payload["host"].as_str().unwrap_or("");
     match mgr.allow_host(&id, host).await {
-        Ok(w) => Json(ApiEnvelope::ok(json!({ "workspace": w }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(w) => Json(ApiEnvelope::ok(
+            json!({ "workspace": w }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4806,7 +8333,11 @@ async fn workspaces_host_allowed(
     let mgr = crate::multimodal::WorkspaceManager::new();
     let host = params.get("host").map(|s| s.as_str()).unwrap_or("");
     let allowed = mgr.is_host_allowed(&id, host).await;
-    Json(ApiEnvelope::ok(json!({ "allowed": allowed }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "allowed": allowed }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -4819,7 +8350,11 @@ async fn residency_list(
 ) -> impl IntoResponse {
     let mgr = crate::enterprise_v2::ResidencyManager::new();
     let policies = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "policies": policies }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "policies": policies }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn residency_set(
@@ -4830,11 +8365,33 @@ async fn residency_set(
     let mgr = crate::enterprise_v2::ResidencyManager::new();
     let policy: crate::enterprise_v2::ResidencyPolicy = match serde_json::from_value(payload) {
         Ok(p) => p,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid policy: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid policy: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.set(policy).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "policy": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "policy": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4846,8 +8403,20 @@ async fn sla_get(
     let mgr = crate::enterprise_v2::SlaManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     match mgr.get(tenant_id).await {
-        Some(a) => Json(ApiEnvelope::ok(json!({ "agreement": a }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No SLA agreement".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(a) => Json(ApiEnvelope::ok(
+            json!({ "agreement": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No SLA agreement".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4865,8 +8434,20 @@ async fn sla_create(
     };
     let fee = payload["monthly_fee_usd"].as_f64().unwrap_or(0.0);
     match mgr.create(tenant_id, tier, fee).await {
-        Ok(a) => Json(ApiEnvelope::ok(json!({ "agreement": a }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(a) => Json(ApiEnvelope::ok(
+            json!({ "agreement": a }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4879,7 +8460,11 @@ async fn dedicated_list(
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let runners = mgr.list(tenant_id).await;
     let slots = mgr.total_slots(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "runners": runners, "total_slots": slots }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "runners": runners, "total_slots": slots }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn dedicated_provision(
@@ -4890,12 +8475,29 @@ async fn dedicated_provision(
     let mgr = crate::enterprise_v2::DedicatedInfra::new();
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let name = payload["name"].as_str().unwrap_or("");
-    let region = crate::enterprise_v2::Region::from_str(payload["region"].as_str().unwrap_or("us-east-1")).unwrap_or(crate::enterprise_v2::Region::UsEast);
+    let region =
+        crate::enterprise_v2::Region::from_str(payload["region"].as_str().unwrap_or("us-east-1"))
+            .unwrap_or(crate::enterprise_v2::Region::UsEast);
     let instance_type = payload["instance_type"].as_str().unwrap_or("c5.xlarge");
     let slots = payload["agent_slots"].as_u64().unwrap_or(10) as u32;
-    match mgr.provision(tenant_id, name, region, instance_type, slots).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "runner": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .provision(tenant_id, name, region, instance_type, slots)
+        .await
+    {
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "runner": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4907,7 +8509,11 @@ async fn custom_models_list(
     let mgr = crate::enterprise_v2::CustomModelManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let models = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "models": models }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "models": models }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn custom_model_deploy(
@@ -4921,8 +8527,20 @@ async fn custom_model_deploy(
     let base_model = payload["base_model"].as_str().unwrap_or("");
     let vpc_id = payload["vpc_id"].as_str();
     match mgr.deploy(tenant_id, name, base_model, vpc_id).await {
-        Ok(m) => Json(ApiEnvelope::ok(json!({ "model": m }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(m) => Json(ApiEnvelope::ok(
+            json!({ "model": m }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4934,8 +8552,20 @@ async fn white_label_get(
     let mgr = crate::enterprise_v2::WhiteLabelManager::new();
     let partner_id = params.get("partner_id").map(|s| s.as_str()).unwrap_or("");
     match mgr.get(partner_id).await {
-        Some(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No white-label config".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(c) => Json(ApiEnvelope::ok(
+            json!({ "config": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No white-label config".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4947,11 +8577,33 @@ async fn white_label_configure(
     let mgr = crate::enterprise_v2::WhiteLabelManager::new();
     let cfg: crate::enterprise_v2::WhiteLabelConfig = match serde_json::from_value(payload) {
         Ok(c) => c,
-        Err(e) => return Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: format!("Invalid config: {}", e), details: None }, crate::models::new_id())).into_response(),
+        Err(e) => {
+            return Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::ValidationError,
+                    message: format!("Invalid config: {}", e),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response()
+        }
     };
     match mgr.configure(cfg).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "config": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -4963,7 +8615,11 @@ async fn procurement_list(
     let lib = crate::enterprise_v2::ProcurementLibrary::new();
     let framework = params.get("framework").map(|s| s.as_str());
     let answers = lib.list(framework);
-    Json(ApiEnvelope::ok(json!({ "answers": answers }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "answers": answers }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn contracts_list(
@@ -4974,7 +8630,11 @@ async fn contracts_list(
     let mgr = crate::enterprise_v2::ContractManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let contracts = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "contracts": contracts }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "contracts": contracts }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn contract_create(
@@ -4989,8 +8649,20 @@ async fn contract_create(
     let terms = payload["payment_terms"].as_str().unwrap_or("net30");
     let po = payload["po_number"].as_str();
     match mgr.create(tenant_id, contract_type, total, terms, po).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "contract": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "contract": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5001,8 +8673,20 @@ async fn contract_activate(
 ) -> impl IntoResponse {
     let mgr = crate::enterprise_v2::ContractManager::new();
     match mgr.activate(&id).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "contract": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "contract": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5014,8 +8698,20 @@ async fn health_get(
     let mgr = crate::enterprise_v2::CustomerSuccess::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     match mgr.get(tenant_id).await {
-        Some(h) => Json(ApiEnvelope::ok(json!({ "health": h }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No health score".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(h) => Json(ApiEnvelope::ok(
+            json!({ "health": h }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No health score".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5030,7 +8726,11 @@ async fn health_compute(
     let engagement = payload["engagement_score"].as_f64().unwrap_or(0.0) as f32;
     let support = payload["support_score"].as_f64().unwrap_or(0.0) as f32;
     let h = mgr.compute(tenant_id, usage, engagement, support).await;
-    Json(ApiEnvelope::ok(json!({ "health": h }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "health": h }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn partners_list(
@@ -5039,7 +8739,11 @@ async fn partners_list(
 ) -> impl IntoResponse {
     let mgr = crate::enterprise_v2::PartnerProgram::new();
     let partners = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "partners": partners }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "partners": partners }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn partner_enroll(
@@ -5052,8 +8756,20 @@ async fn partner_enroll(
     let partner_type = payload["partner_type"].as_str().unwrap_or("reseller");
     let margin = payload["margin_pct"].as_f64().unwrap_or(20.0) as f32;
     match mgr.enroll(name, partner_type, margin).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "partner": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "partner": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5065,7 +8781,11 @@ async fn onboarding_list(
     let mgr = crate::enterprise_v2::OnboardingManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let engagements = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "engagements": engagements }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "engagements": engagements }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn onboarding_schedule(
@@ -5078,8 +8798,20 @@ async fn onboarding_schedule(
     let engagement_type = payload["type"].as_str().unwrap_or("white_glove");
     let fee = payload["fee_usd"].as_f64().unwrap_or(0.0);
     match mgr.schedule(tenant_id, engagement_type, fee).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "engagement": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "engagement": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5093,7 +8825,11 @@ async fn pools_list(
 ) -> impl IntoResponse {
     let mgr = crate::infra::AutoScaler::new();
     let pools = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "pools": pools }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "pools": pools }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn pool_register(
@@ -5107,8 +8843,20 @@ async fn pool_register(
     let max = payload["max_workers"].as_u64().unwrap_or(10) as u32;
     let target = payload["target_queue_per_worker"].as_u64().unwrap_or(5);
     match mgr.register(name, min, max, target).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "pool": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "pool": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5121,8 +8869,20 @@ async fn pool_scale(
     let pool_id = payload["pool_id"].as_str().unwrap_or("");
     let queue_depth = payload["queue_depth"].as_u64().unwrap_or(0);
     match mgr.scale(pool_id, queue_depth).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "pool": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "pool": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5132,7 +8892,11 @@ async fn regions_list(
 ) -> impl IntoResponse {
     let mgr = crate::infra::MultiRegion::new();
     let regions = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "regions": regions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "regions": regions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn region_register(
@@ -5143,7 +8907,11 @@ async fn region_register(
     let mgr = crate::infra::MultiRegion::new();
     let region = payload["region"].as_str().unwrap_or("");
     let status = mgr.register(region).await;
-    Json(ApiEnvelope::ok(json!({ "region": status }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "region": status }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn region_update(
@@ -5157,8 +8925,20 @@ async fn region_update(
     let latency = payload["latency_ms"].as_u64().unwrap_or(0);
     let load = payload["load_pct"].as_f64().unwrap_or(0.0) as f32;
     match mgr.update(region, healthy, latency, load).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "region": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "region": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5168,7 +8948,11 @@ async fn regions_rebalance(
 ) -> impl IntoResponse {
     let mgr = crate::infra::MultiRegion::new();
     let regions = mgr.rebalance().await;
-    Json(ApiEnvelope::ok(json!({ "regions": regions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "regions": regions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn router_route(
@@ -5177,10 +8961,25 @@ async fn router_route(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let router = crate::infra::SmartRouter::new(&state.config);
-    let min_quality = params.get("min_quality").and_then(|s| s.parse().ok()).unwrap_or(0.8);
+    let min_quality = params
+        .get("min_quality")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0.8);
     match router.route(min_quality) {
-        Some(c) => Json(ApiEnvelope::ok(json!({ "candidate": c }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "No candidate meets quality bar".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(c) => Json(ApiEnvelope::ok(
+            json!({ "candidate": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "No candidate meets quality bar".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5195,8 +8994,20 @@ async fn queue_enqueue(
     let priority = payload["priority"].as_u64().unwrap_or(1) as u8;
     let job_payload = payload["payload"].clone();
     match q.enqueue(tenant_id, agent_id, priority, job_payload).await {
-        Ok(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(j) => Json(ApiEnvelope::ok(
+            json!({ "job": j }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5206,8 +9017,20 @@ async fn queue_dequeue(
 ) -> impl IntoResponse {
     let q = crate::infra::PriorityQueue::new();
     match q.dequeue().await {
-        Some(j) => Json(ApiEnvelope::ok(json!({ "job": j }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Queue empty".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(j) => Json(ApiEnvelope::ok(
+            json!({ "job": j }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Queue empty".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5217,7 +9040,11 @@ async fn queue_depth(
 ) -> impl IntoResponse {
     let q = crate::infra::PriorityQueue::new();
     let depth = q.depth().await;
-    Json(ApiEnvelope::ok(json!({ "depth": depth }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "depth": depth }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn dr_snapshots(
@@ -5228,7 +9055,11 @@ async fn dr_snapshots(
     let dr = crate::infra::DisasterRecovery::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let snapshots = dr.list_snapshots(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "snapshots": snapshots }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "snapshots": snapshots }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn dr_snapshot(
@@ -5242,8 +9073,20 @@ async fn dr_snapshot(
     let size = payload["size_bytes"].as_u64().unwrap_or(0);
     let region = payload["region"].as_str().unwrap_or("us-east-1");
     match dr.snapshot(tenant_id, kind, size, region).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "snapshot": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "snapshot": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5256,9 +9099,15 @@ async fn dr_objectives(
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let rpo = payload["rpo_minutes"].as_u64().unwrap_or(60) as u32;
     let rto = payload["rto_minutes"].as_u64().unwrap_or(240) as u32;
-    let cross = payload["cross_region_replication"].as_bool().unwrap_or(false);
+    let cross = payload["cross_region_replication"]
+        .as_bool()
+        .unwrap_or(false);
     let rp = dr.set_objectives(tenant_id, rpo, rto, cross).await;
-    Json(ApiEnvelope::ok(json!({ "objectives": rp }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "objectives": rp }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn hpa_list(
@@ -5267,7 +9116,11 @@ async fn hpa_list(
 ) -> impl IntoResponse {
     let mgr = crate::infra::HpaManager::new();
     let configs = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "configs": configs }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "configs": configs }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn hpa_register(
@@ -5282,8 +9135,20 @@ async fn hpa_register(
     let target = payload["target_cpu_pct"].as_u64().unwrap_or(70) as u32;
     let scale_zero = payload["scale_to_zero"].as_bool().unwrap_or(false);
     match mgr.register(deployment, min, max, target, scale_zero).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "config": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5296,8 +9161,20 @@ async fn hpa_compute(
     let deployment = payload["deployment"].as_str().unwrap_or("");
     let cpu = payload["cpu_pct"].as_u64().unwrap_or(0) as u32;
     match mgr.compute(deployment, cpu).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "config": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "config": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5311,7 +9188,11 @@ async fn ecosystem_list(
 ) -> impl IntoResponse {
     let e = crate::ecosystem::Ecosystem::new();
     let channels = e.list().await;
-    Json(ApiEnvelope::ok(json!({ "channels": channels }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "channels": channels }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn ecosystem_get(
@@ -5321,8 +9202,20 @@ async fn ecosystem_get(
 ) -> impl IntoResponse {
     let e = crate::ecosystem::Ecosystem::new();
     match e.get(&channel).await {
-        Some(c) => Json(ApiEnvelope::ok(json!({ "channel": c }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Channel not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(c) => Json(ApiEnvelope::ok(
+            json!({ "channel": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Channel not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5333,8 +9226,20 @@ async fn ecosystem_publish(
 ) -> impl IntoResponse {
     let e = crate::ecosystem::Ecosystem::new();
     match e.publish(&channel).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "channel": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "channel": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5344,10 +9249,20 @@ async fn ecosystem_terraform(
     Query(params): Query<HashMap<String, String>>,
 ) -> impl IntoResponse {
     let e = crate::ecosystem::Ecosystem::new();
-    let api_key = params.get("api_key").map(|s| s.as_str()).unwrap_or("YOUR_API_KEY");
-    let region = params.get("region").map(|s| s.as_str()).unwrap_or("us-east-1");
+    let api_key = params
+        .get("api_key")
+        .map(|s| s.as_str())
+        .unwrap_or("YOUR_API_KEY");
+    let region = params
+        .get("region")
+        .map(|s| s.as_str())
+        .unwrap_or("us-east-1");
     let snippet = e.terraform_snippet(api_key, region);
-    Json(ApiEnvelope::ok(json!({ "snippet": snippet }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "snippet": snippet }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 // ============================================================
@@ -5362,7 +9277,11 @@ async fn redteam_list(
     let mgr = crate::redteam::RedTeamManager::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let exercises = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "exercises": exercises }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "exercises": exercises }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn redteam_start(
@@ -5373,10 +9292,29 @@ async fn redteam_start(
     let mgr = crate::redteam::RedTeamManager::new();
     let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
     let name = payload["name"].as_str().unwrap_or("");
-    let scope: Vec<String> = payload["scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let scope: Vec<String> = payload["scope"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     match mgr.start(tenant_id, name, scope).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "exercise": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5387,8 +9325,20 @@ async fn redteam_get(
 ) -> impl IntoResponse {
     let mgr = crate::redteam::RedTeamManager::new();
     match mgr.get(&id).await {
-        Some(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Exercise not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(e) => Json(ApiEnvelope::ok(
+            json!({ "exercise": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Exercise not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5402,8 +9352,20 @@ async fn redteam_advance(
     let finding = payload["finding"].as_str().map(String::from);
     let technique = payload["technique"].as_str().map(String::from);
     match mgr.advance(&id, finding, technique).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "exercise": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5418,8 +9380,20 @@ async fn waf_test(
     let count = payload["payload_count"].as_u64().unwrap_or(0) as u32;
     let blocked = payload["blocked_count"].as_u64().unwrap_or(0) as u32;
     match mgr.test(target, attack_type, count, blocked).await {
-        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(r) => Json(ApiEnvelope::ok(
+            json!({ "result": r }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5429,7 +9403,11 @@ async fn waf_results(
 ) -> impl IntoResponse {
     let mgr = crate::redteam::WafTester::new();
     let results = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "results": results }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "results": results }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn social_list(
@@ -5440,7 +9418,11 @@ async fn social_list(
     let mgr = crate::redteam::SocialEngagement::new();
     let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
     let campaigns = mgr.list(tenant_id).await;
-    Json(ApiEnvelope::ok(json!({ "campaigns": campaigns }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "campaigns": campaigns }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn social_create(
@@ -5454,8 +9436,20 @@ async fn social_create(
     let template = payload["template"].as_str().unwrap_or("");
     let target_count = payload["target_count"].as_u64().unwrap_or(0) as u32;
     match mgr.create(tenant_id, name, template, target_count).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "campaign": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "campaign": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5470,8 +9464,20 @@ async fn social_record(
     let clicks = payload["clicks"].as_u64().unwrap_or(0) as u32;
     let creds = payload["credentials"].as_u64().unwrap_or(0) as u32;
     match mgr.record(&id, sent, clicks, creds).await {
-        Ok(c) => Json(ApiEnvelope::ok(json!({ "campaign": c }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(c) => Json(ApiEnvelope::ok(
+            json!({ "campaign": c }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5487,7 +9493,11 @@ async fn deployments_list(
     let mgr = crate::devmode::DeploymentManager::new();
     let env = params.get("environment").map(|s| s.as_str());
     let deployments = mgr.list(env).await;
-    Json(ApiEnvelope::ok(json!({ "deployments": deployments }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "deployments": deployments }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn deployment_deploy(
@@ -5500,9 +9510,24 @@ async fn deployment_deploy(
     let template_id = payload["template_id"].as_str();
     let environment = payload["environment"].as_str().unwrap_or("dev");
     let deployed_by = payload["deployed_by"].as_str().unwrap_or("");
-    match mgr.deploy(agent_id, template_id, environment, deployed_by).await {
-        Ok(d) => Json(ApiEnvelope::ok(json!({ "deployment": d }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .deploy(agent_id, template_id, environment, deployed_by)
+        .await
+    {
+        Ok(d) => Json(ApiEnvelope::ok(
+            json!({ "deployment": d }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5515,8 +9540,20 @@ async fn deployment_live(
     let mgr = crate::devmode::DeploymentManager::new();
     let endpoint = payload["endpoint"].as_str().unwrap_or("");
     match mgr.mark_live(&id, endpoint).await {
-        Ok(d) => Json(ApiEnvelope::ok(json!({ "deployment": d }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(d) => Json(ApiEnvelope::ok(
+            json!({ "deployment": d }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5526,7 +9563,11 @@ async fn dev_sessions(
 ) -> impl IntoResponse {
     let mgr = crate::devmode::LocalDev::new();
     let sessions = mgr.list().await;
-    Json(ApiEnvelope::ok(json!({ "sessions": sessions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "sessions": sessions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn dev_start(
@@ -5539,8 +9580,20 @@ async fn dev_start(
     let hot_reload = payload["hot_reload"].as_bool().unwrap_or(true);
     let mock_provider = payload["mock_provider"].as_bool().unwrap_or(false);
     match mgr.start(agent_id, hot_reload, mock_provider).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "session": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5551,7 +9604,11 @@ async fn dev_stop(
 ) -> impl IntoResponse {
     let mgr = crate::devmode::LocalDev::new();
     let stopped = mgr.stop(&id).await;
-    Json(ApiEnvelope::ok(json!({ "stopped": stopped }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "stopped": stopped }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn analytics_track(
@@ -5564,14 +9621,33 @@ async fn analytics_track(
     let event_type = payload["event_type"].as_str().unwrap_or("");
     let properties: HashMap<String, String> = payload["properties"]
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     let tokens = payload["tokens"].as_u64().unwrap_or(0);
     let cost = payload["cost_usd"].as_f64().unwrap_or(0.0);
     let latency = payload["latency_ms"].as_u64().unwrap_or(0);
-    match mgr.track(agent_id, event_type, properties, tokens, cost, latency).await {
-        Ok(e) => Json(ApiEnvelope::ok(json!({ "event": e }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .track(agent_id, event_type, properties, tokens, cost, latency)
+        .await
+    {
+        Ok(e) => Json(ApiEnvelope::ok(
+            json!({ "event": e }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5583,7 +9659,11 @@ async fn analytics_summary(
     let mgr = crate::devmode::Analytics::new();
     let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
     let summary = mgr.summary(agent_id).await;
-    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "summary": summary }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn collab_open(
@@ -5595,8 +9675,20 @@ async fn collab_open(
     let agent_id = payload["agent_id"].as_str().unwrap_or("");
     let user_id = payload["user_id"].as_str().unwrap_or("");
     match mgr.open(agent_id, user_id).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "session": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5609,8 +9701,20 @@ async fn collab_join(
     let mgr = crate::devmode::CollabEditor::new();
     let user_id = payload["user_id"].as_str().unwrap_or("");
     match mgr.join(&id, user_id).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "session": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5626,8 +9730,20 @@ async fn collab_apply(
     let position = payload["position"].as_u64().unwrap_or(0) as usize;
     let content = payload["content"].as_str().unwrap_or("");
     match mgr.apply(&id, author, op_type, position, content).await {
-        Ok(op) => Json(ApiEnvelope::ok(json!({ "operation": op }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(op) => Json(ApiEnvelope::ok(
+            json!({ "operation": op }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5638,8 +9754,20 @@ async fn collab_get(
 ) -> impl IntoResponse {
     let mgr = crate::devmode::CollabEditor::new();
     match mgr.get(&id).await {
-        Some(s) => Json(ApiEnvelope::ok(json!({ "session": s, "operations": mgr.ops(&id).await }), crate::models::new_id())).into_response(),
-        None => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Session not found".into(), details: None }, crate::models::new_id())).into_response(),
+        Some(s) => Json(ApiEnvelope::ok(
+            json!({ "session": s, "operations": mgr.ops(&id).await }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        None => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::NotFound,
+                message: "Session not found".into(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5661,7 +9789,11 @@ async fn pricing_quote(
         annual: payload["annual"].as_bool().unwrap_or(false),
     };
     let quote = calc.quote(&input);
-    Json(ApiEnvelope::ok(json!({ "quote": quote }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "quote": quote }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn pricing_tiers(
@@ -5669,7 +9801,11 @@ async fn pricing_tiers(
     Extension(_auth): Extension<crate::middleware::AuthContext>,
 ) -> impl IntoResponse {
     let calc = crate::pricing::PricingCalculator::new();
-    Json(ApiEnvelope::ok(json!({ "tiers": calc.tiers() }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "tiers": calc.tiers() }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn pricing_roi(
@@ -5685,7 +9821,11 @@ async fn pricing_roi(
     };
     let wire_desk_annual = payload["wire_desk_annual_usd"].as_f64().unwrap_or(12_000.0);
     let result = crate::pricing::compute_roi(&input, wire_desk_annual);
-    Json(ApiEnvelope::ok(json!({ "roi": result }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "roi": result }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bounty_programs(
@@ -5694,7 +9834,11 @@ async fn bounty_programs(
 ) -> impl IntoResponse {
     let mgr = crate::bugbounty::BountyManager::new();
     let programs = mgr.programs().await;
-    Json(ApiEnvelope::ok(json!({ "programs": programs, "total_paid_usd": mgr.total_paid().await }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "programs": programs, "total_paid_usd": mgr.total_paid().await }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bounty_create_program(
@@ -5705,12 +9849,34 @@ async fn bounty_create_program(
     let mgr = crate::bugbounty::BountyManager::new();
     let name = payload["name"].as_str().unwrap_or("");
     let is_public = payload["is_public"].as_bool().unwrap_or(true);
-    let scope: Vec<String> = payload["scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let scope: Vec<String> = payload["scope"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
     let max_payout = payload["max_payout_usd"].as_f64().unwrap_or(10_000.0);
     let platform = payload["platform"].as_str().unwrap_or("hackerone");
-    match mgr.create_program(name, is_public, scope, max_payout, platform).await {
-        Ok(p) => Json(ApiEnvelope::ok(json!({ "program": p }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .create_program(name, is_public, scope, max_payout, platform)
+        .await
+    {
+        Ok(p) => Json(ApiEnvelope::ok(
+            json!({ "program": p }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5722,7 +9888,11 @@ async fn bounty_submissions(
     let mgr = crate::bugbounty::BountyManager::new();
     let program_id = params.get("program_id").map(|s| s.as_str()).unwrap_or("");
     let submissions = mgr.submissions(program_id).await;
-    Json(ApiEnvelope::ok(json!({ "submissions": submissions }), crate::models::new_id())).into_response()
+    Json(ApiEnvelope::ok(
+        json!({ "submissions": submissions }),
+        crate::models::new_id(),
+    ))
+    .into_response()
 }
 
 async fn bounty_submit(
@@ -5741,9 +9911,24 @@ async fn bounty_submit(
         "critical" => crate::bugbounty::BountySeverity::Critical,
         _ => crate::bugbounty::BountySeverity::Low,
     };
-    match mgr.submit(program_id, researcher, title, description, severity).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    match mgr
+        .submit(program_id, researcher, title, description, severity)
+        .await
+    {
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "submission": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5757,8 +9942,20 @@ async fn bounty_triage(
     let status = payload["status"].as_str().unwrap_or("triaged");
     let cve = payload["cve"].as_str();
     match mgr.triage(&id, status, cve).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "submission": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
 
@@ -5771,11 +9968,22 @@ async fn bounty_pay(
     let mgr = crate::bugbounty::BountyManager::new();
     let amount = payload["amount_usd"].as_f64().unwrap_or(0.0);
     match mgr.pay(&id, amount).await {
-        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
-        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+        Ok(s) => Json(ApiEnvelope::ok(
+            json!({ "submission": s }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::ValidationError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
     }
 }
-
 
 // ============================================================================
 // Repo Catalog & Harness handlers

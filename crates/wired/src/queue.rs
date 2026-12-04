@@ -24,8 +24,13 @@ impl Queue {
     /// Enqueue a new job (idempotent via caller-supplied idempotency handled at
     /// a higher layer; the job row itself is always new).
     pub fn enqueue(
-        &self, tenant_id: &str, workspace_id: &str, job_type: JobType,
-        payload: Value, max_attempts: i64, run_after_at: &str,
+        &self,
+        tenant_id: &str,
+        workspace_id: &str,
+        job_type: JobType,
+        payload: Value,
+        max_attempts: i64,
+        run_after_at: &str,
     ) -> WireResult<Job> {
         self.repo.create_job(&crate::models::NewJob {
             tenant_id: tenant_id.to_string(),
@@ -65,7 +70,10 @@ impl Queue {
 
     /// List jobs for a tenant (admin API).
     pub fn list_for_tenant(
-        &self, tenant_id: &str, limit: i64, offset: i64,
+        &self,
+        tenant_id: &str,
+        limit: i64,
+        offset: i64,
     ) -> WireResult<Vec<Job>> {
         self.repo.list_jobs_for_tenant(tenant_id, limit, offset)
     }
@@ -86,10 +94,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("test.db");
         let queue = Queue::new(&db, 300);
-        let job = queue.enqueue(
-            "tenant_1", "workspace_1", JobType::SecurityScan,
-            serde_json::json!({"target": "https://example.com"}), 3, "2000-01-01T00:00:00Z",
-        ).unwrap();
+        let job = queue
+            .enqueue(
+                "tenant_1",
+                "workspace_1",
+                JobType::SecurityScan,
+                serde_json::json!({"target": "https://example.com"}),
+                3,
+                "2000-01-01T00:00:00Z",
+            )
+            .unwrap();
         assert_eq!(job.status, "pending");
         let claimed = queue.claim(None).unwrap().unwrap();
         assert_eq!(claimed.id, job.id);

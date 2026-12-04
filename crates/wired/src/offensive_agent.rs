@@ -9,15 +9,16 @@
 
 use crate::error::{WireError, WireResult};
 use crate::kali::{KaliCatalog, KaliManager};
-use crate::models::{NewSecurityScan, SecurityFinding, SecurityScan, utc_now, new_id};
+use crate::models::{new_id, utc_now, NewSecurityScan, SecurityFinding, SecurityScan};
 use crate::repository::Repository;
-use crate::security::{ScopeAllowlist, TargetVerdict, validate_target};
+use crate::security::{validate_target, ScopeAllowlist, TargetVerdict};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
 
 /// Result of a single tool run.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct ToolRun {
     tool: String,
     args: Vec<String>,
@@ -54,12 +55,14 @@ impl OffensiveAgent {
             TargetVerdict::Allowed => {}
             TargetVerdict::OutOfScope => {
                 return Err(WireError::ScopeViolation(format!(
-                    "target {} is outside workspace scope allowlist", target
+                    "target {} is outside workspace scope allowlist",
+                    target
                 )));
             }
             TargetVerdict::BlockedSsrf => {
                 return Err(WireError::ScopeViolation(format!(
-                    "target {} is blocked by SSRF guard (private/localhost/metadata IP)", target
+                    "target {} is blocked by SSRF guard (private/localhost/metadata IP)",
+                    target
                 )));
             }
             TargetVerdict::InvalidTarget => {
@@ -68,12 +71,16 @@ impl OffensiveAgent {
         }
 
         // 2. Create the scan record.
-        let scan = self.repo.create_security_scan(tenant_id, &NewSecurityScan {
-            target: target.to_string(),
-            workspace_id: workspace_id.to_string(),
-            scan_type: scan_type.to_string(),
-        })?;
-        self.repo.update_security_scan_status(&scan.id, "running", 0, 0, 0)?;
+        let scan = self.repo.create_security_scan(
+            tenant_id,
+            &NewSecurityScan {
+                target: target.to_string(),
+                workspace_id: workspace_id.to_string(),
+                scan_type: scan_type.to_string(),
+            },
+        )?;
+        self.repo
+            .update_security_scan_status(&scan.id, "running", 0, 0, 0)?;
 
         // 3. Sync the Kali catalog so we know which tools exist.
         let catalog = self.kali.load_catalog()?;
@@ -120,7 +127,11 @@ impl OffensiveAgent {
 
         // 7. Mark scan complete.
         self.repo.update_security_scan_status(
-            &scan.id, "completed", findings.len() as i64, critical, high,
+            &scan.id,
+            "completed",
+            findings.len() as i64,
+            critical,
+            high,
         )?;
         Ok(scan)
     }
@@ -136,7 +147,10 @@ impl OffensiveAgent {
             ("sast_repo", vec![]),
             ("dep_audit", vec![]),
         ]);
-        let wanted = tools_by_category.get(scan_type).cloned().unwrap_or_default();
+        let wanted = tools_by_category
+            .get(scan_type)
+            .cloned()
+            .unwrap_or_default();
         let available: Vec<&str> = catalog
             .0
             .values()
@@ -163,7 +177,10 @@ impl OffensiveAgent {
                 tool: tool.to_string(),
                 args,
                 ok: false,
-                output: format!("Tool '{}' not available (not installed or not in PATH)", tool),
+                output: format!(
+                    "Tool '{}' not available (not installed or not in PATH)",
+                    tool
+                ),
                 exit_code: Some(127),
             });
         }
@@ -293,8 +310,10 @@ fn parse_whois(output: &str) -> Vec<SecurityFinding> {
     }
     if !registrar.is_empty() || !created.is_empty() {
         findings.push(SecurityFinding {
-            id: String::new(), scan_id: String::new(),
-            tenant_id: String::new(), workspace_id: String::new(),
+            id: String::new(),
+            scan_id: String::new(),
+            tenant_id: String::new(),
+            workspace_id: String::new(),
             fingerprint: String::new(),
             category: "whois".to_string(),
             severity: "info".to_string(),
@@ -321,8 +340,10 @@ fn parse_dnsrecon(output: &str) -> Vec<SecurityFinding> {
     }
     if !hosts.is_empty() {
         findings.push(SecurityFinding {
-            id: String::new(), scan_id: String::new(),
-            tenant_id: String::new(), workspace_id: String::new(),
+            id: String::new(),
+            scan_id: String::new(),
+            tenant_id: String::new(),
+            workspace_id: String::new(),
             fingerprint: String::new(),
             category: "dnsrecon".to_string(),
             severity: "low".to_string(),
@@ -358,6 +379,7 @@ pub fn fingerprint(workspace_id: &str, category: &str, target: &str, title: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kali::{CatalogTool, KaliCatalog};
 
     #[test]
     fn test_validate_target_in_scope() {
@@ -439,12 +461,21 @@ mod tests {
 
     #[test]
     fn test_select_tools_filters_available() {
-        let catalog = KaliCatalog(HashMap::from([
-            ("information_gathering".to_string(), vec![
-                CatalogTool { name: "whois".to_string(), command: "whois {target}".to_string(), description: String::new() },
-                CatalogTool { name: "nmap".to_string(), command: "nmap {target}".to_string(), description: String::new() },
-            ]),
-        ]));
+        let catalog = KaliCatalog(HashMap::from([(
+            "information_gathering".to_string(),
+            vec![
+                CatalogTool {
+                    name: "whois".to_string(),
+                    command: "whois {target}".to_string(),
+                    description: String::new(),
+                },
+                CatalogTool {
+                    name: "nmap".to_string(),
+                    command: "nmap {target}".to_string(),
+                    description: String::new(),
+                },
+            ],
+        )]));
         let selected = OffensiveAgent::select_tools("passive_recon", &catalog);
         // whois and dnsrecon are wanted; dnsrecon not in catalog, so only whois
         assert_eq!(selected, vec!["whois".to_string()]);

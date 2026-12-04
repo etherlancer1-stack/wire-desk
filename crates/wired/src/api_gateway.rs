@@ -25,9 +25,9 @@ pub struct ApiKey {
     /// First 8 chars of the raw key for identification (safe to display).
     pub prefix: String,
     pub scopes: Vec<String>,
-    pub quota: u64,       // max requests; 0 = unlimited
-    pub used: u64,        // requests used in current window
-    pub window: String,   // "minute" | "hour" | "day" | "month"
+    pub quota: u64,     // max requests; 0 = unlimited
+    pub used: u64,      // requests used in current window
+    pub window: String, // "minute" | "hour" | "day" | "month"
     pub is_active: bool,
     pub last_used_at: Option<String>,
     pub created_at: String,
@@ -70,13 +70,17 @@ impl ApiGateway {
         window: &str,
     ) -> WireResult<IssuedKey> {
         if tenant_id.is_empty() || team_id.is_empty() {
-            return Err(WireError::Validation("tenant_id and team_id required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and team_id required".into(),
+            ));
         }
         if name.is_empty() || name.len() > 100 {
             return Err(WireError::Validation("invalid key name".into()));
         }
         if !matches!(window, "minute" | "hour" | "day" | "month") {
-            return Err(WireError::Validation("window must be minute|hour|day|month".into()));
+            return Err(WireError::Validation(
+                "window must be minute|hour|day|month".into(),
+            ));
         }
 
         let raw = format!("wd_{}_{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
@@ -192,7 +196,10 @@ mod tests {
     #[tokio::test]
     async fn issue_authenticate_and_quota() {
         let gw = ApiGateway::default();
-        let issued = gw.issue("t1", "team1", "ci", vec!["read".into()], 2, "day").await.unwrap();
+        let issued = gw
+            .issue("t1", "team1", "ci", vec!["read".into()], 2, "day")
+            .await
+            .unwrap();
         assert!(issued.raw_key.starts_with("wd_"));
 
         let k1 = gw.authenticate(&issued.raw_key).await.unwrap();
@@ -206,7 +213,10 @@ mod tests {
     #[tokio::test]
     async fn revoke_blocks_auth() {
         let gw = ApiGateway::default();
-        let issued = gw.issue("t1", "team1", "ci", vec![], 0, "month").await.unwrap();
+        let issued = gw
+            .issue("t1", "team1", "ci", vec![], 0, "month")
+            .await
+            .unwrap();
         assert!(gw.revoke(&issued.key.id).await);
         assert!(gw.authenticate(&issued.raw_key).await.is_err());
     }

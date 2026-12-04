@@ -27,15 +27,16 @@ pub struct KaliManager {
 
 impl KaliManager {
     pub fn new(repo: Repository) -> Self {
-        Self { repo: Arc::new(repo) }
+        Self {
+            repo: Arc::new(repo),
+        }
     }
 
     /// Load the catalog from embedded `kali/tools.json`.
     pub fn load_catalog(&self) -> WireResult<KaliCatalog> {
         let json = include_str!("../../../kali/tools.json");
-        serde_json::from_str(json).map_err(|e| {
-            WireError::Config(format!("parse kali catalog: {e}"))
-        })
+        serde_json::from_str(json)
+            .map_err(|e| WireError::Config(format!("parse kali catalog: {e}")))
     }
 
     /// Sync the catalog into the DB (idempotent upsert per tool).
@@ -50,7 +51,7 @@ impl KaliManager {
                     category: category.clone(),
                     command: t.command.clone(),
                     description: t.description.clone(),
-                    installed: true,  // Pre-installed only
+                    installed: true, // Pre-installed only
                     installed_at: Some(crate::models::utc_now()),
                     version: None,
                     created_at: crate::models::utc_now(),
@@ -99,17 +100,28 @@ impl KaliManager {
             command_json: serde_json::json!({ "command": tool.command }).to_string(),
         })?;
 
-        let output = std::process::Command::new("which").arg(&tool.command).output();
+        let output = std::process::Command::new("which")
+            .arg(&tool.command)
+            .output();
         let (status, exit_code, output_text) = match output {
             Ok(o) => {
                 let code = o.status.code();
                 let text = String::from_utf8_lossy(&o.stdout).to_string();
-                if o.status.success() { ("installed".to_string(), code, text) }
-                else { ("missing".to_string(), code, text) }
+                if o.status.success() {
+                    ("installed".to_string(), code, text)
+                } else {
+                    ("missing".to_string(), code, text)
+                }
             }
             Err(e) => ("error".to_string(), None, e.to_string()),
         };
-        self.repo.update_kali_install(&install.id, &status, &output_text, exit_code)?;
-        Ok(KaliInstall { status, output: output_text, exit_code, ..install })
+        self.repo
+            .update_kali_install(&install.id, &status, &output_text, exit_code)?;
+        Ok(KaliInstall {
+            status,
+            output: output_text,
+            exit_code,
+            ..install
+        })
     }
 }

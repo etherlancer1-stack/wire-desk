@@ -36,6 +36,7 @@ impl Region {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         Some(match s {
             "us-east-1" => Region::UsEast,
@@ -65,7 +66,9 @@ pub struct ResidencyManager {
 
 impl ResidencyManager {
     pub fn new() -> Self {
-        Self { policies: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            policies: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub async fn set(&self, policy: ResidencyPolicy) -> WireResult<ResidencyPolicy> {
@@ -74,7 +77,10 @@ impl ResidencyManager {
         }
         let mut p = policy;
         p.updated_at = utc_now();
-        self.policies.lock().await.insert(p.tenant_id.clone(), p.clone());
+        self.policies
+            .lock()
+            .await
+            .insert(p.tenant_id.clone(), p.clone());
         Ok(p)
     }
 
@@ -99,8 +105,8 @@ impl Default for ResidencyManager {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SlaTier {
-    Standard,   // 99.9%
-    Premium,    // 99.95%
+    Standard,        // 99.9%
+    Premium,         // 99.95%
     MissionCritical, // 99.99%
 }
 
@@ -139,10 +145,17 @@ pub struct SlaManager {
 
 impl SlaManager {
     pub fn new() -> Self {
-        Self { agreements: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            agreements: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn create(&self, tenant_id: &str, tier: SlaTier, monthly_fee_usd: f64) -> WireResult<SlaAgreement> {
+    pub async fn create(
+        &self,
+        tenant_id: &str,
+        tier: SlaTier,
+        monthly_fee_usd: f64,
+    ) -> WireResult<SlaAgreement> {
         if tenant_id.is_empty() {
             return Err(WireError::Validation("tenant_id required".into()));
         }
@@ -169,7 +182,12 @@ impl SlaManager {
     }
 
     pub async fn get(&self, tenant_id: &str) -> Option<SlaAgreement> {
-        self.agreements.lock().await.values().find(|a| a.tenant_id == tenant_id).cloned()
+        self.agreements
+            .lock()
+            .await
+            .values()
+            .find(|a| a.tenant_id == tenant_id)
+            .cloned()
     }
 }
 
@@ -201,10 +219,19 @@ pub struct DedicatedInfra {
 
 impl DedicatedInfra {
     pub fn new() -> Self {
-        Self { runners: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            runners: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn provision(&self, tenant_id: &str, name: &str, region: Region, instance_type: &str, slots: u32) -> WireResult<DedicatedRunner> {
+    pub async fn provision(
+        &self,
+        tenant_id: &str,
+        name: &str,
+        region: Region,
+        instance_type: &str,
+        slots: u32,
+    ) -> WireResult<DedicatedRunner> {
         if tenant_id.is_empty() || name.is_empty() {
             return Err(WireError::Validation("tenant_id and name required".into()));
         }
@@ -223,11 +250,23 @@ impl DedicatedInfra {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<DedicatedRunner> {
-        self.runners.lock().await.values().filter(|r| r.tenant_id == tenant_id).cloned().collect()
+        self.runners
+            .lock()
+            .await
+            .values()
+            .filter(|r| r.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 
     pub async fn total_slots(&self, tenant_id: &str) -> u32 {
-        self.runners.lock().await.values().filter(|r| r.tenant_id == tenant_id && r.is_active).map(|r| r.agent_slots).sum()
+        self.runners
+            .lock()
+            .await
+            .values()
+            .filter(|r| r.tenant_id == tenant_id && r.is_active)
+            .map(|r| r.agent_slots)
+            .sum()
     }
 }
 
@@ -259,12 +298,22 @@ pub struct CustomModelManager {
 
 impl CustomModelManager {
     pub fn new() -> Self {
-        Self { models: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            models: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn deploy(&self, tenant_id: &str, name: &str, base_model: &str, vpc_id: Option<&str>) -> WireResult<CustomModel> {
+    pub async fn deploy(
+        &self,
+        tenant_id: &str,
+        name: &str,
+        base_model: &str,
+        vpc_id: Option<&str>,
+    ) -> WireResult<CustomModel> {
         if tenant_id.is_empty() || name.is_empty() || base_model.is_empty() {
-            return Err(WireError::Validation("tenant_id, name, base_model required".into()));
+            return Err(WireError::Validation(
+                "tenant_id, name, base_model required".into(),
+            ));
         }
         let m = CustomModel {
             id: Uuid::new_v4().to_string(),
@@ -282,14 +331,22 @@ impl CustomModelManager {
 
     pub async fn mark_ready(&self, id: &str, endpoint: &str) -> WireResult<CustomModel> {
         let mut models = self.models.lock().await;
-        let m = models.get_mut(id).ok_or_else(|| WireError::NotFound("model not found".into()))?;
+        let m = models
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("model not found".into()))?;
         m.status = "ready".to_string();
         m.endpoint_url = Some(endpoint.to_string());
         Ok(m.clone())
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<CustomModel> {
-        self.models.lock().await.values().filter(|m| m.tenant_id == tenant_id).cloned().collect()
+        self.models
+            .lock()
+            .await
+            .values()
+            .filter(|m| m.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -321,17 +378,24 @@ pub struct WhiteLabelManager {
 
 impl WhiteLabelManager {
     pub fn new() -> Self {
-        Self { configs: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            configs: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     pub async fn configure(&self, mut cfg: WhiteLabelConfig) -> WireResult<WhiteLabelConfig> {
         if cfg.partner_id.is_empty() || cfg.brand_name.is_empty() {
-            return Err(WireError::Validation("partner_id and brand_name required".into()));
+            return Err(WireError::Validation(
+                "partner_id and brand_name required".into(),
+            ));
         }
         if cfg.created_at.is_empty() {
             cfg.created_at = utc_now();
         }
-        self.configs.lock().await.insert(cfg.partner_id.clone(), cfg.clone());
+        self.configs
+            .lock()
+            .await
+            .insert(cfg.partner_id.clone(), cfg.clone());
         Ok(cfg)
     }
 
@@ -366,16 +430,44 @@ pub struct ProcurementLibrary {
 impl ProcurementLibrary {
     pub fn new() -> Self {
         let answers = vec![
-            Questionnaire { id: "q1".into(), framework: "CAIQ".into(), question: "Is data encrypted at rest?".into(), answer: "Yes, AES-256 encryption at rest.".into(), evidence_url: None },
-            Questionnaire { id: "q2".into(), framework: "CAIQ".into(), question: "Is data encrypted in transit?".into(), answer: "Yes, TLS 1.3 in transit.".into(), evidence_url: None },
-            Questionnaire { id: "q3".into(), framework: "SIG".into(), question: "Do you have MFA?".into(), answer: "Yes, MFA enforced for all users.".into(), evidence_url: None },
-            Questionnaire { id: "q4".into(), framework: "SIG".into(), question: "Is there an incident response plan?".into(), answer: "Yes, documented and tested annually.".into(), evidence_url: None },
+            Questionnaire {
+                id: "q1".into(),
+                framework: "CAIQ".into(),
+                question: "Is data encrypted at rest?".into(),
+                answer: "Yes, AES-256 encryption at rest.".into(),
+                evidence_url: None,
+            },
+            Questionnaire {
+                id: "q2".into(),
+                framework: "CAIQ".into(),
+                question: "Is data encrypted in transit?".into(),
+                answer: "Yes, TLS 1.3 in transit.".into(),
+                evidence_url: None,
+            },
+            Questionnaire {
+                id: "q3".into(),
+                framework: "SIG".into(),
+                question: "Do you have MFA?".into(),
+                answer: "Yes, MFA enforced for all users.".into(),
+                evidence_url: None,
+            },
+            Questionnaire {
+                id: "q4".into(),
+                framework: "SIG".into(),
+                question: "Is there an incident response plan?".into(),
+                answer: "Yes, documented and tested annually.".into(),
+                evidence_url: None,
+            },
         ];
         Self { answers }
     }
 
     pub fn list(&self, framework: Option<&str>) -> Vec<Questionnaire> {
-        self.answers.iter().filter(|q| framework.map(|f| q.framework == f).unwrap_or(true)).cloned().collect()
+        self.answers
+            .iter()
+            .filter(|q| framework.map(|f| q.framework == f).unwrap_or(true))
+            .cloned()
+            .collect()
     }
 }
 
@@ -409,12 +501,23 @@ pub struct ContractManager {
 
 impl ContractManager {
     pub fn new() -> Self {
-        Self { contracts: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            contracts: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn create(&self, tenant_id: &str, contract_type: &str, total: f64, terms: &str, po: Option<&str>) -> WireResult<Contract> {
+    pub async fn create(
+        &self,
+        tenant_id: &str,
+        contract_type: &str,
+        total: f64,
+        terms: &str,
+        po: Option<&str>,
+    ) -> WireResult<Contract> {
         if tenant_id.is_empty() || total <= 0.0 {
-            return Err(WireError::Validation("tenant_id and positive total required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and positive total required".into(),
+            ));
         }
         let now = chrono::Utc::now();
         let end = now + chrono::Duration::days(365);
@@ -436,13 +539,21 @@ impl ContractManager {
 
     pub async fn activate(&self, id: &str) -> WireResult<Contract> {
         let mut contracts = self.contracts.lock().await;
-        let c = contracts.get_mut(id).ok_or_else(|| WireError::NotFound("contract not found".into()))?;
+        let c = contracts
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("contract not found".into()))?;
         c.status = "active".to_string();
         Ok(c.clone())
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<Contract> {
-        self.contracts.lock().await.values().filter(|c| c.tenant_id == tenant_id).cloned().collect()
+        self.contracts
+            .lock()
+            .await
+            .values()
+            .filter(|c| c.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -459,7 +570,7 @@ impl Default for ContractManager {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthScore {
     pub tenant_id: String,
-    pub usage_score: f32,     // 0-100
+    pub usage_score: f32, // 0-100
     pub engagement_score: f32,
     pub support_score: f32,
     pub overall: f32,
@@ -473,15 +584,29 @@ pub struct CustomerSuccess {
 
 impl CustomerSuccess {
     pub fn new() -> Self {
-        Self { scores: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            scores: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn compute(&self, tenant_id: &str, usage: f32, engagement: f32, support: f32) -> HealthScore {
+    pub async fn compute(
+        &self,
+        tenant_id: &str,
+        usage: f32,
+        engagement: f32,
+        support: f32,
+    ) -> HealthScore {
         let usage = usage.clamp(0.0, 100.0);
         let engagement = engagement.clamp(0.0, 100.0);
         let support = support.clamp(0.0, 100.0);
         let overall = usage * 0.5 + engagement * 0.3 + support * 0.2;
-        let renewal_risk = if overall >= 70.0 { "low" } else if overall >= 40.0 { "medium" } else { "high" };
+        let renewal_risk = if overall >= 70.0 {
+            "low"
+        } else if overall >= 40.0 {
+            "medium"
+        } else {
+            "high"
+        };
         let score = HealthScore {
             tenant_id: tenant_id.to_string(),
             usage_score: usage,
@@ -491,7 +616,10 @@ impl CustomerSuccess {
             renewal_risk: renewal_risk.to_string(),
             computed_at: utc_now(),
         };
-        self.scores.lock().await.insert(tenant_id.to_string(), score.clone());
+        self.scores
+            .lock()
+            .await
+            .insert(tenant_id.to_string(), score.clone());
         score
     }
 
@@ -527,14 +655,27 @@ pub struct PartnerProgram {
 
 impl PartnerProgram {
     pub fn new() -> Self {
-        Self { partners: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            partners: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn enroll(&self, name: &str, partner_type: &str, margin_pct: f32) -> WireResult<Partner> {
+    pub async fn enroll(
+        &self,
+        name: &str,
+        partner_type: &str,
+        margin_pct: f32,
+    ) -> WireResult<Partner> {
         if name.is_empty() {
             return Err(WireError::Validation("name required".into()));
         }
-        let tier = if margin_pct >= 30.0 { "platinum" } else if margin_pct >= 20.0 { "gold" } else { "silver" };
+        let tier = if margin_pct >= 30.0 {
+            "platinum"
+        } else if margin_pct >= 20.0 {
+            "gold"
+        } else {
+            "silver"
+        };
         let p = Partner {
             id: Uuid::new_v4().to_string(),
             name: name.to_string(),
@@ -580,10 +721,17 @@ pub struct OnboardingManager {
 
 impl OnboardingManager {
     pub fn new() -> Self {
-        Self { engagements: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            engagements: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
-    pub async fn schedule(&self, tenant_id: &str, engagement_type: &str, fee: f64) -> WireResult<OnboardingEngagement> {
+    pub async fn schedule(
+        &self,
+        tenant_id: &str,
+        engagement_type: &str,
+        fee: f64,
+    ) -> WireResult<OnboardingEngagement> {
         if tenant_id.is_empty() {
             return Err(WireError::Validation("tenant_id required".into()));
         }
@@ -593,15 +741,29 @@ impl OnboardingManager {
             r#type: engagement_type.to_string(),
             fee_usd: fee.max(0.0),
             status: "scheduled".to_string(),
-            milestones: vec!["kickoff".into(), "setup".into(), "training".into(), "handoff".into()],
+            milestones: vec![
+                "kickoff".into(),
+                "setup".into(),
+                "training".into(),
+                "handoff".into(),
+            ],
             created_at: utc_now(),
         };
-        self.engagements.lock().await.insert(e.id.clone(), e.clone());
+        self.engagements
+            .lock()
+            .await
+            .insert(e.id.clone(), e.clone());
         Ok(e)
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<OnboardingEngagement> {
-        self.engagements.lock().await.values().filter(|e| e.tenant_id == tenant_id).cloned().collect()
+        self.engagements
+            .lock()
+            .await
+            .values()
+            .filter(|e| e.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -619,8 +781,13 @@ mod tests {
     fn sla_credit() {
         let mgr = SlaManager::default();
         let a = SlaAgreement {
-            id: "x".into(), tenant_id: "t1".into(), tier: SlaTier::Premium,
-            monthly_fee_usd: 1000.0, uptime_guarantee_pct: 99.95, credit_pct: 25.0, created_at: utc_now(),
+            id: "x".into(),
+            tenant_id: "t1".into(),
+            tier: SlaTier::Premium,
+            monthly_fee_usd: 1000.0,
+            uptime_guarantee_pct: 99.95,
+            credit_pct: 25.0,
+            created_at: utc_now(),
         };
         assert_eq!(SlaManager::compute_credit(&a, 99.99), 0.0);
         assert_eq!(SlaManager::compute_credit(&a, 99.0), 250.0);

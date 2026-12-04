@@ -78,6 +78,7 @@ pub struct AgentMarketplace {
     agents: Arc<Mutex<HashMap<String, MarketplaceAgent>>>,
     forks: Arc<Mutex<Vec<AgentFork>>>,
     purchases: Arc<Mutex<Vec<AgentPurchase>>>,
+    #[allow(dead_code)]
     config: AppConfig,
 }
 
@@ -94,13 +95,19 @@ impl AgentMarketplace {
     /// Publish a new agent to the marketplace.
     pub async fn publish(&self, mut agent: MarketplaceAgent) -> WireResult<MarketplaceAgent> {
         if agent.name.is_empty() || agent.name.len() > 200 {
-            return Err(WireError::Validation("Agent name must be 1-200 chars".into()));
+            return Err(WireError::Validation(
+                "Agent name must be 1-200 chars".into(),
+            ));
         }
         if agent.description.len() > 5000 {
-            return Err(WireError::Validation("Description too long (>5000 chars)".into()));
+            return Err(WireError::Validation(
+                "Description too long (>5000 chars)".into(),
+            ));
         }
         if agent.system_prompt.len() > 100_000 {
-            return Err(WireError::Validation("System prompt too large (>100KB)".into()));
+            return Err(WireError::Validation(
+                "System prompt too large (>100KB)".into(),
+            ));
         }
         if agent.author_id.is_empty() {
             return Err(WireError::Validation("Author ID required".into()));
@@ -117,12 +124,20 @@ impl AgentMarketplace {
         agent.is_verified = false;
         agent.updated_at = utc_now();
 
-        self.agents.lock().await.insert(agent.id.clone(), agent.clone());
+        self.agents
+            .lock()
+            .await
+            .insert(agent.id.clone(), agent.clone());
         Ok(agent)
     }
 
     /// Fork an existing agent.
-    pub async fn fork(&self, original_id: &str, forked_by: &str, fork_name: &str) -> WireResult<MarketplaceAgent> {
+    pub async fn fork(
+        &self,
+        original_id: &str,
+        forked_by: &str,
+        fork_name: &str,
+    ) -> WireResult<MarketplaceAgent> {
         let original = self
             .agents
             .lock()
@@ -132,7 +147,9 @@ impl AgentMarketplace {
             .ok_or_else(|| WireError::Validation("Agent not found".into()))?;
 
         if forked_by.is_empty() || fork_name.is_empty() {
-            return Err(WireError::Validation("Forker and fork name required".into()));
+            return Err(WireError::Validation(
+                "Forker and fork name required".into(),
+            ));
         }
 
         let fork = MarketplaceAgent {
@@ -178,7 +195,10 @@ impl AgentMarketplace {
             created_at: utc_now(),
         });
 
-        self.agents.lock().await.insert(fork.id.clone(), fork.clone());
+        self.agents
+            .lock()
+            .await
+            .insert(fork.id.clone(), fork.clone());
         Ok(fork)
     }
 
@@ -242,7 +262,9 @@ impl AgentMarketplace {
                 let matches_query = query_lower.is_empty()
                     || a.name.to_lowercase().contains(&query_lower)
                     || a.description.to_lowercase().contains(&query_lower)
-                    || a.tags.iter().any(|t| t.to_lowercase().contains(&query_lower));
+                    || a.tags
+                        .iter()
+                        .any(|t| t.to_lowercase().contains(&query_lower));
                 let matches_category = category.map(|c| a.category == c).unwrap_or(true);
                 matches_query && matches_category
             })

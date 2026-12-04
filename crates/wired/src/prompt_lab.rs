@@ -5,6 +5,7 @@
 //! - JSON Schema validation for agent inputs/outputs.
 //! - Deterministic mock provider for offline development.
 //! (roadmap tasks #67, #69, #70)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
@@ -69,13 +70,22 @@ impl PromptLab {
     }
 
     /// Commit a new prompt revision.
-    pub async fn commit(&self, prompt_id: &str, template: &str, model: Option<&str>, note: &str) -> WireResult<PromptRevision> {
+    pub async fn commit(
+        &self,
+        prompt_id: &str,
+        template: &str,
+        model: Option<&str>,
+        note: &str,
+    ) -> WireResult<PromptRevision> {
         if prompt_id.is_empty() || template.is_empty() {
-            return Err(WireError::Validation("prompt_id and template required".into()));
+            return Err(WireError::Validation(
+                "prompt_id and template required".into(),
+            ));
         }
         let next = {
             let map = self.revisions.lock().await;
-            let mut v: Vec<&PromptRevision> = map.values().filter(|r| r.prompt_id == prompt_id).collect();
+            let mut v: Vec<&PromptRevision> =
+                map.values().filter(|r| r.prompt_id == prompt_id).collect();
             v.sort_by_key(|r| r.version);
             v.last().map(|r| r.version + 1).unwrap_or(1)
         };
@@ -89,12 +99,21 @@ impl PromptLab {
             note: note.to_string(),
             created_at: utc_now(),
         };
-        self.revisions.lock().await.insert(rev.id.clone(), rev.clone());
+        self.revisions
+            .lock()
+            .await
+            .insert(rev.id.clone(), rev.clone());
         Ok(rev)
     }
 
     /// Create an A/B experiment with two revisions.
-    pub async fn create_experiment(&self, experiment_id: &str, revision_a: &str, revision_b: &str, split: f32) -> WireResult<Vec<PromptVariant>> {
+    pub async fn create_experiment(
+        &self,
+        experiment_id: &str,
+        revision_a: &str,
+        revision_b: &str,
+        split: f32,
+    ) -> WireResult<Vec<PromptVariant>> {
         if experiment_id.is_empty() {
             return Err(WireError::Validation("experiment_id required".into()));
         }
@@ -117,14 +136,20 @@ impl PromptLab {
             runs: 0,
             quality_sum: 0.0,
         };
-        self.variants.lock().await.extend(vec![a.clone(), b.clone()]);
+        self.variants
+            .lock()
+            .await
+            .extend(vec![a.clone(), b.clone()]);
         Ok(vec![a, b])
     }
 
     /// Pick a variant by weight for a request.
     pub async fn pick(&self, experiment_id: &str, roll: f32) -> Option<PromptVariant> {
         let variants = self.variants.lock().await;
-        let exp: Vec<&PromptVariant> = variants.iter().filter(|v| v.experiment_id == experiment_id).collect();
+        let exp: Vec<&PromptVariant> = variants
+            .iter()
+            .filter(|v| v.experiment_id == experiment_id)
+            .collect();
         let total: f32 = exp.iter().map(|v| v.weight).sum();
         if total <= 0.0 {
             return exp.first().map(|v| (*v).clone());
@@ -142,7 +167,10 @@ impl PromptLab {
     /// Record a quality score for a variant.
     pub async fn record_quality(&self, variant_id: &str, quality: f32) -> WireResult<()> {
         let mut variants = self.variants.lock().await;
-        let v = variants.iter_mut().find(|v| v.id == variant_id).ok_or_else(|| WireError::NotFound("variant not found".into()))?;
+        let v = variants
+            .iter_mut()
+            .find(|v| v.id == variant_id)
+            .ok_or_else(|| WireError::NotFound("variant not found".into()))?;
         v.runs += 1;
         v.quality_sum += quality.clamp(0.0, 1.0);
         Ok(())
@@ -157,19 +185,38 @@ impl PromptLab {
             .map(|v| VariantStats {
                 name: v.name.clone(),
                 runs: v.runs,
-                avg_quality: if v.runs > 0 { v.quality_sum / v.runs as f32 } else { 0.0 },
+                avg_quality: if v.runs > 0 {
+                    v.quality_sum / v.runs as f32
+                } else {
+                    0.0
+                },
             })
             .collect();
         let winner = stats
             .iter()
             .filter(|s| s.runs > 0)
-            .max_by(|a, b| a.avg_quality.partial_cmp(&b.avg_quality).unwrap_or(std::cmp::Ordering::Equal))
+            .max_by(|a, b| {
+                a.avg_quality
+                    .partial_cmp(&b.avg_quality)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
             .map(|s| s.name.clone());
-        ExperimentResult { experiment_id: experiment_id.to_string(), variants: stats, winner }
+        ExperimentResult {
+            experiment_id: experiment_id.to_string(),
+            variants: stats,
+            winner,
+        }
     }
 
     pub async fn revisions(&self, prompt_id: &str) -> Vec<PromptRevision> {
-        let mut r: Vec<PromptRevision> = self.revisions.lock().await.values().filter(|r| r.prompt_id == prompt_id).cloned().collect();
+        let mut r: Vec<PromptRevision> = self
+            .revisions
+            .lock()
+            .await
+            .values()
+            .filter(|r| r.prompt_id == prompt_id)
+            .cloned()
+            .collect();
         r.sort_by_key(|r| r.version);
         r
     }
@@ -229,7 +276,10 @@ pub fn validate(schema: &JsonSchema, value: &serde_json::Value) -> Vec<String> {
                         _ => true,
                     };
                     if !ty {
-                        errors.push(format!("field '{}' expected type {}", key, prop.schema_type));
+                        errors.push(format!(
+                            "field '{}' expected type {}",
+                            key, prop.schema_type
+                        ));
                     }
                     if prop.schema_type == "string" {
                         if let Some(s) = v.as_str() {
@@ -263,10 +313,9 @@ pub fn validate(schema: &JsonSchema, value: &serde_json::Value) -> Vec<String> {
                 errors.push("expected number".to_string());
             }
         }
-        "boolean"
-            if !value.is_boolean() => {
-                errors.push("expected boolean".to_string());
-            }
+        "boolean" if !value.is_boolean() => {
+            errors.push("expected boolean".to_string());
+        }
         _ => {}
     }
     errors
@@ -330,7 +379,9 @@ mod tests {
         let r2 = lab.commit("p1", "v2", None, "improve").await.unwrap();
         assert_eq!(r2.version, 2);
         assert_eq!(r1.version, 1);
-        lab.create_experiment("exp1", &r1.id, &r2.id, 0.5).await.unwrap();
+        lab.create_experiment("exp1", &r1.id, &r2.id, 0.5)
+            .await
+            .unwrap();
         let v = lab.pick("exp1", 0.3).await.unwrap();
         lab.record_quality(&v.id, 0.9).await.unwrap();
         let res = lab.results("exp1").await;
@@ -341,7 +392,15 @@ mod tests {
     fn schema_validation() {
         let schema = JsonSchema {
             schema_type: "object".into(),
-            properties: HashMap::from([("name".to_string(), SchemaProperty { schema_type: "string".into(), description: None, min_length: Some(2), max_length: None })]),
+            properties: HashMap::from([(
+                "name".to_string(),
+                SchemaProperty {
+                    schema_type: "string".into(),
+                    description: None,
+                    min_length: Some(2),
+                    max_length: None,
+                },
+            )]),
             required: vec!["name".to_string()],
         };
         let good = serde_json::json!({ "name": "alice" });

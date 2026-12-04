@@ -110,12 +110,18 @@ impl FineTuneManager {
             return Err(WireError::Validation("base_model required".into()));
         }
         let epochs = epochs.clamp(1, 20);
-        let learning_rate = if learning_rate <= 0.0 { 2e-5 } else { learning_rate.clamp(1e-6, 1.0) };
+        let learning_rate = if learning_rate <= 0.0 {
+            2e-5
+        } else {
+            learning_rate.clamp(1e-6, 1.0)
+        };
 
         let traces = self.traces.lock().await;
         let num_examples = traces.len();
         if num_examples < 10 {
-            return Err(WireError::Validation("need at least 10 training examples".into()));
+            return Err(WireError::Validation(
+                "need at least 10 training examples".into(),
+            ));
         }
 
         // Rough cost estimate: $0.008 / 1K tokens, assume 500 tokens/example.
@@ -144,9 +150,18 @@ impl FineTuneManager {
     }
 
     /// Advance a job's status (called by the worker when a provider responds).
-    pub async fn update_status(&self, id: &str, status: JobStatus, provider_job_id: Option<&str>, model: Option<&str>, error: Option<&str>) -> WireResult<FineTuneJob> {
+    pub async fn update_status(
+        &self,
+        id: &str,
+        status: JobStatus,
+        provider_job_id: Option<&str>,
+        model: Option<&str>,
+        error: Option<&str>,
+    ) -> WireResult<FineTuneJob> {
         let mut jobs = self.jobs.lock().await;
-        let job = jobs.get_mut(id).ok_or_else(|| WireError::NotFound("job not found".into()))?;
+        let job = jobs
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("job not found".into()))?;
         job.status = status;
         job.updated_at = utc_now();
         if let Some(pj) = provider_job_id {
@@ -168,7 +183,13 @@ impl FineTuneManager {
 
     /// List jobs for a tenant.
     pub async fn list(&self, tenant_id: &str) -> Vec<FineTuneJob> {
-        self.jobs.lock().await.values().filter(|j| j.tenant_id == tenant_id).cloned().collect()
+        self.jobs
+            .lock()
+            .await
+            .values()
+            .filter(|j| j.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 
     /// Export accumulated traces as JSONL (training file format).
@@ -201,8 +222,14 @@ mod tests {
         for i in 0..12 {
             mgr.ingest_trace(TrainingExample {
                 messages: vec![
-                    TrainingMessage { role: "user".into(), content: format!("q{}", i) },
-                    TrainingMessage { role: "assistant".into(), content: format!("a{}", i) },
+                    TrainingMessage {
+                        role: "user".into(),
+                        content: format!("q{}", i),
+                    },
+                    TrainingMessage {
+                        role: "assistant".into(),
+                        content: format!("a{}", i),
+                    },
                 ],
             })
             .await
@@ -221,10 +248,22 @@ mod tests {
     async fn create_and_advance() {
         let mgr = FineTuneManager::new();
         seed(&mgr).await;
-        let job = mgr.create_job("t1", "job", "gpt-3.5", 3, 2e-5).await.unwrap();
+        let job = mgr
+            .create_job("t1", "job", "gpt-3.5", 3, 2e-5)
+            .await
+            .unwrap();
         assert_eq!(job.num_examples, 12);
         assert!(job.cost_estimate_usd > 0.0);
-        let updated = mgr.update_status(&job.id, JobStatus::Completed, Some("ft-123"), Some("ft:gpt-3.5:t1"), None).await.unwrap();
+        let updated = mgr
+            .update_status(
+                &job.id,
+                JobStatus::Completed,
+                Some("ft-123"),
+                Some("ft:gpt-3.5:t1"),
+                None,
+            )
+            .await
+            .unwrap();
         assert_eq!(updated.status, JobStatus::Completed);
         assert_eq!(updated.fine_tuned_model.as_deref(), Some("ft:gpt-3.5:t1"));
     }

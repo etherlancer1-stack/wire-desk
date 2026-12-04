@@ -35,10 +35,13 @@ pub struct VersionManager {
 
 impl VersionManager {
     pub fn new() -> Self {
-        Self { versions: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            versions: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Commit a new version for an agent.
+    #[allow(clippy::too_many_arguments)]
     pub async fn commit(
         &self,
         agent_id: &str,
@@ -85,24 +88,35 @@ impl VersionManager {
     /// Get the current version of an agent.
     pub async fn current(&self, agent_id: &str) -> Option<AgentVersion> {
         let map = self.versions.lock().await;
-        map.get(agent_id).and_then(|list| list.iter().rev().find(|v| v.is_current).cloned())
+        map.get(agent_id)
+            .and_then(|list| list.iter().rev().find(|v| v.is_current).cloned())
     }
 
     /// Get a specific version.
     pub async fn get(&self, agent_id: &str, version: u32) -> Option<AgentVersion> {
         let map = self.versions.lock().await;
-        map.get(agent_id).and_then(|list| list.iter().find(|v| v.version == version).cloned())
+        map.get(agent_id)
+            .and_then(|list| list.iter().find(|v| v.version == version).cloned())
     }
 
     /// List all versions for an agent (newest first).
     pub async fn list(&self, agent_id: &str) -> Vec<AgentVersion> {
         let map = self.versions.lock().await;
-        map.get(agent_id).map(|list| list.iter().rev().cloned().collect()).unwrap_or_default()
+        map.get(agent_id)
+            .map(|list| list.iter().rev().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// Roll back to a previous version by creating a new commit that copies it.
-    pub async fn rollback(&self, agent_id: &str, target_version: u32, created_by: &str) -> WireResult<AgentVersion> {
-        let target = self.get(agent_id, target_version).await
+    pub async fn rollback(
+        &self,
+        agent_id: &str,
+        target_version: u32,
+        created_by: &str,
+    ) -> WireResult<AgentVersion> {
+        let target = self
+            .get(agent_id, target_version)
+            .await
             .ok_or_else(|| WireError::NotFound(format!("version {} not found", target_version)))?;
         self.commit(
             agent_id,
@@ -112,18 +126,33 @@ impl VersionManager {
             &target.config_json,
             &format!("rollback to v{}", target_version),
             created_by,
-        ).await
+        )
+        .await
     }
 
     /// Diff two versions; returns changed field names.
     pub async fn diff(&self, agent_id: &str, from: u32, to: u32) -> WireResult<Vec<String>> {
-        let a = self.get(agent_id, from).await.ok_or_else(|| WireError::NotFound("from version".into()))?;
-        let b = self.get(agent_id, to).await.ok_or_else(|| WireError::NotFound("to version".into()))?;
+        let a = self
+            .get(agent_id, from)
+            .await
+            .ok_or_else(|| WireError::NotFound("from version".into()))?;
+        let b = self
+            .get(agent_id, to)
+            .await
+            .ok_or_else(|| WireError::NotFound("to version".into()))?;
         let mut changed = Vec::new();
-        if a.system_prompt != b.system_prompt { changed.push("system_prompt".into()); }
-        if a.tools != b.tools { changed.push("tools".into()); }
-        if a.model != b.model { changed.push("model".into()); }
-        if a.config_json != b.config_json { changed.push("config".into()); }
+        if a.system_prompt != b.system_prompt {
+            changed.push("system_prompt".into());
+        }
+        if a.tools != b.tools {
+            changed.push("tools".into());
+        }
+        if a.model != b.model {
+            changed.push("model".into());
+        }
+        if a.config_json != b.config_json {
+            changed.push("config".into());
+        }
         Ok(changed)
     }
 }
@@ -141,9 +170,23 @@ mod tests {
     #[tokio::test]
     async fn commit_increments_and_rolls_back() {
         let vm = VersionManager::new();
-        let v1 = vm.commit("a1", "prompt v1", vec![], None, "{}", "init", "u1").await.unwrap();
+        let v1 = vm
+            .commit("a1", "prompt v1", vec![], None, "{}", "init", "u1")
+            .await
+            .unwrap();
         assert_eq!(v1.version, 1);
-        let v2 = vm.commit("a1", "prompt v2", vec!["nmap".into()], None, "{}", "change", "u1").await.unwrap();
+        let v2 = vm
+            .commit(
+                "a1",
+                "prompt v2",
+                vec!["nmap".into()],
+                None,
+                "{}",
+                "change",
+                "u1",
+            )
+            .await
+            .unwrap();
         assert_eq!(v2.version, 2);
 
         let cur = vm.current("a1").await.unwrap();

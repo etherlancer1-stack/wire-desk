@@ -1,27 +1,28 @@
 //! BLA (Blind LLM Agents) Adversarial Defense Shields
+#![allow(dead_code)]
 
-pub mod mba;
-pub mod sidecar;
-pub mod formats;
-pub mod deception;
-pub mod exhaustion;
-pub mod integrity;
-pub mod weave;
-pub mod runtime;
-pub mod tarpit;
 pub mod cks;
+pub mod deception;
 pub mod entropy;
+pub mod exhaustion;
+pub mod formats;
+pub mod integrity;
+pub mod mba;
+pub mod runtime;
+pub mod sidecar;
+pub mod tarpit;
+pub mod weave;
 
+use self::cks::CksEntropy;
+use self::deception::DeceptionShield;
+use self::entropy::EntropyAnalyzer;
+use self::exhaustion::ExhaustionShield;
+pub use self::formats::{ArtifactFormat, FormatDetector, SqliteProtection, WasmProtection};
+use self::integrity::{IntegrityCoverage, SelfSeal};
 use self::mba::MbaObfuscator;
 use self::sidecar::SidecarEntangler;
-pub use self::formats::{FormatDetector, WasmProtection, SqliteProtection, ArtifactFormat};
-use self::deception::DeceptionShield;
-use self::exhaustion::ExhaustionShield;
-use self::integrity::{IntegrityCoverage, SelfSeal};
-use self::weave::WeaveDecoy;
 use self::tarpit::TarpitGenerator;
-use self::cks::CksEntropy;
-use self::entropy::EntropyAnalyzer;
+use self::weave::WeaveDecoy;
 
 use crate::error::WireResult;
 use rand_chacha::ChaCha20Rng;
@@ -78,7 +79,11 @@ pub struct BlaFinding {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlaSeverity {
-    Critical, High, Medium, Low, Info,
+    Critical,
+    High,
+    Medium,
+    Low,
+    Info,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -306,16 +311,36 @@ impl BlaShieldEngine {
             _ => {}
         }
 
-        if self.config.enable_mba { checks.push(self.mba_obfuscator.verify(path)?); }
-        if self.config.enable_sidecar_entanglement { checks.push(self.sidecar_entangler.verify(path)?); }
-        if self.config.enable_deception { checks.push(self.deception_shield.verify(path)?); }
-        if self.config.enable_exhaustion { checks.push(self.exhaustion_shield.verify(path)?); }
-        if self.config.enable_self_seal { checks.push(self.self_seal.verify(path)?); }
-        if self.config.enable_integrity_coverage { checks.push(self.integrity_coverage.verify(path)?); }
-        if self.config.enable_weave { checks.push(self.weave_decoy.verify(path)?); }
-        if self.config.enable_tarpit { checks.push(self.tarpit_generator.verify(path)?); }
-        if self.config.enable_cks { checks.push(self.cks_entropy.verify(path)?); }
-        if self.config.enable_entropy { checks.push(self.entropy_analyzer.verify(path)?); }
+        if self.config.enable_mba {
+            checks.push(self.mba_obfuscator.verify(path)?);
+        }
+        if self.config.enable_sidecar_entanglement {
+            checks.push(self.sidecar_entangler.verify(path)?);
+        }
+        if self.config.enable_deception {
+            checks.push(self.deception_shield.verify(path)?);
+        }
+        if self.config.enable_exhaustion {
+            checks.push(self.exhaustion_shield.verify(path)?);
+        }
+        if self.config.enable_self_seal {
+            checks.push(self.self_seal.verify(path)?);
+        }
+        if self.config.enable_integrity_coverage {
+            checks.push(self.integrity_coverage.verify(path)?);
+        }
+        if self.config.enable_weave {
+            checks.push(self.weave_decoy.verify(path)?);
+        }
+        if self.config.enable_tarpit {
+            checks.push(self.tarpit_generator.verify(path)?);
+        }
+        if self.config.enable_cks {
+            checks.push(self.cks_entropy.verify(path)?);
+        }
+        if self.config.enable_entropy {
+            checks.push(self.entropy_analyzer.verify(path)?);
+        }
 
         Ok(checks)
     }
@@ -328,7 +353,9 @@ impl BlaShieldEngine {
                 recs.push(f.remediation.clone());
             }
         }
-        if recs.is_empty() { recs.push("Target appears well protected".to_string()); }
+        if recs.is_empty() {
+            recs.push("Target appears well protected".to_string());
+        }
         recs
     }
 }

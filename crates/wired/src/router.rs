@@ -3,8 +3,8 @@
 //! (or WaitingApproval / Failed). Max iteration cap (spec #97).
 
 use crate::error::WireResult;
-use crate::llm::{LlmRouter, LlmRequest, ChatMessage};
-use crate::models::{RunStatus, StepPhase, utc_now};
+use crate::llm::{ChatMessage, LlmRequest, LlmRouter};
+use crate::models::{utc_now, RunStatus, StepPhase};
 use crate::prompt::PromptRegistry;
 use crate::repository::Repository;
 use crate::tools::{ToolRegistry, ToolResult};
@@ -90,7 +90,10 @@ impl AgentRouter {
 
     /// Run the full state machine for a goal. Persists steps to `agent_steps`.
     pub async fn run(
-        &self, run_id: &str, workspace_id: &str, goal: &str,
+        &self,
+        run_id: &str,
+        workspace_id: &str,
+        goal: &str,
     ) -> WireResult<AgentOutcome> {
         let mut state = AgentState::Plan;
         let mut step_index: i64 = 0;
@@ -103,12 +106,29 @@ impl AgentRouter {
         let mut error: Option<String> = None;
 
         // Planning phase: ask LLM for a plan.
-        let plan_prompt = self.prompts.render("orchestrator", &std::collections::HashMap::from([
-            ("tools".into(), self.tools.list().iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ")),
-            ("scope".into(), "enforced by scope allowlist".to_string()),
-        ])).unwrap_or_else(|| "plan".into());
+        let plan_prompt = self
+            .prompts
+            .render(
+                "orchestrator",
+                &std::collections::HashMap::from([
+                    (
+                        "tools".into(),
+                        self.tools
+                            .list()
+                            .iter()
+                            .map(|t| t.name.clone())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ),
+                    ("scope".into(), "enforced by scope allowlist".to_string()),
+                ]),
+            )
+            .unwrap_or_else(|| "plan".into());
 
-        while state != AgentState::Complete && state != AgentState::Failed && state != AgentState::WaitingApproval {
+        while state != AgentState::Complete
+            && state != AgentState::Failed
+            && state != AgentState::WaitingApproval
+        {
             if iterations >= self.max_iterations as i64 {
                 warn!("max iteration cap reached for run {}", run_id);
                 state = AgentState::Complete;
@@ -121,8 +141,14 @@ impl AgentRouter {
                     let req = LlmRequest {
                         model: self.strong_model(),
                         messages: vec![
-                            ChatMessage { role: "system".into(), content: plan_prompt.clone() },
-                            ChatMessage { role: "user".into(), content: format!("Goal: {}\nWorkspace: {}", goal, workspace_id) },
+                            ChatMessage {
+                                role: "system".into(),
+                                content: plan_prompt.clone(),
+                            },
+                            ChatMessage {
+                                role: "user".into(),
+                                content: format!("Goal: {}\nWorkspace: {}", goal, workspace_id),
+                            },
                         ],
                         temperature: Some(0.2),
                         max_tokens: Some(1000),
@@ -135,29 +161,57 @@ impl AgentRouter {
                             total_tokens_out += resp.tokens_out as i64;
                             total_cost += resp.cost_usd;
                             // Parse the plan; first step becomes next tool call.
-                            let plan_value: Value = serde_json::from_str(&resp.content).unwrap_or(Value::Null);
-                            let steps = plan_value.get("plan").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                            let plan_value: Value =
+                                serde_json::from_str(&resp.content).unwrap_or(Value::Null);
+                            let steps = plan_value
+                                .get("plan")
+                                .and_then(|v| v.as_array())
+                                .cloned()
+                                .unwrap_or_default();
                             if steps.is_empty() {
                                 state = AgentState::Complete;
                                 final_output = resp.content;
                             } else {
                                 // Emit a plan step record.
-                                self.emit_step(run_id, step_index, StepPhase::Plan, None,
-                                    serde_json::json!({"goal": goal}), serde_json::json!({"steps": steps}),
-                                    resp.tokens_in as i64, 0).await?;
+                                self.emit_step(
+                                    run_id,
+                                    step_index,
+                                    StepPhase::Plan,
+                                    None,
+                                    serde_json::json!({"goal": goal}),
+                                    serde_json::json!({"steps": steps}),
+                                    resp.tokens_in as i64,
+                                    0,
+                                )
+                                .await?;
                                 trace.push(serde_json::json!({"step_index": step_index, "phase": "plan", "steps": steps}));
                                 step_index += 1;
                                 state = AgentState::ScopeAndPolicyCheck;
                                 // Stash the plan steps for sequential execution by storing in trace context.
                                 // For simplicity, pop the first step and execute.
                                 if let Some(first) = steps.first() {
-                                    let tool_name = first.get("tool_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                                    let input = first.get("input_json").cloned().unwrap_or(Value::Null);
+                                    let tool_name = first
+                                        .get("tool_name")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    let input =
+                                        first.get("input_json").cloned().unwrap_or(Value::Null);
                                     // Execute immediately in this loop iteration.
-                                    let tool_result = self.execute_tool(tool_name.clone(), &input).await;
+                                    let tool_result =
+                                        self.execute_tool(tool_name.clone(), &input).await;
                                     total_tokens_in += tool_result.tokens_estimate as i64;
-                                    self.emit_step(run_id, step_index, StepPhase::ToolCall, Some(&tool_name),
-                                        input, serde_json::json!({"result": tool_result.output}), tool_result.tokens_estimate as i64, tool_result.duration_ms as i64).await?;
+                                    self.emit_step(
+                                        run_id,
+                                        step_index,
+                                        StepPhase::ToolCall,
+                                        Some(&tool_name),
+                                        input,
+                                        serde_json::json!({"result": tool_result.output}),
+                                        tool_result.tokens_estimate as i64,
+                                        tool_result.duration_ms as i64,
+                                    )
+                                    .await?;
                                     trace.push(serde_json::json!({"step_index": step_index, "phase": "tool_call", "tool": tool_name, "output": tool_result.output}));
                                     step_index += 1;
                                     total_tokens_out += tool_result.tokens_estimate as i64;
@@ -201,11 +255,23 @@ impl AgentRouter {
                             total_tokens_in += resp.tokens_in as i64;
                             total_tokens_out += resp.tokens_out as i64;
                             total_cost += resp.cost_usd;
-                            let decision: Value = serde_json::from_str(&resp.content).unwrap_or(Value::Null);
-                            let action = decision.get("action").and_then(|v| v.as_str()).unwrap_or("complete");
-                            self.emit_step(run_id, step_index, StepPhase::Reflection, None,
-                                serde_json::json!({}), serde_json::json!({"decision": decision}),
-                                resp.tokens_in as i64, 0).await?;
+                            let decision: Value =
+                                serde_json::from_str(&resp.content).unwrap_or(Value::Null);
+                            let action = decision
+                                .get("action")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("complete");
+                            self.emit_step(
+                                run_id,
+                                step_index,
+                                StepPhase::Reflection,
+                                None,
+                                serde_json::json!({}),
+                                serde_json::json!({"decision": decision}),
+                                resp.tokens_in as i64,
+                                0,
+                            )
+                            .await?;
                             trace.push(serde_json::json!({"step_index": step_index, "phase": "reflection", "decision": decision}));
                             step_index += 1;
                             if action == "complete" {
@@ -246,7 +312,10 @@ impl AgentRouter {
 
     async fn execute_tool(&self, tool_name: String, input: &Value) -> ToolResult {
         // Human-in-the-loop approval gate (spec #106): high-impact actions flagged.
-        let high_impact = matches!(tool_name.as_str(), "http_fetch" | "file_write" | "file_patch" | "sandbox_cmd");
+        let high_impact = matches!(
+            tool_name.as_str(),
+            "http_fetch" | "file_write" | "file_patch" | "sandbox_cmd"
+        );
         if high_impact {
             // In auto mode, proceed; in approval mode, would set WaitingApproval.
             debug!("high-impact tool {} requires approval check", tool_name);
@@ -254,10 +323,17 @@ impl AgentRouter {
         self.tools.execute(&tool_name, input).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn emit_step(
-        &self, run_id: &str, step_index: i64, phase: StepPhase,
-        tool_name: Option<&str>, input: Value, output: Value,
-        tokens_used: i64, duration_ms: i64,
+        &self,
+        run_id: &str,
+        step_index: i64,
+        phase: StepPhase,
+        tool_name: Option<&str>,
+        input: Value,
+        output: Value,
+        tokens_used: i64,
+        duration_ms: i64,
     ) -> WireResult<()> {
         self.repo.append_agent_step(&crate::models::AgentStep {
             id: "".into(), // repo generates id
@@ -273,6 +349,10 @@ impl AgentRouter {
         })
     }
 
-    fn strong_model(&self) -> String { "strong".into() }
-    fn fast_model(&self) -> String { "fast".into() }
+    fn strong_model(&self) -> String {
+        "strong".into()
+    }
+    fn fast_model(&self) -> String {
+        "fast".into()
+    }
 }

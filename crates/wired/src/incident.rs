@@ -87,7 +87,9 @@ pub struct IncidentManager {
 
 impl IncidentManager {
     pub fn new() -> Self {
-        Self { incidents: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            incidents: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Create an incident (manually or automated by an agent).
@@ -117,7 +119,11 @@ impl IncidentManager {
             automated,
             timeline: vec![TimelineEntry {
                 timestamp: now.clone(),
-                actor: if automated { "agent".into() } else { "user".into() },
+                actor: if automated {
+                    "agent".into()
+                } else {
+                    "user".into()
+                },
                 action: "created".into(),
                 detail: format!("Incident created with severity {}", severity.as_str()),
             }],
@@ -125,14 +131,25 @@ impl IncidentManager {
             updated_at: now,
             resolved_at: None,
         };
-        self.incidents.lock().await.insert(incident.id.clone(), incident.clone());
+        self.incidents
+            .lock()
+            .await
+            .insert(incident.id.clone(), incident.clone());
         Ok(incident)
     }
 
     /// Advance an incident's status and append a timeline entry.
-    pub async fn transition(&self, id: &str, status: IncidentStatus, actor: &str, detail: &str) -> WireResult<Incident> {
+    pub async fn transition(
+        &self,
+        id: &str,
+        status: IncidentStatus,
+        actor: &str,
+        detail: &str,
+    ) -> WireResult<Incident> {
         let mut incidents = self.incidents.lock().await;
-        let inc = incidents.get_mut(id).ok_or_else(|| WireError::NotFound("incident not found".into()))?;
+        let inc = incidents
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("incident not found".into()))?;
         inc.status = status;
         inc.updated_at = utc_now();
         if status == IncidentStatus::Resolved || status == IncidentStatus::Closed {
@@ -151,10 +168,14 @@ impl IncidentManager {
     pub async fn auto_contain(&self, id: &str) -> WireResult<Incident> {
         let contains = {
             let incidents = self.incidents.lock().await;
-            incidents.get(id).map(|i| i.affected_assets.clone()).ok_or_else(|| WireError::NotFound("incident not found".into()))?
+            incidents
+                .get(id)
+                .map(|i| i.affected_assets.clone())
+                .ok_or_else(|| WireError::NotFound("incident not found".into()))?
         };
         let detail = format!("Auto-contained {} asset(s): {:?}", contains.len(), contains);
-        self.transition(id, IncidentStatus::Contained, "agent", &detail).await
+        self.transition(id, IncidentStatus::Contained, "agent", &detail)
+            .await
     }
 
     pub async fn get(&self, id: &str) -> Option<Incident> {
@@ -209,13 +230,25 @@ pub struct PurpleTeam {
 
 impl PurpleTeam {
     pub fn new() -> Self {
-        Self { findings: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            findings: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
     /// Share a finding from one side to the other.
-    pub async fn share(&self, exercise_id: &str, side: TeamSide, author: &str, title: &str, detail: &str, technique: Option<&str>) -> WireResult<PurpleFinding> {
+    pub async fn share(
+        &self,
+        exercise_id: &str,
+        side: TeamSide,
+        author: &str,
+        title: &str,
+        detail: &str,
+        technique: Option<&str>,
+    ) -> WireResult<PurpleFinding> {
         if exercise_id.is_empty() || title.is_empty() {
-            return Err(WireError::Validation("exercise_id and title required".into()));
+            return Err(WireError::Validation(
+                "exercise_id and title required".into(),
+            ));
         }
         let shared_with = match side {
             TeamSide::Red => TeamSide::Blue,
@@ -252,7 +285,10 @@ impl PurpleTeam {
     /// Acknowledge a finding (the receiving side closes the loop).
     pub async fn acknowledge(&self, id: &str) -> WireResult<PurpleFinding> {
         let mut findings = self.findings.lock().await;
-        let f = findings.iter_mut().find(|f| f.id == id).ok_or_else(|| WireError::NotFound("finding not found".into()))?;
+        let f = findings
+            .iter_mut()
+            .find(|f| f.id == id)
+            .ok_or_else(|| WireError::NotFound("finding not found".into()))?;
         f.status = "acknowledged".to_string();
         Ok(f.clone())
     }
@@ -271,11 +307,24 @@ mod tests {
     #[tokio::test]
     async fn incident_lifecycle() {
         let m = IncidentManager::new();
-        let inc = m.create("t1", "Ransomware", IncidentSeverity::Critical, "Encrypted files", vec!["host1".into()], true).await.unwrap();
+        let inc = m
+            .create(
+                "t1",
+                "Ransomware",
+                IncidentSeverity::Critical,
+                "Encrypted files",
+                vec!["host1".into()],
+                true,
+            )
+            .await
+            .unwrap();
         assert_eq!(inc.status, IncidentStatus::Open);
         let contained = m.auto_contain(&inc.id).await.unwrap();
         assert_eq!(contained.status, IncidentStatus::Contained);
-        let resolved = m.transition(&inc.id, IncidentStatus::Resolved, "alice", "cleaned").await.unwrap();
+        let resolved = m
+            .transition(&inc.id, IncidentStatus::Resolved, "alice", "cleaned")
+            .await
+            .unwrap();
         assert!(resolved.resolved_at.is_some());
         assert_eq!(resolved.timeline.len(), 3);
     }
@@ -283,7 +332,17 @@ mod tests {
     #[tokio::test]
     async fn purple_sharing() {
         let pt = PurpleTeam::new();
-        let f = pt.share("ex1", TeamSide::Red, "red1", "Phishing", "Sent lure", Some("T1566")).await.unwrap();
+        let f = pt
+            .share(
+                "ex1",
+                TeamSide::Red,
+                "red1",
+                "Phishing",
+                "Sent lure",
+                Some("T1566"),
+            )
+            .await
+            .unwrap();
         assert_eq!(f.shared_with, TeamSide::Blue);
         pt.acknowledge(&f.id).await.unwrap();
         let list = pt.list("ex1", Some(TeamSide::Red)).await;

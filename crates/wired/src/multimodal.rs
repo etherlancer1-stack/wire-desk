@@ -5,6 +5,7 @@
 //! - Workspace isolation: each agent runs in an isolated sandbox with its own
 //!   filesystem view, resource limits, and network policy.
 //! (roadmap tasks #12, #13)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
@@ -95,9 +96,18 @@ pub struct MultiModalProcessor {
 
 impl MultiModalProcessor {
     pub fn new() -> Self {
-        let max_parts = std::env::var("WIREDESK_MULTIMODAL_MAX_PARTS").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
-        let max_bytes = std::env::var("WIREDESK_MULTIMODAL_MAX_BYTES").ok().and_then(|v| v.parse().ok()).unwrap_or(100 * 1024 * 1024);
-        Self { max_parts, max_bytes }
+        let max_parts = std::env::var("WIREDESK_MULTIMODAL_MAX_PARTS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(20);
+        let max_bytes = std::env::var("WIREDESK_MULTIMODAL_MAX_BYTES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100 * 1024 * 1024);
+        Self {
+            max_parts,
+            max_bytes,
+        }
     }
 
     /// Process a set of content parts into a normalized result.
@@ -106,7 +116,10 @@ impl MultiModalProcessor {
             return Err(WireError::Validation("no content parts".into()));
         }
         if parts.len() > self.max_parts {
-            return Err(WireError::Validation(format!("too many parts (max {})", self.max_parts)));
+            return Err(WireError::Validation(format!(
+                "too many parts (max {})",
+                self.max_parts
+            )));
         }
         let total_bytes: u64 = parts.iter().map(|p| p.size_bytes).sum();
         if total_bytes > self.max_bytes {
@@ -176,7 +189,9 @@ pub struct WorkspaceManager {
 
 impl WorkspaceManager {
     pub fn new() -> Self {
-        Self { workspaces: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            workspaces: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Create an isolated workspace for an agent.
@@ -190,7 +205,9 @@ impl WorkspaceManager {
         network_policy: NetworkPolicy,
     ) -> WireResult<Workspace> {
         if agent_id.is_empty() || tenant_id.is_empty() {
-            return Err(WireError::Validation("agent_id and tenant_id required".into()));
+            return Err(WireError::Validation(
+                "agent_id and tenant_id required".into(),
+            ));
         }
         let cpu_limit_pct = cpu_limit_pct.clamp(1, 100);
         let ws = Workspace {
@@ -206,16 +223,23 @@ impl WorkspaceManager {
             is_active: true,
             created_at: utc_now(),
         };
-        self.workspaces.lock().await.insert(ws.id.clone(), ws.clone());
+        self.workspaces
+            .lock()
+            .await
+            .insert(ws.id.clone(), ws.clone());
         Ok(ws)
     }
 
     /// Add a host to the allowlist (only valid for AllowListed policy).
     pub async fn allow_host(&self, workspace_id: &str, host: &str) -> WireResult<Workspace> {
         let mut ws = self.workspaces.lock().await;
-        let w = ws.get_mut(workspace_id).ok_or_else(|| WireError::NotFound("workspace not found".into()))?;
+        let w = ws
+            .get_mut(workspace_id)
+            .ok_or_else(|| WireError::NotFound("workspace not found".into()))?;
         if w.network_policy != NetworkPolicy::AllowListed {
-            return Err(WireError::Validation("host allowlist requires AllowListed policy".into()));
+            return Err(WireError::Validation(
+                "host allowlist requires AllowListed policy".into(),
+            ));
         }
         if !w.allowed_hosts.iter().any(|h| h == host) {
             w.allowed_hosts.push(host.to_string());
@@ -241,7 +265,13 @@ impl WorkspaceManager {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<Workspace> {
-        self.workspaces.lock().await.values().filter(|w| w.tenant_id == tenant_id).cloned().collect()
+        self.workspaces
+            .lock()
+            .await
+            .values()
+            .filter(|w| w.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 
     pub async fn destroy(&self, id: &str) -> bool {
@@ -263,8 +293,18 @@ mod tests {
     async fn multimodal_cost() {
         let p = MultiModalProcessor::new();
         let parts = vec![
-            ContentPart { modality: Modality::Text, mime: "text/plain".into(), data: "hello".into(), size_bytes: 5 },
-            ContentPart { modality: Modality::Image, mime: "image/png".into(), data: "AAAA".into(), size_bytes: 1000 },
+            ContentPart {
+                modality: Modality::Text,
+                mime: "text/plain".into(),
+                data: "hello".into(),
+                size_bytes: 5,
+            },
+            ContentPart {
+                modality: Modality::Image,
+                mime: "image/png".into(),
+                data: "AAAA".into(),
+                size_bytes: 1000,
+            },
         ];
         let r = p.process(parts).await.unwrap();
         assert!(r.extracted_text.contains("hello"));
@@ -274,7 +314,10 @@ mod tests {
     #[tokio::test]
     async fn workspace_network_policy() {
         let m = WorkspaceManager::new();
-        let ws = m.create("a1", "t1", 50, 512, 1024, NetworkPolicy::AllowListed).await.unwrap();
+        let ws = m
+            .create("a1", "t1", 50, 512, 1024, NetworkPolicy::AllowListed)
+            .await
+            .unwrap();
         assert!(!m.is_host_allowed(&ws.id, "evil.com").await);
         m.allow_host(&ws.id, "api.github.com").await.unwrap();
         assert!(m.is_host_allowed(&ws.id, "api.github.com").await);

@@ -9,8 +9,8 @@ use crate::error::WireResult;
 use crate::models::{JobStatus, JobType};
 use crate::offensive_agent::OffensiveAgent;
 use crate::queue::Queue;
-use crate::repository::Repository;
 use crate::report::ReportGenerator;
+use crate::repository::Repository;
 use crate::security::ScopeAllowlist;
 use crate::webhooks::WebhookDispatcher;
 use std::path::Path;
@@ -28,6 +28,7 @@ pub struct Worker {
     webhook_dispatcher: WebhookDispatcher,
     report_generator: ReportGenerator,
     concurrency: Arc<Semaphore>,
+    #[allow(dead_code)]
     scope_allowlist: ScopeAllowlist,
 }
 
@@ -55,8 +56,14 @@ impl Worker {
     }
 
     /// Run the worker loop until a shutdown signal is received.
-    pub async fn run(self: Arc<Self>, mut shutdown: tokio::sync::broadcast::Receiver<()>) -> WireResult<()> {
-        info!("worker loop starting (concurrency={})", self.config.worker_concurrency);
+    pub async fn run(
+        self: Arc<Self>,
+        mut shutdown: tokio::sync::broadcast::Receiver<()>,
+    ) -> WireResult<()> {
+        info!(
+            "worker loop starting (concurrency={})",
+            self.config.worker_concurrency
+        );
         let mut interval = tokio::time::interval(Duration::from_millis(1000));
         let concurrency = Arc::clone(&self.concurrency);
         loop {
@@ -135,33 +142,65 @@ impl Worker {
     }
 
     async fn process_agent_run(&self, job: &crate::models::Job) -> WireResult<()> {
-        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
-        let goal = payload.get("goal").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let workspace_id = payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let idempotency_key = payload.get("idempotency_key").and_then(|v| v.as_str()).map(|s| s.to_string());
-        let run = self.repo.create_agent_run(&job.tenant_id, &crate::models::NewAgentRun {
-            goal,
-            workspace_id,
-            idempotency_key,
-        })?;
+        let payload: serde_json::Value =
+            serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let goal = payload
+            .get("goal")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let workspace_id = payload
+            .get("workspace_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let idempotency_key = payload
+            .get("idempotency_key")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string());
+        let run = self.repo.create_agent_run(
+            &job.tenant_id,
+            &crate::models::NewAgentRun {
+                goal,
+                workspace_id,
+                idempotency_key,
+            },
+        )?;
         let result = self.agent_engine.run(&run).await;
         match result {
             Ok(_) => {
-                let _ = self.repo.update_agent_run_status(&run.id, "completed", None);
+                let _ = self
+                    .repo
+                    .update_agent_run_status(&run.id, "completed", None);
                 Ok(())
             }
             Err(e) => {
-                let _ = self.repo.update_agent_run_status(&run.id, "failed", Some(&e.to_string()));
+                let _ = self
+                    .repo
+                    .update_agent_run_status(&run.id, "failed", Some(&e.to_string()));
                 Err(e)
             }
         }
     }
 
     async fn process_security_scan(&self, job: &crate::models::Job) -> WireResult<()> {
-        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
-        let target = payload.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let workspace_id = payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let scan_type = payload.get("scan_type").and_then(|v| v.as_str()).unwrap_or("passive_recon").to_string();
+        let payload: serde_json::Value =
+            serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let target = payload
+            .get("target")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let workspace_id = payload
+            .get("workspace_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let scan_type = payload
+            .get("scan_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("passive_recon")
+            .to_string();
         // OffensiveAgent::run performs scope/SSRF validation, creates the scan
         // record, runs the selected tools, parses findings, and updates status.
         let result = self
@@ -175,13 +214,27 @@ impl Worker {
     }
 
     async fn process_webhook_delivery(&self, job: &crate::models::Job) -> WireResult<()> {
-        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
-        let webhook_id = payload.get("webhook_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let event_type = payload.get("event_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let event_data = payload.get("event_data").cloned().unwrap_or(serde_json::Value::Null);
+        let payload: serde_json::Value =
+            serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let webhook_id = payload
+            .get("webhook_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let event_type = payload
+            .get("event_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let event_data = payload
+            .get("event_data")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
 
         if webhook_id.is_empty() || event_type.is_empty() {
-            return Err(crate::error::WireError::Validation("webhook_id and event_type required".into()));
+            return Err(crate::error::WireError::Validation(
+                "webhook_id and event_type required".into(),
+            ));
         }
 
         // Deliver the signed event to all active endpoints for the tenant.
@@ -191,20 +244,37 @@ impl Worker {
     }
 
     async fn process_report_export(&self, job: &crate::models::Job) -> WireResult<()> {
-        let payload: serde_json::Value = serde_json::from_str(&job.payload_json).unwrap_or_default();
-        let scan_id = payload.get("scan_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let format = payload.get("format").and_then(|v| v.as_str()).unwrap_or("pdf").to_string();
-        let output_path = payload.get("output_path").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let payload: serde_json::Value =
+            serde_json::from_str(&job.payload_json).unwrap_or_default();
+        let scan_id = payload
+            .get("scan_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let format = payload
+            .get("format")
+            .and_then(|v| v.as_str())
+            .unwrap_or("pdf")
+            .to_string();
+        let output_path = payload
+            .get("output_path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
 
         if scan_id.is_empty() || output_path.is_empty() {
-            return Err(crate::error::WireError::Validation("scan_id and output_path required".into()));
+            return Err(crate::error::WireError::Validation(
+                "scan_id and output_path required".into(),
+            ));
         }
 
         // Build the report body for the requested format, then persist it.
         let report_value = match format.as_str() {
             "sarif" => self.report_generator.export_sarif(&scan_id)?,
             "bug_bounty" => self.report_generator.generate_bug_bounty_report(&scan_id)?,
-            _ => self.report_generator.generate_white_label_report(&scan_id, &std::collections::HashMap::new())?,
+            _ => self
+                .report_generator
+                .generate_white_label_report(&scan_id, &std::collections::HashMap::new())?,
         };
         let body = serde_json::to_string_pretty(&report_value)?;
         std::fs::write(&output_path, body)?;
@@ -213,13 +283,17 @@ impl Worker {
 }
 
 impl JobType {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> WireResult<Self> {
         match s {
             "agent_run" => Ok(JobType::AgentRun),
             "security_scan" => Ok(JobType::SecurityScan),
             "webhook_delivery" => Ok(JobType::WebhookDelivery),
             "report_export" => Ok(JobType::ReportExport),
-            other => Err(crate::error::WireError::Validation(format!("unknown job type: {}", other))),
+            other => Err(crate::error::WireError::Validation(format!(
+                "unknown job type: {}",
+                other
+            ))),
         }
     }
 }

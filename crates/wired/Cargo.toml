@@ -81,13 +81,3 @@ dirs = "5.0"
 [dev-dependencies]
 anyhow = "1"
 tempfile = "3"
-
-[profile.release]
-opt-level = 2
-codegen-units = 2
-panic = "abort"
-strip = true
-lto = false
-
-[profile.dev]
-opt-level = 0

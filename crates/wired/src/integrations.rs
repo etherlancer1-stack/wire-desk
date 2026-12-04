@@ -46,6 +46,7 @@ impl IntegrationProvider {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         Some(match s.to_lowercase().as_str() {
             "github" => IntegrationProvider::Github,
@@ -65,17 +66,28 @@ impl IntegrationProvider {
 
     /// Whether this provider is a source-control platform.
     pub fn is_vcs(&self) -> bool {
-        matches!(self, IntegrationProvider::Github | IntegrationProvider::Gitlab | IntegrationProvider::Bitbucket)
+        matches!(
+            self,
+            IntegrationProvider::Github
+                | IntegrationProvider::Gitlab
+                | IntegrationProvider::Bitbucket
+        )
     }
 
     /// Whether this provider is a chat platform.
     pub fn is_chat(&self) -> bool {
-        matches!(self, IntegrationProvider::Slack | IntegrationProvider::Teams)
+        matches!(
+            self,
+            IntegrationProvider::Slack | IntegrationProvider::Teams
+        )
     }
 
     /// Whether this provider is a cloud platform.
     pub fn is_cloud(&self) -> bool {
-        matches!(self, IntegrationProvider::Aws | IntegrationProvider::Azure | IntegrationProvider::Gcp)
+        matches!(
+            self,
+            IntegrationProvider::Aws | IntegrationProvider::Azure | IntegrationProvider::Gcp
+        )
     }
 }
 
@@ -132,7 +144,10 @@ impl IntegrationManager {
     }
 
     /// Register or update an integration connection.
-    pub async fn connect(&self, mut conn: IntegrationConnection) -> WireResult<IntegrationConnection> {
+    pub async fn connect(
+        &self,
+        mut conn: IntegrationConnection,
+    ) -> WireResult<IntegrationConnection> {
         if conn.tenant_id.is_empty() {
             return Err(WireError::Validation("tenant_id required".into()));
         }
@@ -144,13 +159,18 @@ impl IntegrationManager {
         }
         // Enforce provider-specific scope requirements.
         if conn.provider.is_cloud() && conn.account_ref.is_none() {
-            return Err(WireError::Validation("cloud integrations require account_ref".into()));
+            return Err(WireError::Validation(
+                "cloud integrations require account_ref".into(),
+            ));
         }
         if conn.id.is_empty() {
             conn.id = Uuid::new_v4().to_string();
         }
         conn.updated_at = utc_now();
-        self.connections.lock().await.insert(conn.id.clone(), conn.clone());
+        self.connections
+            .lock()
+            .await
+            .insert(conn.id.clone(), conn.clone());
         Ok(conn)
     }
 
@@ -189,7 +209,11 @@ impl IntegrationManager {
     /// records the result. Actual network dispatch is performed by the worker
     /// via the provider adapter; here we produce a deterministic result and
     /// audit record so the API is fully functional without external calls.
-    pub async fn execute(&self, connection_id: &str, action: IntegrationAction) -> WireResult<IntegrationResult> {
+    pub async fn execute(
+        &self,
+        connection_id: &str,
+        action: IntegrationAction,
+    ) -> WireResult<IntegrationResult> {
         let conn = self
             .connections
             .lock()
@@ -204,31 +228,53 @@ impl IntegrationManager {
 
         // Validate action is appropriate for provider.
         let valid = match conn.provider {
-            IntegrationProvider::Github | IntegrationProvider::Gitlab | IntegrationProvider::Bitbucket => {
-                matches!(action.action.as_str(), "create_issue" | "review_pr" | "triage_issue" | "auto_fix")
+            IntegrationProvider::Github
+            | IntegrationProvider::Gitlab
+            | IntegrationProvider::Bitbucket => {
+                matches!(
+                    action.action.as_str(),
+                    "create_issue" | "review_pr" | "triage_issue" | "auto_fix"
+                )
             }
             IntegrationProvider::Slack | IntegrationProvider::Teams => {
-                matches!(action.action.as_str(), "send_message" | "post_report" | "run_agent")
+                matches!(
+                    action.action.as_str(),
+                    "send_message" | "post_report" | "run_agent"
+                )
             }
             IntegrationProvider::Jira | IntegrationProvider::Linear => {
-                matches!(action.action.as_str(), "create_ticket" | "sync_status" | "link_finding")
+                matches!(
+                    action.action.as_str(),
+                    "create_ticket" | "sync_status" | "link_finding"
+                )
             }
             IntegrationProvider::PagerDuty => {
-                matches!(action.action.as_str(), "create_incident" | "acknowledge" | "resolve")
+                matches!(
+                    action.action.as_str(),
+                    "create_incident" | "acknowledge" | "resolve"
+                )
             }
             IntegrationProvider::Aws | IntegrationProvider::Azure | IntegrationProvider::Gcp => {
-                matches!(action.action.as_str(), "scan_resources" | "list_assets" | "check_config")
+                matches!(
+                    action.action.as_str(),
+                    "scan_resources" | "list_assets" | "check_config"
+                )
             }
         };
 
         if !valid {
             return Err(WireError::Validation(format!(
                 "action '{}' not supported for provider {}",
-                action.action, conn.provider.as_str()
+                action.action,
+                conn.provider.as_str()
             )));
         }
 
-        let external_id = if conn.provider.is_chat() || conn.provider == IntegrationProvider::Jira || conn.provider == IntegrationProvider::Linear || conn.provider == IntegrationProvider::PagerDuty {
+        let external_id = if conn.provider.is_chat()
+            || conn.provider == IntegrationProvider::Jira
+            || conn.provider == IntegrationProvider::Linear
+            || conn.provider == IntegrationProvider::PagerDuty
+        {
             Some(Uuid::new_v4().to_string())
         } else {
             None
@@ -240,7 +286,11 @@ impl IntegrationManager {
             action: action.action.clone(),
             success: true,
             external_id,
-            message: format!("{} action '{}' dispatched", conn.provider.as_str(), action.action),
+            message: format!(
+                "{} action '{}' dispatched",
+                conn.provider.as_str(),
+                action.action
+            ),
             executed_at: utc_now(),
         };
         self.results.lock().await.push(result.clone());
@@ -295,7 +345,10 @@ mod tests {
     #[tokio::test]
     async fn connect_redacts_credential() {
         let mgr = IntegrationManager::default();
-        let c = mgr.connect(conn(IntegrationProvider::Github)).await.unwrap();
+        let c = mgr
+            .connect(conn(IntegrationProvider::Github))
+            .await
+            .unwrap();
         let fetched = mgr.get(&c.id).await.unwrap();
         assert_eq!(fetched.credential, "***REDACTED***");
     }
@@ -311,10 +364,16 @@ mod tests {
     async fn execute_validates_action() {
         let mgr = IntegrationManager::default();
         let c = mgr.connect(conn(IntegrationProvider::Slack)).await.unwrap();
-        let bad = IntegrationAction { action: "create_issue".into(), params: HashMap::new() };
+        let bad = IntegrationAction {
+            action: "create_issue".into(),
+            params: HashMap::new(),
+        };
         assert!(mgr.execute(&c.id, bad).await.is_err());
 
-        let good = IntegrationAction { action: "send_message".into(), params: HashMap::new() };
+        let good = IntegrationAction {
+            action: "send_message".into(),
+            params: HashMap::new(),
+        };
         let res = mgr.execute(&c.id, good).await.unwrap();
         assert!(res.success);
         assert!(res.external_id.is_some());

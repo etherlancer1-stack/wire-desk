@@ -35,6 +35,7 @@ impl Framework {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         Some(match s.to_lowercase().as_str() {
             "soc2_type2" | "soc2" => Framework::Soc2Type2,
@@ -51,41 +52,129 @@ impl Framework {
     pub fn controls(&self) -> Vec<Control> {
         match self {
             Framework::Soc2Type2 => vec![
-                Control::new("CC6.1", "Logical access controls", "Access is restricted to authorized users."),
-                Control::new("CC6.2", "Authentication", "Strong authentication is enforced."),
-                Control::new("CC7.1", "Vulnerability management", "Vulnerabilities are detected and remediated."),
+                Control::new(
+                    "CC6.1",
+                    "Logical access controls",
+                    "Access is restricted to authorized users.",
+                ),
+                Control::new(
+                    "CC6.2",
+                    "Authentication",
+                    "Strong authentication is enforced.",
+                ),
+                Control::new(
+                    "CC7.1",
+                    "Vulnerability management",
+                    "Vulnerabilities are detected and remediated.",
+                ),
                 Control::new("CC7.2", "Monitoring", "Systems are continuously monitored."),
-                Control::new("CC8.1", "Change management", "Changes are authorized and tested."),
-                Control::new("A1.2", "Availability", "System availability meets commitments."),
+                Control::new(
+                    "CC8.1",
+                    "Change management",
+                    "Changes are authorized and tested.",
+                ),
+                Control::new(
+                    "A1.2",
+                    "Availability",
+                    "System availability meets commitments.",
+                ),
             ],
             Framework::Iso27001 => vec![
-                Control::new("A.5.1", "Information security policies", "Policies are documented and current."),
-                Control::new("A.8.8", "Technical vulnerability management", "Technical vulnerabilities are managed."),
-                Control::new("A.8.9", "Configuration management", "Configurations are hardened."),
-                Control::new("A.8.16", "Monitoring activities", "Networks and systems are monitored."),
+                Control::new(
+                    "A.5.1",
+                    "Information security policies",
+                    "Policies are documented and current.",
+                ),
+                Control::new(
+                    "A.8.8",
+                    "Technical vulnerability management",
+                    "Technical vulnerabilities are managed.",
+                ),
+                Control::new(
+                    "A.8.9",
+                    "Configuration management",
+                    "Configurations are hardened.",
+                ),
+                Control::new(
+                    "A.8.16",
+                    "Monitoring activities",
+                    "Networks and systems are monitored.",
+                ),
             ],
             Framework::PciDss => vec![
-                Control::new("1.2", "Firewall configuration", "Firewalls are configured and maintained."),
-                Control::new("3.4", "Cardholder data protection", "Stored cardholder data is protected."),
-                Control::new("6.2", "Secure development", "Systems are developed securely."),
+                Control::new(
+                    "1.2",
+                    "Firewall configuration",
+                    "Firewalls are configured and maintained.",
+                ),
+                Control::new(
+                    "3.4",
+                    "Cardholder data protection",
+                    "Stored cardholder data is protected.",
+                ),
+                Control::new(
+                    "6.2",
+                    "Secure development",
+                    "Systems are developed securely.",
+                ),
                 Control::new("10.2", "Audit logging", "Access is logged and monitored."),
             ],
             Framework::Gdpr => vec![
-                Control::new("Art.5", "Data minimization", "Only necessary data is collected."),
-                Control::new("Art.17", "Right to erasure", "Data can be deleted on request."),
-                Control::new("Art.30", "Records of processing", "Processing activities are documented."),
-                Control::new("Art.32", "Security of processing", "Appropriate technical measures are in place."),
+                Control::new(
+                    "Art.5",
+                    "Data minimization",
+                    "Only necessary data is collected.",
+                ),
+                Control::new(
+                    "Art.17",
+                    "Right to erasure",
+                    "Data can be deleted on request.",
+                ),
+                Control::new(
+                    "Art.30",
+                    "Records of processing",
+                    "Processing activities are documented.",
+                ),
+                Control::new(
+                    "Art.32",
+                    "Security of processing",
+                    "Appropriate technical measures are in place.",
+                ),
             ],
             Framework::Ccpa => vec![
-                Control::new("1.100", "Right to know", "Consumers can request their data."),
-                Control::new("1.110", "Right to delete", "Consumers can request deletion."),
-                Control::new("1.120", "Right to opt-out", "Consumers can opt out of sale."),
+                Control::new(
+                    "1.100",
+                    "Right to know",
+                    "Consumers can request their data.",
+                ),
+                Control::new(
+                    "1.110",
+                    "Right to delete",
+                    "Consumers can request deletion.",
+                ),
+                Control::new(
+                    "1.120",
+                    "Right to opt-out",
+                    "Consumers can opt out of sale.",
+                ),
             ],
             Framework::AiSafety => vec![
-                Control::new("AI-1", "Transparency", "AI outputs are identifiable as AI-generated."),
+                Control::new(
+                    "AI-1",
+                    "Transparency",
+                    "AI outputs are identifiable as AI-generated.",
+                ),
                 Control::new("AI-2", "Bias audits", "Models are audited for bias."),
-                Control::new("AI-3", "Human oversight", "Humans can override AI decisions."),
-                Control::new("AI-4", "Data provenance", "Training data provenance is tracked."),
+                Control::new(
+                    "AI-3",
+                    "Human oversight",
+                    "Humans can override AI decisions.",
+                ),
+                Control::new(
+                    "AI-4",
+                    "Data provenance",
+                    "Training data provenance is tracked.",
+                ),
             ],
         }
     }
@@ -136,12 +225,19 @@ pub struct ComplianceManager {
 
 impl ComplianceManager {
     pub fn new() -> Self {
-        Self { reports: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            reports: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Generate a compliance report for a framework, assessing controls
     /// against evidence collected from the platform's own subsystems.
-    pub async fn generate(&self, tenant_id: &str, framework: Framework, evidence: HashMap<String, Vec<String>>) -> WireResult<ComplianceReport> {
+    pub async fn generate(
+        &self,
+        tenant_id: &str,
+        framework: Framework,
+        evidence: HashMap<String, Vec<String>>,
+    ) -> WireResult<ComplianceReport> {
         if tenant_id.is_empty() {
             return Err(WireError::Validation("tenant_id required".into()));
         }
@@ -151,7 +247,11 @@ impl ComplianceManager {
         for c in controls.iter_mut() {
             if let Some(ev) = evidence.get(&c.id) {
                 c.evidence = ev.clone();
-                c.status = if ev.is_empty() { "non_compliant".to_string() } else { "compliant".to_string() };
+                c.status = if ev.is_empty() {
+                    "non_compliant".to_string()
+                } else {
+                    "compliant".to_string()
+                };
             }
             if c.status == "compliant" {
                 compliant += 1;
@@ -159,7 +259,11 @@ impl ComplianceManager {
         }
 
         let total = controls.len();
-        let score = if total > 0 { compliant as f32 / total as f32 } else { 0.0 };
+        let score = if total > 0 {
+            compliant as f32 / total as f32
+        } else {
+            0.0
+        };
         let overall = if score >= 0.99 {
             "compliant"
         } else if score >= 0.5 {
@@ -184,7 +288,10 @@ impl ComplianceManager {
             generated_at: utc_now(),
             valid_until,
         };
-        self.reports.lock().await.insert(report.id.clone(), report.clone());
+        self.reports
+            .lock()
+            .await
+            .insert(report.id.clone(), report.clone());
         Ok(report)
     }
 
@@ -195,7 +302,13 @@ impl ComplianceManager {
 
     /// List reports for a tenant.
     pub async fn list(&self, tenant_id: &str) -> Vec<ComplianceReport> {
-        self.reports.lock().await.values().filter(|r| r.tenant_id == tenant_id).cloned().collect()
+        self.reports
+            .lock()
+            .await
+            .values()
+            .filter(|r| r.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 
     /// Export a report as Markdown.
@@ -245,7 +358,10 @@ mod tests {
         let mut evidence = HashMap::new();
         evidence.insert("CC6.1".to_string(), vec!["IAM policy active".to_string()]);
         evidence.insert("CC6.2".to_string(), vec!["MFA enforced".to_string()]);
-        let report = mgr.generate("t1", Framework::Soc2Type2, evidence).await.unwrap();
+        let report = mgr
+            .generate("t1", Framework::Soc2Type2, evidence)
+            .await
+            .unwrap();
         assert_eq!(report.total_controls, 6);
         assert_eq!(report.compliant_controls, 2);
         assert!(report.score > 0.0 && report.score < 1.0);

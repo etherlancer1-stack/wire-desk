@@ -106,7 +106,9 @@ impl AgentCiCd {
             return Err(WireError::Validation("No test cases provided".into()));
         }
         if test_cases.len() > 100 {
-            return Err(WireError::Validation("Too many test cases (max 100)".into()));
+            return Err(WireError::Validation(
+                "Too many test cases (max 100)".into(),
+            ));
         }
 
         let mut results = Vec::new();
@@ -115,8 +117,14 @@ impl AgentCiCd {
             let start = std::time::Instant::now();
 
             let messages = vec![
-                ChatMessage { role: "system".into(), content: system_prompt.to_string() },
-                ChatMessage { role: "user".into(), content: tc.input.clone() },
+                ChatMessage {
+                    role: "system".into(),
+                    content: system_prompt.to_string(),
+                },
+                ChatMessage {
+                    role: "user".into(),
+                    content: tc.input.clone(),
+                },
             ];
 
             let req = LlmRequest {
@@ -131,7 +139,8 @@ impl AgentCiCd {
             let result = tokio::time::timeout(
                 std::time::Duration::from_millis(tc.timeout_ms),
                 self.router.complete(&req),
-            ).await;
+            )
+            .await;
 
             let duration_ms = start.elapsed().as_millis() as u64;
 
@@ -181,7 +190,10 @@ impl AgentCiCd {
         // Check expected keywords
         if !tc.expected_keywords.is_empty() {
             let output_lower = resp.content.to_lowercase();
-            let matched = tc.expected_keywords.iter().all(|kw| output_lower.contains(&kw.to_lowercase()));
+            let matched = tc
+                .expected_keywords
+                .iter()
+                .all(|kw| output_lower.contains(&kw.to_lowercase()));
             if !matched {
                 return false;
             }
@@ -198,24 +210,31 @@ impl AgentCiCd {
     }
 
     /// Run full evaluation.
-    pub async fn evaluate(
-        &self,
-        agent_id: &str,
-        results: Vec<AgentTestResult>,
-    ) -> AgentEvaluation {
+    pub async fn evaluate(&self, agent_id: &str, results: Vec<AgentTestResult>) -> AgentEvaluation {
         let total = results.len() as u32;
         let passed = results.iter().filter(|r| r.passed).count() as u32;
         let failed = total - passed;
-        let pass_rate = if total > 0 { passed as f32 / total as f32 } else { 0.0 };
-        let avg_tokens = if total > 0 {
-            results.iter().map(|r| r.tokens_used).sum::<u32>() / total
-        } else { 0 };
+        let pass_rate = if total > 0 {
+            passed as f32 / total as f32
+        } else {
+            0.0
+        };
+        let avg_tokens = results
+            .iter()
+            .map(|r| r.tokens_used)
+            .sum::<u32>()
+            .checked_div(total)
+            .unwrap_or(0);
         let avg_cost = if total > 0 {
             results.iter().map(|r| r.cost_usd).sum::<f64>() / total as f64
-        } else { 0.0 };
+        } else {
+            0.0
+        };
         let avg_latency = if total > 0 {
             results.iter().map(|r| r.duration_ms).sum::<u64>() / total as u64
-        } else { 0 };
+        } else {
+            0
+        };
 
         AgentEvaluation {
             agent_id: agent_id.to_string(),
@@ -242,7 +261,10 @@ impl AgentCiCd {
             started_at: utc_now(),
             completed_at: None,
         };
-        self.pipelines.lock().await.insert(run.id.clone(), run.clone());
+        self.pipelines
+            .lock()
+            .await
+            .insert(run.id.clone(), run.clone());
         run
     }
 
@@ -296,7 +318,11 @@ impl AgentPlayground {
     }
 
     /// Create a playground session.
-    pub async fn create_session(&self, system_prompt: &str, agent_id: Option<&str>) -> WireResult<PlaygroundSession> {
+    pub async fn create_session(
+        &self,
+        system_prompt: &str,
+        agent_id: Option<&str>,
+    ) -> WireResult<PlaygroundSession> {
         if system_prompt.is_empty() || system_prompt.len() > 100_000 {
             return Err(WireError::Validation("Invalid system prompt".into()));
         }
@@ -311,7 +337,10 @@ impl AgentPlayground {
             created_at: utc_now(),
         };
 
-        self.sessions.lock().await.insert(session.id.clone(), session.clone());
+        self.sessions
+            .lock()
+            .await
+            .insert(session.id.clone(), session.clone());
         Ok(session)
     }
 
@@ -332,9 +361,10 @@ impl AgentPlayground {
             content: message.to_string(),
         });
 
-        let mut messages = vec![
-            ChatMessage { role: "system".into(), content: session.system_prompt.clone() },
-        ];
+        let mut messages = vec![ChatMessage {
+            role: "system".into(),
+            content: session.system_prompt.clone(),
+        }];
         messages.extend(session.messages.clone());
 
         let req = LlmRequest {
@@ -357,7 +387,11 @@ impl AgentPlayground {
         session.total_tokens += (resp.tokens_in + resp.tokens_out) as u64;
         session.total_cost_usd += resp.cost_usd;
 
-        Ok((resp.content, (resp.tokens_in + resp.tokens_out) as u64, resp.cost_usd))
+        Ok((
+            resp.content,
+            (resp.tokens_in + resp.tokens_out) as u64,
+            resp.cost_usd,
+        ))
     }
 
     /// Get session.
@@ -401,6 +435,7 @@ pub struct AgentTemplateLibrary {
 }
 
 impl AgentTemplateLibrary {
+    #[allow(clippy::vec_init_then_push)]
     pub fn new() -> Self {
         let mut templates = Vec::new();
 
@@ -478,7 +513,9 @@ impl AgentTemplateLibrary {
             tools: vec!["python".into(), "sql".into()], tags: vec!["data".into(), "analytics".into()], icon: "📊".into(), difficulty: "intermediate".into(),
         });
 
-        Self { templates: Arc::new(Mutex::new(templates)) }
+        Self {
+            templates: Arc::new(Mutex::new(templates)),
+        }
     }
 
     /// List all templates.
@@ -488,7 +525,10 @@ impl AgentTemplateLibrary {
 
     /// List by category.
     pub async fn list_by_category(&self, category: &str) -> Vec<AgentTemplate> {
-        self.templates.lock().await.iter()
+        self.templates
+            .lock()
+            .await
+            .iter()
             .filter(|t| t.category == category)
             .cloned()
             .collect()
@@ -496,13 +536,21 @@ impl AgentTemplateLibrary {
 
     /// Get a template.
     pub async fn get(&self, id: &str) -> Option<AgentTemplate> {
-        self.templates.lock().await.iter().find(|t| t.id == id).cloned()
+        self.templates
+            .lock()
+            .await
+            .iter()
+            .find(|t| t.id == id)
+            .cloned()
     }
 
     /// Search templates.
     pub async fn search(&self, query: &str) -> Vec<AgentTemplate> {
         let q = query.to_lowercase();
-        self.templates.lock().await.iter()
+        self.templates
+            .lock()
+            .await
+            .iter()
             .filter(|t| {
                 t.name.to_lowercase().contains(&q)
                     || t.description.to_lowercase().contains(&q)
@@ -536,6 +584,7 @@ pub struct ModelCostTier {
 
 /// Cost optimizer.
 pub struct CostOptimizer {
+    #[allow(dead_code)]
     config: AppConfig,
     tiers: Vec<ModelCostTier>,
 }
@@ -543,14 +592,52 @@ pub struct CostOptimizer {
 impl CostOptimizer {
     pub fn new(config: &AppConfig) -> Self {
         let tiers = vec![
-            ModelCostTier { provider: "deepseek".into(), model: "deepseek-chat".into(), input_cost_per_1m: 0.14, output_cost_per_1m: 0.28, quality_score: 0.85, context_length: 64000 },
-            ModelCostTier { provider: "deepseek".into(), model: "deepseek-coder".into(), input_cost_per_1m: 0.14, output_cost_per_1m: 0.28, quality_score: 0.88, context_length: 64000 },
-            ModelCostTier { provider: "openrouter".into(), model: "anthropic/claude-3.5-sonnet".into(), input_cost_per_1m: 3.0, output_cost_per_1m: 15.0, quality_score: 0.95, context_length: 200000 },
-            ModelCostTier { provider: "openrouter".into(), model: "google/gemini-pro-1.5".into(), input_cost_per_1m: 1.25, output_cost_per_1m: 5.0, quality_score: 0.90, context_length: 1000000 },
-            ModelCostTier { provider: "openrouter".into(), model: "openrouter/auto".into(), input_cost_per_1m: 1.0, output_cost_per_1m: 3.0, quality_score: 0.82, context_length: 128000 },
+            ModelCostTier {
+                provider: "deepseek".into(),
+                model: "deepseek-chat".into(),
+                input_cost_per_1m: 0.14,
+                output_cost_per_1m: 0.28,
+                quality_score: 0.85,
+                context_length: 64000,
+            },
+            ModelCostTier {
+                provider: "deepseek".into(),
+                model: "deepseek-coder".into(),
+                input_cost_per_1m: 0.14,
+                output_cost_per_1m: 0.28,
+                quality_score: 0.88,
+                context_length: 64000,
+            },
+            ModelCostTier {
+                provider: "openrouter".into(),
+                model: "anthropic/claude-3.5-sonnet".into(),
+                input_cost_per_1m: 3.0,
+                output_cost_per_1m: 15.0,
+                quality_score: 0.95,
+                context_length: 200000,
+            },
+            ModelCostTier {
+                provider: "openrouter".into(),
+                model: "google/gemini-pro-1.5".into(),
+                input_cost_per_1m: 1.25,
+                output_cost_per_1m: 5.0,
+                quality_score: 0.90,
+                context_length: 1000000,
+            },
+            ModelCostTier {
+                provider: "openrouter".into(),
+                model: "openrouter/auto".into(),
+                input_cost_per_1m: 1.0,
+                output_cost_per_1m: 3.0,
+                quality_score: 0.82,
+                context_length: 128000,
+            },
         ];
 
-        Self { config: config.clone(), tiers }
+        Self {
+            config: config.clone(),
+            tiers,
+        }
     }
 
     /// Select the cheapest model meeting the quality bar.
@@ -561,7 +648,9 @@ impl CostOptimizer {
             .min_by(|a, b| {
                 let cost_a = a.input_cost_per_1m + a.output_cost_per_1m;
                 let cost_b = b.input_cost_per_1m + b.output_cost_per_1m;
-                cost_a.partial_cmp(&cost_b).unwrap_or(std::cmp::Ordering::Equal)
+                cost_a
+                    .partial_cmp(&cost_b)
+                    .unwrap_or(std::cmp::Ordering::Equal)
             })
     }
 

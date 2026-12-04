@@ -2,25 +2,29 @@
 //! Subcommands: init, serve, agent, scan, doctor, migrate, backup.
 
 use clap::{Parser, Subcommand};
-use wired::{
-    config::AppConfig,
-    db::open,
-    error::{WireError, WireResult},
-    repository::Repository,
-    telemetry,
-    worker::Worker,
-    middleware::AppState,
-    auth::Auth,
-};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tracing::{error, info};
 use wired::kali::KaliManager;
 use wired::offensive_agent::OffensiveAgent;
 use wired::security::ScopeAllowlist;
-use std::sync::Arc;
-use std::path::PathBuf;
-use tracing::{error, info};
+use wired::{
+    auth::Auth,
+    config::AppConfig,
+    db::open,
+    error::{WireError, WireResult},
+    middleware::AppState,
+    repository::Repository,
+    telemetry,
+    worker::Worker,
+};
 
 #[derive(Parser, Debug)]
-#[command(name = "wired", version = "0.1.0", about = "Wire Desk — autonomous multi-agent AI operations engine")]
+#[command(
+    name = "wired",
+    version = "0.1.0",
+    about = "Wire Desk — autonomous multi-agent AI operations engine"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -140,8 +144,19 @@ async fn main() {
     let result = match cli.command {
         Commands::Init { db, scope, seed } => cmd_init(&db, &scope, seed),
         Commands::Serve { host, port } => cmd_serve(config, host, port).await,
-        Commands::Agent { goal, workspace_id, tenant_id, json } => cmd_agent(&goal, &workspace_id, &tenant_id, json),
-        Commands::Scan { target, scan_type, workspace_id, tenant_id, json } => cmd_scan(&target, &scan_type, &workspace_id, &tenant_id, json),
+        Commands::Agent {
+            goal,
+            workspace_id,
+            tenant_id,
+            json,
+        } => cmd_agent(&goal, &workspace_id, &tenant_id, json),
+        Commands::Scan {
+            target,
+            scan_type,
+            workspace_id,
+            tenant_id,
+            json,
+        } => cmd_scan(&target, &scan_type, &workspace_id, &tenant_id, json),
         Commands::Doctor { db } => cmd_doctor(&db),
         Commands::Migrate { db, seed } => cmd_migrate(&db, seed),
         Commands::Backup { db, out } => cmd_backup(&db, &out),
@@ -196,7 +211,14 @@ async fn cmd_serve(config: Arc<AppConfig>, _host: String, _port: u16) -> WireRes
 
     // Load OAuth client secrets at startup (never per-request).
     let mut oauth_client_secrets = std::collections::HashMap::new();
-    for provider in ["google", "github", "gitlab", "microsoft", "slack", "discord"] {
+    for provider in [
+        "google",
+        "github",
+        "gitlab",
+        "microsoft",
+        "slack",
+        "discord",
+    ] {
         let env_key = format!("WIREDESK_{}_CLIENT_SECRET", provider.to_uppercase());
         if let Ok(secret) = std::env::var(&env_key) {
             if !secret.is_empty() {
@@ -216,9 +238,9 @@ async fn cmd_serve(config: Arc<AppConfig>, _host: String, _port: u16) -> WireRes
     // Build app state.
     let auth = Arc::new(Auth::new(&config.jwt_secret));
     let rate_limiter = Arc::new(wired::rate_limit::RateLimiter::new(10.0, 100));
-    let state = Arc::new(AppState { 
-        auth, 
-        rate_limiter, 
+    let state = Arc::new(AppState {
+        auth,
+        rate_limiter,
         allowed_origins: config.allowed_origins.clone(),
         db_pool,
         config: config.clone(),
@@ -251,13 +273,17 @@ async fn cmd_serve(config: Arc<AppConfig>, _host: String, _port: u16) -> WireRes
 }
 
 fn cmd_agent(goal: &str, workspace_id: &str, tenant_id: &str, json: bool) -> WireResult<()> {
-    let db_path = std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
+    let db_path =
+        std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
     let repo = Repository::new(PathBuf::from(&db_path).as_path());
-    let run = repo.create_agent_run(tenant_id, &wired::models::NewAgentRun {
-        goal: goal.to_string(),
-        workspace_id: workspace_id.to_string(),
-        idempotency_key: None,
-    })?;
+    let run = repo.create_agent_run(
+        tenant_id,
+        &wired::models::NewAgentRun {
+            goal: goal.to_string(),
+            workspace_id: workspace_id.to_string(),
+            idempotency_key: None,
+        },
+    )?;
     if json {
         println!("{}", serde_json::to_string(&run).unwrap());
     } else {
@@ -266,14 +292,24 @@ fn cmd_agent(goal: &str, workspace_id: &str, tenant_id: &str, json: bool) -> Wir
     Ok(())
 }
 
-fn cmd_scan(target: &str, scan_type: &str, workspace_id: &str, tenant_id: &str, json: bool) -> WireResult<()> {
-    let db_path = std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
+fn cmd_scan(
+    target: &str,
+    scan_type: &str,
+    workspace_id: &str,
+    tenant_id: &str,
+    json: bool,
+) -> WireResult<()> {
+    let db_path =
+        std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
     let repo = Repository::new(PathBuf::from(&db_path).as_path());
     // Load workspace to read its scope allowlist.
-    let ws = repo.get_workspace_by_id(workspace_id)?
+    let ws = repo
+        .get_workspace_by_id(workspace_id)?
         .ok_or_else(|| WireError::NotFound(format!("workspace not found: {workspace_id}")))?;
     if ws.tenant_id != tenant_id {
-        return Err(WireError::Forbidden("workspace does not belong to tenant".into()));
+        return Err(WireError::Forbidden(
+            "workspace does not belong to tenant".into(),
+        ));
     }
     let scope = ScopeAllowlist::from_json(&ws.scope_allowlist_json)?;
     let kali = KaliManager::new(repo.clone());
@@ -282,8 +318,10 @@ fn cmd_scan(target: &str, scan_type: &str, workspace_id: &str, tenant_id: &str, 
     if json {
         println!("{}", serde_json::to_string(&scan).unwrap());
     } else {
-        println!("scan completed: {} (target: {}, type: {}, findings: {})",
-            scan.id, scan.target, scan.scan_type, scan.findings_count);
+        println!(
+            "scan completed: {} (target: {}, type: {}, findings: {})",
+            scan.id, scan.target, scan.scan_type, scan.findings_count
+        );
     }
     Ok(())
 }
@@ -291,7 +329,10 @@ fn cmd_scan(target: &str, scan_type: &str, workspace_id: &str, tenant_id: &str, 
 fn cmd_doctor(db: &PathBuf) -> WireResult<()> {
     // Step: diagnostics (spec #212, #282).
     println!("=== Wire Desk Doctor ===");
-    println!("env: {}", std::env::var("WIREDESK_ENV").unwrap_or_else(|_| "unset".into()));
+    println!(
+        "env: {}",
+        std::env::var("WIREDESK_ENV").unwrap_or_else(|_| "unset".into())
+    );
     println!("db path: {:?}", db);
     let conn = open(db)?;
     wired::db::health_check(&conn)?;
@@ -325,16 +366,19 @@ fn cmd_backup(db: &PathBuf, out: &PathBuf) -> WireResult<()> {
     let backup_name = format!("wire-desk-{}.db", timestamp);
     let backup_path = out.join(&backup_name);
     // File-copy backup (simple, reliable; DB should be quiescent during backup).
-    std::fs::copy(db, &backup_path).map_err(|e| wired::error::WireError::Database(format!("backup failed: {}", e)))?;
+    std::fs::copy(db, &backup_path)
+        .map_err(|e| wired::error::WireError::Database(format!("backup failed: {}", e)))?;
     println!("backup written to {:?}", backup_path);
     Ok(())
 }
 
-fn info(msg: &str) { tracing::info!("{}", msg); }
+fn info(msg: &str) {
+    tracing::info!("{}", msg);
+}
 
 fn cmd_kali(action: &str, tool: Option<&str>, json: bool) -> WireResult<()> {
-    let db_path = std::env::var("WIREDESK_DB_PATH")
-        .unwrap_or_else(|_| "./data/wire-desk.db".into());
+    let db_path =
+        std::env::var("WIREDESK_DB_PATH").unwrap_or_else(|_| "./data/wire-desk.db".into());
     let repo = wired::repository::Repository::new(std::path::Path::new(&db_path));
     let manager = KaliManager::new(repo);
     match action {
@@ -344,14 +388,21 @@ fn cmd_kali(action: &str, tool: Option<&str>, json: bool) -> WireResult<()> {
             if json {
                 println!("{}", serde_json::to_string(&catalog).unwrap());
             } else {
-                println!("kali catalog: {} tools across {} categories", total, catalog.0.len());
+                println!(
+                    "kali catalog: {} tools across {} categories",
+                    total,
+                    catalog.0.len()
+                );
             }
         }
         "sync" => {
             let catalog = manager.load_catalog()?;
             let count = manager.sync_catalog(&catalog)?;
             if json {
-                println!("{}", serde_json::to_string(&serde_json::json!({ "synced": count })).unwrap());
+                println!(
+                    "{}",
+                    serde_json::to_string(&serde_json::json!({ "synced": count })).unwrap()
+                );
             } else {
                 println!("synced {} kali tools", count);
             }
@@ -372,15 +423,23 @@ fn cmd_kali(action: &str, tool: Option<&str>, json: bool) -> WireResult<()> {
             }
         }
         "install" => {
-            let name = tool.ok_or_else(|| wired::error::WireError::Validation("--tool is required".into()))?;
+            let name = tool
+                .ok_or_else(|| wired::error::WireError::Validation("--tool is required".into()))?;
             let install = manager.install_tool(name)?;
             if json {
                 println!("{}", serde_json::to_string(&install).unwrap());
             } else {
-                println!("kali install {} -> {} (exit={:?})", name, install.status, install.exit_code);
+                println!(
+                    "kali install {} -> {} (exit={:?})",
+                    name, install.status, install.exit_code
+                );
             }
         }
-        _ => return Err(wired::error::WireError::Validation(format!("unknown kali action: {action}"))),
+        _ => {
+            return Err(wired::error::WireError::Validation(format!(
+                "unknown kali action: {action}"
+            )))
+        }
     }
     Ok(())
 }

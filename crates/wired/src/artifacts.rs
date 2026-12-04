@@ -84,14 +84,15 @@ impl ArtifactStore {
         let id = Uuid::new_v4().to_string();
 
         // Decide storage location.
-        let (content_base64, s3_key) = if self.s3_enabled && bytes.len() as u64 > self.max_inline_bytes {
-            // In production this uploads to S3; store the key.
-            (None, Some(format!("{}/{}/{}", tenant_id, id, name)))
-        } else {
-            use base64::Engine;
-            let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-            (Some(b64), None)
-        };
+        let (content_base64, s3_key) =
+            if self.s3_enabled && bytes.len() as u64 > self.max_inline_bytes {
+                // In production this uploads to S3; store the key.
+                (None, Some(format!("{}/{}/{}", tenant_id, id, name)))
+            } else {
+                use base64::Engine;
+                let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+                (Some(b64), None)
+            };
 
         let artifact = Artifact {
             id: id.clone(),
@@ -130,7 +131,9 @@ impl ArtifactStore {
                     .decode(b64.as_bytes())
                     .map_err(|e| WireError::Internal(format!("base64 decode: {}", e)))
             }
-            None => Err(WireError::External("artifact stored in S3; use s3_key".into())),
+            None => Err(WireError::External(
+                "artifact stored in S3; use s3_key".into(),
+            )),
         }
     }
 
@@ -246,8 +249,14 @@ impl ResultCache {
     pub async fn stats(&self) -> (u64, u64, f64) {
         let entries = self.entries.lock().await;
         let hits: u64 = entries.values().map(|e| e.hit_count).sum();
-        let tokens_saved: u64 = entries.values().map(|e| e.tokens_saved * e.hit_count.max(1)).sum();
-        let cost_saved: f64 = entries.values().map(|e| e.cost_saved_usd * e.hit_count.max(1) as f64).sum();
+        let tokens_saved: u64 = entries
+            .values()
+            .map(|e| e.tokens_saved * e.hit_count.max(1))
+            .sum();
+        let cost_saved: f64 = entries
+            .values()
+            .map(|e| e.cost_saved_usd * e.hit_count.max(1) as f64)
+            .sum();
         (hits, tokens_saved, cost_saved)
     }
 }
@@ -273,7 +282,16 @@ mod tests {
     #[tokio::test]
     async fn artifact_roundtrip() {
         let store = ArtifactStore::default();
-        let a = store.put("t1", Some("a1"), "report.pdf", "application/pdf", b"hello world").await.unwrap();
+        let a = store
+            .put(
+                "t1",
+                Some("a1"),
+                "report.pdf",
+                "application/pdf",
+                b"hello world",
+            )
+            .await
+            .unwrap();
         assert_eq!(a.size_bytes, 11);
         let bytes = store.get_bytes(&a.id).await.unwrap();
         assert_eq!(bytes, b"hello world");

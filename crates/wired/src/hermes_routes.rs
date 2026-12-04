@@ -2,13 +2,12 @@
 //! All routes require member+ role, rate limiting, body size caps, and DB-backed ownership verification.
 
 use crate::error::ErrorCode;
-use futures_util::stream::StreamExt;
 use crate::hermes::{
     derive_session_id, derive_session_key, HermesChatRequest, HermesClient,
     HermesCreateSessionRequest, HermesRunRequest,
 };
 use crate::middleware::AppState;
-use crate::models::{ApiEnvelope, new_id};
+use crate::models::{new_id, ApiEnvelope};
 use crate::repository::Repository;
 use axum::{
     body::Body,
@@ -17,6 +16,7 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use futures_util::stream::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -57,7 +57,10 @@ pub fn hermes_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/api/hermes/runs", post(hermes_create_run))
         .route("/api/hermes/runs/:id", get(hermes_get_run))
         .route("/api/hermes/runs/:id/stop", post(hermes_stop_run))
-        .route("/api/hermes/sessions", post(hermes_create_session).get(hermes_list_sessions))
+        .route(
+            "/api/hermes/sessions",
+            post(hermes_create_session).get(hermes_list_sessions),
+        )
         .route("/api/hermes/sessions/:id", get(hermes_get_session))
         .route(
             "/api/hermes/sessions/:id/messages",
@@ -66,6 +69,8 @@ pub fn hermes_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
 }
 
 /// Body size limit middleware for Hermes routes (spec #197).
+#[allow(dead_code)]
+#[allow(clippy::result_large_err)]
 async fn hermes_body_limit(
     request: axum::http::Request<Body>,
     next: axum::middleware::Next,
@@ -246,15 +251,13 @@ async fn hermes_chat_stream(
     match hermes_client.chat_stream(&payload).await {
         Ok(resp) => {
             // Convert the reqwest response stream to SSE
-            let stream = resp.bytes_stream().map(|chunk_result| {
-                match chunk_result {
-                    Ok(bytes) => Ok(axum::response::sse::Event::default().data(
-                        &String::from_utf8_lossy(&bytes)
-                    )),
-                    Err(e) => {
-                        error!("Stream chunk error: {}", e);
-                        Err(axum::Error::new(e))
-                    }
+            let stream = resp.bytes_stream().map(|chunk_result| match chunk_result {
+                Ok(bytes) => {
+                    Ok(axum::response::sse::Event::default().data(String::from_utf8_lossy(&bytes)))
+                }
+                Err(e) => {
+                    error!("Stream chunk error: {}", e);
+                    Err(axum::Error::new(e))
                 }
             });
             Sse::new(stream)
@@ -598,7 +601,10 @@ async fn hermes_list_messages(
                 }
             };
 
-            match hermes_client.list_messages(&session.hermes_session_id).await {
+            match hermes_client
+                .list_messages(&session.hermes_session_id)
+                .await
+            {
                 Ok(messages) => Json(ApiEnvelope::ok(messages, new_id())).into_response(),
                 Err(e) => {
                     error!("Hermes list messages failed: {}", e);

@@ -171,7 +171,9 @@ impl AgentMemory {
             return Err(WireError::Validation("Invalid memory key".into()));
         }
         if content.len() > 100_000 {
-            return Err(WireError::Validation("Memory content too large (>100KB)".into()));
+            return Err(WireError::Validation(
+                "Memory content too large (>100KB)".into(),
+            ));
         }
         if !(0.0..=1.0).contains(&importance) {
             return Err(WireError::Validation("Importance must be 0.0-1.0".into()));
@@ -191,7 +193,10 @@ impl AgentMemory {
         };
 
         let mut guard = self.entries.lock().await;
-        guard.entry(agent_id.to_string()).or_default().push(entry.clone());
+        guard
+            .entry(agent_id.to_string())
+            .or_default()
+            .push(entry.clone());
         Ok(entry)
     }
 
@@ -203,11 +208,7 @@ impl AgentMemory {
             .map(|entries| {
                 entries
                     .iter()
-                    .filter(|e| {
-                        key_prefix
-                            .map(|p| e.key.starts_with(p))
-                            .unwrap_or(true)
-                    })
+                    .filter(|e| key_prefix.map(|p| e.key.starts_with(p)).unwrap_or(true))
                     .cloned()
                     .collect()
             })
@@ -233,7 +234,11 @@ impl AgentMemory {
                     .collect()
             })
             .unwrap_or_default();
-        results.sort_by(|a, b| b.importance.partial_cmp(&a.importance).unwrap_or(std::cmp::Ordering::Equal));
+        results.sort_by(|a, b| {
+            b.importance
+                .partial_cmp(&a.importance)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         results.truncate(limit);
         results
     }
@@ -268,6 +273,7 @@ impl Default for AgentMemory {
 
 /// The orchestration engine.
 pub struct OrchestrationEngine {
+    #[allow(dead_code)]
     config: AppConfig,
     workflows: Arc<Mutex<HashMap<String, OrchestrationWorkflow>>>,
     executions: Arc<Mutex<HashMap<String, WorkflowExecution>>>,
@@ -285,7 +291,10 @@ impl OrchestrationEngine {
     }
 
     /// Register a new workflow.
-    pub async fn register_workflow(&self, mut workflow: OrchestrationWorkflow) -> WireResult<OrchestrationWorkflow> {
+    pub async fn register_workflow(
+        &self,
+        mut workflow: OrchestrationWorkflow,
+    ) -> WireResult<OrchestrationWorkflow> {
         // Validate DAG: no cycles, all dependencies exist
         self.validate_dag(&workflow)?;
 
@@ -295,14 +304,19 @@ impl OrchestrationEngine {
         workflow.version = 1;
         workflow.updated_at = utc_now();
 
-        self.workflows.lock().await.insert(workflow.id.clone(), workflow.clone());
+        self.workflows
+            .lock()
+            .await
+            .insert(workflow.id.clone(), workflow.clone());
         Ok(workflow)
     }
 
     /// Validate the DAG structure.
     fn validate_dag(&self, workflow: &OrchestrationWorkflow) -> WireResult<()> {
         if workflow.nodes.is_empty() {
-            return Err(WireError::Validation("Workflow must have at least one node".into()));
+            return Err(WireError::Validation(
+                "Workflow must have at least one node".into(),
+            ));
         }
 
         let node_ids: HashSet<&str> = workflow.nodes.iter().map(|n| n.id.as_str()).collect();
@@ -360,13 +374,11 @@ impl OrchestrationEngine {
     }
 
     /// Start a workflow execution.
-    pub async fn execute(
-        &self,
-        workflow_id: &str,
-        input: &str,
-    ) -> WireResult<WorkflowExecution> {
+    pub async fn execute(&self, workflow_id: &str, input: &str) -> WireResult<WorkflowExecution> {
         if input.is_empty() || input.len() > 1_000_000 {
-            return Err(WireError::Validation("Input must be 1-1,000,000 chars".into()));
+            return Err(WireError::Validation(
+                "Input must be 1-1,000,000 chars".into(),
+            ));
         }
 
         let workflow = self
@@ -413,7 +425,10 @@ impl OrchestrationEngine {
             completed_at: None,
         };
 
-        self.executions.lock().await.insert(execution.id.clone(), execution.clone());
+        self.executions
+            .lock()
+            .await
+            .insert(execution.id.clone(), execution.clone());
         Ok(execution)
     }
 
@@ -440,9 +455,17 @@ impl OrchestrationEngine {
             .nodes
             .iter()
             .filter(|node| {
-                let ne = execution.node_executions.iter().find(|ne| ne.node_id == node.id);
-                let is_pending = ne.map(|ne| ne.status == NodeStatus::Pending).unwrap_or(false);
-                let deps_met = node.depends_on.iter().all(|dep| completed.contains(dep.as_str()));
+                let ne = execution
+                    .node_executions
+                    .iter()
+                    .find(|ne| ne.node_id == node.id);
+                let is_pending = ne
+                    .map(|ne| ne.status == NodeStatus::Pending)
+                    .unwrap_or(false);
+                let deps_met = node
+                    .depends_on
+                    .iter()
+                    .all(|dep| completed.contains(dep.as_str()));
                 is_pending && deps_met
             })
             .map(|n| n.id.clone())
@@ -452,6 +475,7 @@ impl OrchestrationEngine {
     }
 
     /// Record a node execution result.
+    #[allow(clippy::too_many_arguments)]
     pub async fn record_node_result(
         &self,
         execution_id: &str,
@@ -468,7 +492,11 @@ impl OrchestrationEngine {
             .get_mut(execution_id)
             .ok_or_else(|| WireError::Validation("Execution not found".into()))?;
 
-        if let Some(ne) = execution.node_executions.iter_mut().find(|ne| ne.node_id == node_id) {
+        if let Some(ne) = execution
+            .node_executions
+            .iter_mut()
+            .find(|ne| ne.node_id == node_id)
+        {
             ne.status = status;
             ne.output = output;
             ne.error = error;
@@ -481,7 +509,9 @@ impl OrchestrationEngine {
             execution.total_cost_usd += cost;
 
             // Pass output to context for downstream nodes
-            execution.context.insert(format!("node_{}_output", node_id), ne.output.clone());
+            execution
+                .context
+                .insert(format!("node_{}_output", node_id), ne.output.clone());
         }
 
         Ok(())
@@ -528,13 +558,19 @@ impl OrchestrationEngine {
             .get_mut(execution_id)
             .ok_or_else(|| WireError::Validation("Execution not found".into()))?;
 
-        if let Some(ne) = execution.node_executions.iter_mut().find(|ne| ne.node_id == node_id) {
+        if let Some(ne) = execution
+            .node_executions
+            .iter_mut()
+            .find(|ne| ne.node_id == node_id)
+        {
             if ne.status == NodeStatus::AwaitingApproval {
                 ne.status = NodeStatus::Pending;
                 return Ok(());
             }
         }
-        Err(WireError::Validation("Node is not awaiting approval".into()))
+        Err(WireError::Validation(
+            "Node is not awaiting approval".into(),
+        ))
     }
 }
 

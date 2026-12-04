@@ -5,10 +5,9 @@ use crate::error::{WireError, WireResult};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use pkcs8::DecodePrivateKey;
 use reqwest::Client;
-use rsa::{pkcs1v15::SigningKey, sha2::Sha256, RsaPrivateKey};
+use rsa::{pkcs1v15::SigningKey, sha2::Sha256, PrivateKey};
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
-use signature::{Signer, SignatureEncoding};
+use signature::{SignatureEncoding, Signer};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Google OAuth 2.0 token endpoint.
@@ -36,8 +35,9 @@ pub struct ServiceAccountCredentials {
 impl ServiceAccountCredentials {
     /// Load credentials from a JSON key file.
     pub fn from_file(path: &str) -> WireResult<Self> {
-        let content = std::fs::read_to_string(path)
-            .map_err(|e| WireError::Internal(format!("failed to read service account key: {}", e)))?;
+        let content = std::fs::read_to_string(path).map_err(|e| {
+            WireError::Internal(format!("failed to read service account key: {}", e))
+        })?;
         serde_json::from_str(&content)
             .map_err(|e| WireError::Internal(format!("failed to parse service account key: {}", e)))
     }
@@ -74,11 +74,11 @@ struct JwtHeader {
 /// JWT claim set for service account assertions.
 #[derive(Debug, Serialize)]
 struct JwtClaimSet {
-    iss: String,        // service account email
-    scope: String,      // space-delimited scopes
-    aud: String,        // token endpoint
-    exp: i64,           // expiration time
-    iat: i64,           // issued at
+    iss: String,   // service account email
+    scope: String, // space-delimited scopes
+    aud: String,   // token endpoint
+    exp: i64,      // expiration time
+    iat: i64,      // issued at
     #[serde(skip_serializing_if = "Option::is_none")]
     sub: Option<String>, // user to impersonate (domain-wide delegation)
 }
@@ -107,7 +107,7 @@ impl ServiceAccountAuth {
 
         // Parse PKCS#8 private key
         let private_key_pem = Self::ensure_pem_format(&credentials.private_key);
-        let private_key = RsaPrivateKey::from_pkcs8_pem(&private_key_pem)
+        let private_key = PrivateKey::from_pkcs8_pem(&private_key_pem)
             .map_err(|e| WireError::Internal(format!("failed to parse private key: {}", e)))?;
 
         // Create signing key for RS256
@@ -155,13 +155,21 @@ impl ServiceAccountAuth {
         };
 
         // Encode header and claims to base64url
-        let header_b64 = Self::base64url_encode(&serde_json::to_vec(&header).map_err(|e| WireError::Internal(format!("header serialize failed: {}", e)))?);
-        let claims_b64 = Self::base64url_encode(&serde_json::to_vec(&claim_set).map_err(|e| WireError::Internal(format!("claims serialize failed: {}", e)))?);
+        let header_b64 = Self::base64url_encode(
+            &serde_json::to_vec(&header)
+                .map_err(|e| WireError::Internal(format!("header serialize failed: {}", e)))?,
+        );
+        let claims_b64 = Self::base64url_encode(
+            &serde_json::to_vec(&claim_set)
+                .map_err(|e| WireError::Internal(format!("claims serialize failed: {}", e)))?,
+        );
 
         let signing_input = format!("{}.{}", header_b64, claims_b64);
 
         // Sign with RSA-PKCS1v15-SHA256
-        let signature = self.signing_key.try_sign(signing_input.as_bytes())
+        let signature = self
+            .signing_key
+            .try_sign(signing_input.as_bytes())
             .map_err(|e| WireError::Internal(format!("signing failed: {}", e)))?;
         let signature_b64 = Self::base64url_encode(&signature.to_vec());
 
@@ -180,7 +188,11 @@ impl ServiceAccountAuth {
     }
 
     /// Request an access token with domain-wide delegation (impersonation).
-    pub async fn get_delegated_token(&self, scopes: &[String], user_email: &str) -> WireResult<TokenResponse> {
+    pub async fn get_delegated_token(
+        &self,
+        scopes: &[String],
+        user_email: &str,
+    ) -> WireResult<TokenResponse> {
         let assertion = self.create_jwt_assertion(scopes, Some(user_email))?;
         self.request_token(&assertion).await
     }
@@ -192,7 +204,8 @@ impl ServiceAccountAuth {
             ("assertion", assertion),
         ];
 
-        let response = self.http_client
+        let response = self
+            .http_client
             .post(GOOGLE_TOKEN_URL)
             .form(&params)
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -202,10 +215,14 @@ impl ServiceAccountAuth {
 
         if !response.status().is_success() {
             let err_text = response.text().await.unwrap_or_default();
-            return Err(WireError::Internal(format!("token exchange failed: {}", err_text)));
+            return Err(WireError::Internal(format!(
+                "token exchange failed: {}",
+                err_text
+            )));
         }
 
-        response.json::<TokenResponse>()
+        response
+            .json::<TokenResponse>()
             .await
             .map_err(|e| WireError::Internal(format!("token parse failed: {}", e)))
     }
@@ -224,7 +241,8 @@ impl ServiceAccountAuth {
 /// Scopes for common Google APIs.
 pub mod scopes {
     pub const CLOUD_PLATFORM: &str = "https://www.googleapis.com/auth/cloud-platform";
-    pub const CLOUD_PLATFORM_READ_ONLY: &str = "https://www.googleapis.com/auth/cloud-platform.read-only";
+    pub const CLOUD_PLATFORM_READ_ONLY: &str =
+        "https://www.googleapis.com/auth/cloud-platform.read-only";
     pub const COMPUTE: &str = "https://www.googleapis.com/auth/compute";
     pub const COMPUTE_READ_ONLY: &str = "https://www.googleapis.com/auth/compute.readonly";
     pub const STORAGE: &str = "https://www.googleapis.com/auth/devstorage.full_control";
@@ -280,6 +298,9 @@ mod tests {
         assert!(pem.ends_with("-----END PRIVATE KEY-----"));
 
         let already_pem = "-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----";
-        assert_eq!(ServiceAccountAuth::ensure_pem_format(already_pem), already_pem);
+        assert_eq!(
+            ServiceAccountAuth::ensure_pem_format(already_pem),
+            already_pem
+        );
     }
 }

@@ -26,13 +26,17 @@ impl PlanTier {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> WireResult<Self> {
         match s {
             "free" => Ok(PlanTier::Free),
             "pro" => Ok(PlanTier::Pro),
             "team" => Ok(PlanTier::Team),
             "enterprise" => Ok(PlanTier::Enterprise),
-            other => Err(WireError::Validation(format!("unknown plan tier: {}", other))),
+            other => Err(WireError::Validation(format!(
+                "unknown plan tier: {}",
+                other
+            ))),
         }
     }
 
@@ -573,7 +577,7 @@ pub struct NewOAuthAccount {
     pub email: Option<String>,
     pub name: Option<String>,
     pub avatar_url: Option<String>,
-    pub access_token: Option<String>, // plaintext, will be hashed
+    pub access_token: Option<String>,  // plaintext, will be hashed
     pub refresh_token: Option<String>, // plaintext, will be hashed
     pub token_expires_at: Option<String>,
     pub scope: Option<String>,
@@ -670,10 +674,20 @@ pub struct ApiEnvelope<T> {
 
 impl<T> ApiEnvelope<T> {
     pub fn ok(data: T, request_id: String) -> Self {
-        Self { ok: true, data: Some(data), error: None, request_id }
+        Self {
+            ok: true,
+            data: Some(data),
+            error: None,
+            request_id,
+        }
     }
     pub fn err(error: crate::error::ApiErrorBody, request_id: String) -> Self {
-        Self { ok: false, data: None, error: Some(error), request_id }
+        Self {
+            ok: false,
+            data: None,
+            error: Some(error),
+            request_id,
+        }
     }
 }
 

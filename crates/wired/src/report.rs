@@ -12,17 +12,27 @@ pub struct ReportGenerator {
 
 impl ReportGenerator {
     pub fn new(repo: Repository) -> Self {
-        Self { repo: Arc::new(repo) }
+        Self {
+            repo: Arc::new(repo),
+        }
     }
 
     /// Generate a structured bug bounty report JSON for a scan (spec #141).
     pub fn generate_bug_bounty_report(&self, scan_id: &str) -> WireResult<Value> {
-        let scan = self.repo.get_security_scan_by_id(scan_id)?
+        let scan = self
+            .repo
+            .get_security_scan_by_id(scan_id)?
             .ok_or_else(|| crate::error::WireError::NotFound("scan not found".into()))?;
-        let findings = self.repo.list_findings_for_workspace(&scan.workspace_id, 1000, 0)?;
-        let workspace = self.repo.get_workspace_by_id(&scan.workspace_id)?
+        let findings = self
+            .repo
+            .list_findings_for_workspace(&scan.workspace_id, 1000, 0)?;
+        let workspace = self
+            .repo
+            .get_workspace_by_id(&scan.workspace_id)?
             .ok_or_else(|| crate::error::WireError::NotFound("workspace not found".into()))?;
-        let tenant = self.repo.get_tenant_by_id(&workspace.tenant_id)?
+        let tenant = self
+            .repo
+            .get_tenant_by_id(&workspace.tenant_id)?
             .ok_or_else(|| crate::error::WireError::NotFound("tenant not found".into()))?;
 
         let report = serde_json::json!({
@@ -56,14 +66,40 @@ impl ReportGenerator {
 
     /// Generate a white-label report with custom branding (specs #172, #173).
     pub fn generate_white_label_report(
-        &self, scan_id: &str, branding: &HashMap<String, String>,
+        &self,
+        scan_id: &str,
+        branding: &HashMap<String, String>,
     ) -> WireResult<Value> {
         let mut report = self.generate_bug_bounty_report(scan_id)?;
         if let Some(obj) = report.as_object_mut() {
-            obj.insert("brand_name".into(), branding.get("brand_name").cloned().unwrap_or("Wire Desk".to_string()).into());
-            obj.insert("logo_url".into(), branding.get("logo_url").cloned().unwrap_or_default().into());
-            obj.insert("primary_color".into(), branding.get("primary_color").cloned().unwrap_or("#0f172a".to_string()).into());
-            obj.insert("footer_text".into(), branding.get("footer_text").cloned().unwrap_or_default().into());
+            obj.insert(
+                "brand_name".into(),
+                branding
+                    .get("brand_name")
+                    .cloned()
+                    .unwrap_or("Wire Desk".to_string())
+                    .into(),
+            );
+            obj.insert(
+                "logo_url".into(),
+                branding.get("logo_url").cloned().unwrap_or_default().into(),
+            );
+            obj.insert(
+                "primary_color".into(),
+                branding
+                    .get("primary_color")
+                    .cloned()
+                    .unwrap_or("#0f172a".to_string())
+                    .into(),
+            );
+            obj.insert(
+                "footer_text".into(),
+                branding
+                    .get("footer_text")
+                    .cloned()
+                    .unwrap_or_default()
+                    .into(),
+            );
             obj.insert("report_type".into(), "white_label".into());
         }
         Ok(report)
@@ -82,9 +118,13 @@ impl ReportGenerator {
 
     /// Export findings in SARIF-compatible JSON (spec #156).
     pub fn export_sarif(&self, scan_id: &str) -> WireResult<Value> {
-        let scan = self.repo.get_security_scan_by_id(scan_id)?
+        let scan = self
+            .repo
+            .get_security_scan_by_id(scan_id)?
             .ok_or_else(|| crate::error::WireError::NotFound("scan not found".into()))?;
-        let findings = self.repo.list_findings_for_workspace(&scan.workspace_id, 1000, 0)?;
+        let findings = self
+            .repo
+            .list_findings_for_workspace(&scan.workspace_id, 1000, 0)?;
         let sarif = serde_json::json!({
             "$schema": "https://docs.oasis-open.org/sarif/sarif-2.1.0/csd-02/schemas/json/sarif-schema-2.1.0-csd-02.json",
             "version": "2.1.0",
@@ -103,12 +143,18 @@ impl ReportGenerator {
     }
 
     pub fn export_tenant_data(&self, tenant_id: &str) -> WireResult<Value> {
-        let tenant = self.repo.get_tenant_by_id(tenant_id)?
+        let tenant = self
+            .repo
+            .get_tenant_by_id(tenant_id)?
             .ok_or_else(|| crate::error::WireError::NotFound("tenant not found".into()))?;
         let workspaces = self.repo.list_workspaces_for_tenant(tenant_id)?;
         let runs = self.repo.list_agent_runs_for_tenant(tenant_id, 10000, 0)?;
-        let scans = self.repo.list_security_scans_for_tenant(tenant_id, 10000, 0)?;
-        let audits = self.repo.list_audit_logs_for_tenant(tenant_id, None, 10000, 0)?;
+        let scans = self
+            .repo
+            .list_security_scans_for_tenant(tenant_id, 10000, 0)?;
+        let audits = self
+            .repo
+            .list_audit_logs_for_tenant(tenant_id, None, 10000, 0)?;
         Ok(serde_json::json!({
             "export_version": "1.0",
             "exported_at": utc_now(),

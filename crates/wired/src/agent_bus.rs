@@ -117,14 +117,19 @@ impl AgentBus {
             channels.entry(ch.clone()).or_default().push(msg.id.clone());
         }
 
-        self.messages.lock().await.insert(msg.id.clone(), msg.clone());
+        self.messages
+            .lock()
+            .await
+            .insert(msg.id.clone(), msg.clone());
         Ok(msg)
     }
 
     /// Subscribe an agent to a channel.
     pub async fn subscribe(&self, agent_id: &str, channel: &str) -> WireResult<Subscription> {
         if agent_id.is_empty() || channel.is_empty() {
-            return Err(WireError::Validation("agent_id and channel required".into()));
+            return Err(WireError::Validation(
+                "agent_id and channel required".into(),
+            ));
         }
         let sub = Subscription {
             id: Uuid::new_v4().to_string(),
@@ -147,12 +152,25 @@ impl AgentBus {
             }
         };
         let messages = self.messages.lock().await;
-        ids.iter().filter_map(|id| messages.get(id).cloned()).collect()
+        ids.iter()
+            .filter_map(|id| messages.get(id).cloned())
+            .collect()
     }
 
     /// Read messages from a channel since a given index.
-    pub async fn channel_messages(&self, channel: &str, since_index: usize, limit: usize) -> Vec<AgentMessage> {
-        let ids = self.channels.lock().await.get(channel).cloned().unwrap_or_default();
+    pub async fn channel_messages(
+        &self,
+        channel: &str,
+        since_index: usize,
+        limit: usize,
+    ) -> Vec<AgentMessage> {
+        let ids = self
+            .channels
+            .lock()
+            .await
+            .get(channel)
+            .cloned()
+            .unwrap_or_default();
         let messages = self.messages.lock().await;
         ids.iter()
             .skip(since_index)
@@ -168,12 +186,23 @@ impl AgentBus {
 
     /// List an agent's subscriptions.
     pub async fn subscriptions(&self, agent_id: &str) -> Vec<Subscription> {
-        self.subscriptions.lock().await.iter().filter(|s| s.agent_id == agent_id).cloned().collect()
+        self.subscriptions
+            .lock()
+            .await
+            .iter()
+            .filter(|s| s.agent_id == agent_id)
+            .cloned()
+            .collect()
     }
 
     /// List all known channels with message counts.
     pub async fn channels(&self) -> Vec<(String, usize)> {
-        self.channels.lock().await.iter().map(|(k, v)| (k.clone(), v.len())).collect()
+        self.channels
+            .lock()
+            .await
+            .iter()
+            .map(|(k, v)| (k.clone(), v.len()))
+            .collect()
     }
 }
 

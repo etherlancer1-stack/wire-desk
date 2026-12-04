@@ -5,6 +5,7 @@
 //! - AI-generated exploit verification: confirm CVEs are actually exploitable
 //!   in the customer's environment.
 //! (roadmap tasks #17, #18, #19)
+#![allow(clippy::doc_lazy_continuation)]
 
 use crate::error::{WireError, WireResult};
 use crate::models::utc_now;
@@ -24,8 +25,8 @@ pub struct ExternalAsset {
     pub tenant_id: String,
     pub asset_type: String, // "domain" | "subdomain" | "ip" | "service" | "certificate"
     pub value: String,
-    pub source: String, // "subfinder" | "crtsh" | "shodan" | "manual"
-    pub is_known: bool, // false => shadow IT
+    pub source: String,   // "subfinder" | "crtsh" | "shodan" | "manual"
+    pub is_known: bool,   // false => shadow IT
     pub exposure: String, // "public" | "internal"
     pub risk_score: f32,  // 0.0-100.0
     pub first_seen: String,
@@ -39,7 +40,9 @@ pub struct AsmManager {
 
 impl AsmManager {
     pub fn new() -> Self {
-        Self { assets: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            assets: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Register or update a discovered asset.
@@ -55,7 +58,10 @@ impl AsmManager {
             asset.first_seen = utc_now();
         }
         asset.last_seen = utc_now();
-        self.assets.lock().await.insert(asset.id.clone(), asset.clone());
+        self.assets
+            .lock()
+            .await
+            .insert(asset.id.clone(), asset.clone());
         Ok(asset)
     }
 
@@ -74,12 +80,24 @@ impl AsmManager {
     /// Attack surface summary.
     pub async fn summary(&self, tenant_id: &str) -> SurfaceSummary {
         let assets = self.assets.lock().await;
-        let list: Vec<&ExternalAsset> = assets.values().filter(|a| a.tenant_id == tenant_id).collect();
+        let list: Vec<&ExternalAsset> = assets
+            .values()
+            .filter(|a| a.tenant_id == tenant_id)
+            .collect();
         let total = list.len();
         let shadow = list.iter().filter(|a| !a.is_known).count();
         let public = list.iter().filter(|a| a.exposure == "public").count();
-        let avg_risk = if total > 0 { list.iter().map(|a| a.risk_score).sum::<f32>() / total as f32 } else { 0.0 };
-        SurfaceSummary { total_assets: total, shadow_it: shadow, public_exposure: public, avg_risk_score: avg_risk }
+        let avg_risk = if total > 0 {
+            list.iter().map(|a| a.risk_score).sum::<f32>() / total as f32
+        } else {
+            0.0
+        };
+        SurfaceSummary {
+            total_assets: total,
+            shadow_it: shadow,
+            public_exposure: public,
+            avg_risk_score: avg_risk,
+        }
     }
 }
 
@@ -139,11 +157,18 @@ pub struct ContinuousPentest {
 
 impl ContinuousPentest {
     pub fn new() -> Self {
-        Self { runs: Arc::new(Mutex::new(HashMap::new())) }
+        Self {
+            runs: Arc::new(Mutex::new(HashMap::new())),
+        }
     }
 
     /// Start a continuous pentest run.
-    pub async fn start(&self, tenant_id: &str, scope: Vec<String>, schedule: &str) -> WireResult<PentestRun> {
+    pub async fn start(
+        &self,
+        tenant_id: &str,
+        scope: Vec<String>,
+        schedule: &str,
+    ) -> WireResult<PentestRun> {
         if tenant_id.is_empty() || scope.is_empty() {
             return Err(WireError::Validation("tenant_id and scope required".into()));
         }
@@ -168,7 +193,9 @@ impl ContinuousPentest {
     /// Advance a run to the next phase.
     pub async fn advance(&self, id: &str, findings: usize) -> WireResult<PentestRun> {
         let mut runs = self.runs.lock().await;
-        let run = runs.get_mut(id).ok_or_else(|| WireError::NotFound("run not found".into()))?;
+        let run = runs
+            .get_mut(id)
+            .ok_or_else(|| WireError::NotFound("run not found".into()))?;
         run.findings_count += findings;
         run.phase = match run.phase {
             PentestPhase::Recon => PentestPhase::Scan,
@@ -188,7 +215,13 @@ impl ContinuousPentest {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<PentestRun> {
-        self.runs.lock().await.values().filter(|r| r.tenant_id == tenant_id).cloned().collect()
+        self.runs
+            .lock()
+            .await
+            .values()
+            .filter(|r| r.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -221,7 +254,9 @@ pub struct ExploitVerifier {
 
 impl ExploitVerifier {
     pub fn new() -> Self {
-        Self { verifications: Arc::new(Mutex::new(Vec::new())) }
+        Self {
+            verifications: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
     /// Verify whether a CVE is exploitable in the target environment.
@@ -237,15 +272,34 @@ impl ExploitVerifier {
         indicators: &HashMap<String, String>,
     ) -> WireResult<ExploitVerification> {
         if tenant_id.is_empty() || cve.is_empty() || target.is_empty() {
-            return Err(WireError::Validation("tenant_id, cve, target required".into()));
+            return Err(WireError::Validation(
+                "tenant_id, cve, target required".into(),
+            ));
         }
         let version = indicators.get("version").cloned().unwrap_or_default();
-        let mitigated = indicators.get("mitigated").map(|v| v == "true").unwrap_or(false);
-        let vulnerable_range = indicators.get("vulnerable_range").cloned().unwrap_or_default();
+        let mitigated = indicators
+            .get("mitigated")
+            .map(|v| v == "true")
+            .unwrap_or(false);
+        let vulnerable_range = indicators
+            .get("vulnerable_range")
+            .cloned()
+            .unwrap_or_default();
 
-        let is_exploitable = !mitigated && !version.is_empty() && version_in_range(&version, &vulnerable_range);
-        let confidence = if is_exploitable { 0.85 } else if mitigated { 0.9 } else { 0.4 };
-        let method = if is_exploitable { "config-analysis" } else { "passive" };
+        let is_exploitable =
+            !mitigated && !version.is_empty() && version_in_range(&version, &vulnerable_range);
+        let confidence = if is_exploitable {
+            0.85
+        } else if mitigated {
+            0.9
+        } else {
+            0.4
+        };
+        let method = if is_exploitable {
+            "config-analysis"
+        } else {
+            "passive"
+        };
 
         let v = ExploitVerification {
             id: Uuid::new_v4().to_string(),
@@ -255,7 +309,10 @@ impl ExploitVerifier {
             is_exploitable,
             confidence,
             method: method.to_string(),
-            evidence: format!("version={} range={} mitigated={}", version, vulnerable_range, mitigated),
+            evidence: format!(
+                "version={} range={} mitigated={}",
+                version, vulnerable_range, mitigated
+            ),
             verified_at: utc_now(),
         };
         self.verifications.lock().await.push(v.clone());
@@ -263,7 +320,13 @@ impl ExploitVerifier {
     }
 
     pub async fn list(&self, tenant_id: &str) -> Vec<ExploitVerification> {
-        self.verifications.lock().await.iter().filter(|v| v.tenant_id == tenant_id).cloned().collect()
+        self.verifications
+            .lock()
+            .await
+            .iter()
+            .filter(|v| v.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 
@@ -309,11 +372,20 @@ mod tests {
     async fn asm_shadow_it() {
         let m = AsmManager::new();
         m.upsert(ExternalAsset {
-            id: String::new(), tenant_id: "t1".into(), asset_type: "subdomain".into(),
-            value: "shadow.example.com".into(), source: "crtsh".into(), is_known: false,
-            exposure: "public".into(), risk_score: 70.0, first_seen: String::new(),
-            last_seen: String::new(), tags: vec![],
-        }).await.unwrap();
+            id: String::new(),
+            tenant_id: "t1".into(),
+            asset_type: "subdomain".into(),
+            value: "shadow.example.com".into(),
+            source: "crtsh".into(),
+            is_known: false,
+            exposure: "public".into(),
+            risk_score: 70.0,
+            first_seen: String::new(),
+            last_seen: String::new(),
+            tags: vec![],
+        })
+        .await
+        .unwrap();
         let s = m.summary("t1").await;
         assert_eq!(s.shadow_it, 1);
         assert_eq!(s.total_assets, 1);
@@ -322,7 +394,10 @@ mod tests {
     #[tokio::test]
     async fn pentest_phases() {
         let p = ContinuousPentest::new();
-        let mut run = p.start("t1", vec!["example.com".into()], "0 2 * * *").await.unwrap();
+        let mut run = p
+            .start("t1", vec!["example.com".into()], "0 2 * * *")
+            .await
+            .unwrap();
         run = p.advance(&run.id, 3).await.unwrap();
         assert_eq!(run.phase, PentestPhase::Scan);
         p.advance(&run.id, 0).await.unwrap();

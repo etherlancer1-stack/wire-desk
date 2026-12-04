@@ -24,9 +24,8 @@ pub struct ScopeAllowlist {
 
 impl ScopeAllowlist {
     pub fn from_json(json: &str) -> WireResult<Self> {
-        serde_json::from_str(json).map_err(|e| {
-            WireError::Validation(format!("invalid scope_allowlist_json: {}", e))
-        })
+        serde_json::from_str(json)
+            .map_err(|e| WireError::Validation(format!("invalid scope_allowlist_json: {}", e)))
     }
 
     /// Check whether a target host/IP is within scope.
@@ -53,7 +52,11 @@ impl ScopeAllowlist {
     }
 
     fn ip_in_scope(&self, ip: IpAddr) -> bool {
-        if self.ips.iter().any(|s| s.parse::<IpAddr>().ok() == Some(ip)) {
+        if self
+            .ips
+            .iter()
+            .any(|s| s.parse::<IpAddr>().ok() == Some(ip))
+        {
             return true;
         }
         for cidr in &self.cidrs {
@@ -63,10 +66,11 @@ impl ScopeAllowlist {
                 }
             }
         }
-        self.allow_private_ips && match ip {
-            IpAddr::V4(a) => a.is_private(),
-            IpAddr::V6(a) => a.is_loopback() || a.octets()[0] == 0xfd,
-        }
+        self.allow_private_ips
+            && match ip {
+                IpAddr::V4(a) => a.is_private(),
+                IpAddr::V6(a) => a.is_loopback() || a.octets()[0] == 0xfd,
+            }
     }
 }
 
@@ -107,7 +111,11 @@ fn parse_cidr(cidr: &str) -> Option<CidrNet> {
     if prefix > max_prefix {
         return None;
     }
-    Some(CidrNet { network: ip, prefix, is_v4: ip.is_ipv4() })
+    Some(CidrNet {
+        network: ip,
+        prefix,
+        is_v4: ip.is_ipv4(),
+    })
 }
 
 /// SSRF target validator (specs #125, #126).
@@ -184,6 +192,7 @@ impl SsrfValidator {
 }
 
 /// Tiny URL parser for `http://` / `https://` URLs.
+#[allow(dead_code)]
 struct TinyUrl {
     scheme: String,
     host: String,
@@ -200,7 +209,11 @@ fn parse_url(input: &str) -> Option<TinyUrl> {
         None => (rest, "/"),
     };
     let host = host.split(':').next().unwrap_or(host).to_string();
-    Some(TinyUrl { scheme: scheme.to_string(), host, path: path.to_string() })
+    Some(TinyUrl {
+        scheme: scheme.to_string(),
+        host,
+        path: path.to_string(),
+    })
 }
 
 /// Path canonicalization guard (spec #145).
@@ -232,8 +245,7 @@ pub fn redact_secrets(input: &str) -> String {
     let mut out = input.to_string();
     out = redact_bearer(&out);
     for prefix in [
-        "sk_live_", "sk_test_", "whsec_", "wd_live_", "sk-", "ghp_",
-        "gho_", "xoxb-", "sk-or-",
+        "sk_live_", "sk_test_", "whsec_", "wd_live_", "sk-", "ghp_", "gho_", "xoxb-", "sk-or-",
     ] {
         out = out.replace(prefix, "[REDACTED]");
     }
@@ -292,9 +304,7 @@ pub enum TargetVerdict {
 
 /// Validate a target host/IP against the scope allowlist and SSRF guards.
 /// Returns `Allowed` only if the target is both in scope and SSRF-safe.
-pub fn validate_target(
-    target: &str, scope: &ScopeAllowlist,
-) -> TargetVerdict {
+pub fn validate_target(target: &str, scope: &ScopeAllowlist) -> TargetVerdict {
     // Must parse as a host or IP.
     if target.is_empty() {
         return TargetVerdict::InvalidTarget;

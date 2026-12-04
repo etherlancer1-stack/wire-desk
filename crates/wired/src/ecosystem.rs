@@ -49,81 +49,102 @@ impl Ecosystem {
         });
 
         // Terraform provider (task #52)
-        manifests.insert("terraform".to_string(), ChannelManifest {
-            id: "terraform".to_string(),
-            channel: "terraform".to_string(),
-            name: "Wire Desk Terraform Provider".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "terraform init  # add provider \"wiredesk/wiredesk\"".to_string(),
-            config_schema: HashMap::from([
-                ("api_key".to_string(), "string".to_string()),
-                ("region".to_string(), "string".to_string()),
-            ]),
-            is_published: true,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "terraform".to_string(),
+            ChannelManifest {
+                id: "terraform".to_string(),
+                channel: "terraform".to_string(),
+                name: "Wire Desk Terraform Provider".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "terraform init  # add provider \"wiredesk/wiredesk\"".to_string(),
+                config_schema: HashMap::from([
+                    ("api_key".to_string(), "string".to_string()),
+                    ("region".to_string(), "string".to_string()),
+                ]),
+                is_published: true,
+                created_at: utc_now(),
+            },
+        );
 
         // Zapier / Make / n8n (task #54)
-        manifests.insert("zapier".to_string(), ChannelManifest {
-            id: "zapier".to_string(),
-            channel: "zapier".to_string(),
-            name: "Wire Desk Zapier App".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "Search \"Wire Desk\" in the Zapier app directory".to_string(),
-            config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
-            is_published: true,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "zapier".to_string(),
+            ChannelManifest {
+                id: "zapier".to_string(),
+                channel: "zapier".to_string(),
+                name: "Wire Desk Zapier App".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "Search \"Wire Desk\" in the Zapier app directory".to_string(),
+                config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
+                is_published: true,
+                created_at: utc_now(),
+            },
+        );
 
         // Mobile app (task #55)
-        manifests.insert("mobile".to_string(), ChannelManifest {
-            id: "mobile".to_string(),
-            channel: "mobile".to_string(),
-            name: "Wire Desk Mobile".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "Install from App Store / Google Play".to_string(),
-            config_schema: HashMap::new(),
-            is_published: false,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "mobile".to_string(),
+            ChannelManifest {
+                id: "mobile".to_string(),
+                channel: "mobile".to_string(),
+                name: "Wire Desk Mobile".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "Install from App Store / Google Play".to_string(),
+                config_schema: HashMap::new(),
+                is_published: false,
+                created_at: utc_now(),
+            },
+        );
 
         // Browser extension (task #56)
-        manifests.insert("browser".to_string(), ChannelManifest {
-            id: "browser".to_string(),
-            channel: "browser".to_string(),
-            name: "Wire Desk Browser Extension".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "Install from Chrome Web Store".to_string(),
-            config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
-            is_published: false,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "browser".to_string(),
+            ChannelManifest {
+                id: "browser".to_string(),
+                channel: "browser".to_string(),
+                name: "Wire Desk Browser Extension".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "Install from Chrome Web Store".to_string(),
+                config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
+                is_published: false,
+                created_at: utc_now(),
+            },
+        );
 
         // IDE plugin (task #57)
-        manifests.insert("ide".to_string(), ChannelManifest {
-            id: "ide".to_string(),
-            channel: "ide".to_string(),
-            name: "Wire Desk for VS Code / JetBrains".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "Install \"Wire Desk\" from the VS Code marketplace".to_string(),
-            config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
-            is_published: false,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "ide".to_string(),
+            ChannelManifest {
+                id: "ide".to_string(),
+                channel: "ide".to_string(),
+                name: "Wire Desk for VS Code / JetBrains".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "Install \"Wire Desk\" from the VS Code marketplace".to_string(),
+                config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
+                is_published: false,
+                created_at: utc_now(),
+            },
+        );
 
         // CLI (task #58)
-        manifests.insert("cli".to_string(), ChannelManifest {
-            id: "cli".to_string(),
-            channel: "cli".to_string(),
-            name: "wired CLI".to_string(),
-            version: "1.0.0".to_string(),
-            install_command: "cargo install wired-cli  # or: npm i -g @wiredesk/cli".to_string(),
-            config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
-            is_published: true,
-            created_at: utc_now(),
-        });
+        manifests.insert(
+            "cli".to_string(),
+            ChannelManifest {
+                id: "cli".to_string(),
+                channel: "cli".to_string(),
+                name: "wired CLI".to_string(),
+                version: "1.0.0".to_string(),
+                install_command: "cargo install wired-cli  # or: npm i -g @wiredesk/cli"
+                    .to_string(),
+                config_schema: HashMap::from([("api_key".to_string(), "string".to_string())]),
+                is_published: true,
+                created_at: utc_now(),
+            },
+        );
 
-        Self { manifests: Arc::new(Mutex::new(manifests)) }
+        Self {
+            manifests: Arc::new(Mutex::new(manifests)),
+        }
     }
 
     pub async fn list(&self) -> Vec<ChannelManifest> {
@@ -136,7 +157,9 @@ impl Ecosystem {
 
     pub async fn publish(&self, channel: &str) -> WireResult<ChannelManifest> {
         let mut m = self.manifests.lock().await;
-        let manifest = m.get_mut(channel).ok_or_else(|| WireError::NotFound("channel not found".into()))?;
+        let manifest = m
+            .get_mut(channel)
+            .ok_or_else(|| WireError::NotFound("channel not found".into()))?;
         manifest.is_published = true;
         Ok(manifest.clone())
     }

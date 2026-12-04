@@ -4,12 +4,8 @@
 use crate::error::WireResult;
 use once_cell::sync::Lazy;
 use tracing::info;
-use tracing_subscriber::{
-    layer::SubscriberExt,
-    util::SubscriberInitExt,
-    EnvFilter,
-};
 use tracing_subscriber::fmt::time::ChronoUtc;
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
 static TRACE_ID_FIELD: Lazy<std::sync::atomic::AtomicU64> =
     Lazy::new(|| std::sync::atomic::AtomicU64::new(1));
@@ -22,8 +18,7 @@ pub fn next_trace_id() -> String {
 
 /// Initialize the global tracing subscriber based on config.
 pub fn init(log_level: &str, log_format: &str) -> WireResult<()> {
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(log_level));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
 
     let fmt_layer = tracing_subscriber::fmt::layer()
         .with_timer(ChronoUtc::rfc_3339())

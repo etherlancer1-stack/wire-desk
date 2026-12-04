@@ -106,14 +106,20 @@ impl ObservabilityManager {
     /// Record a run metric and check for cost anomalies.
     pub async fn record(&self, metric: RunMetric) -> WireResult<()> {
         if metric.tenant_id.is_empty() || metric.agent_id.is_empty() {
-            return Err(WireError::Validation("tenant_id and agent_id required".into()));
+            return Err(WireError::Validation(
+                "tenant_id and agent_id required".into(),
+            ));
         }
 
         // Update baseline (exponential moving average).
         let baseline = {
             let mut b = self.baseline.lock().await;
             let entry = b.entry(metric.tenant_id.clone()).or_insert(0.0);
-            *entry = if *entry == 0.0 { metric.cost_usd } else { *entry * 0.9 + metric.cost_usd * 0.1 };
+            *entry = if *entry == 0.0 {
+                metric.cost_usd
+            } else {
+                *entry * 0.9 + metric.cost_usd * 0.1
+            };
             *entry
         };
 
@@ -121,7 +127,11 @@ impl ObservabilityManager {
         if baseline > 0.0 {
             let deviation = ((metric.cost_usd - baseline) / baseline) * 100.0;
             if deviation > self.anomaly_threshold_pct {
-                let severity = if deviation > self.anomaly_threshold_pct * 2.0 { "critical" } else { "warning" };
+                let severity = if deviation > self.anomaly_threshold_pct * 2.0 {
+                    "critical"
+                } else {
+                    "warning"
+                };
                 let anomaly = CostAnomaly {
                     id: Uuid::new_v4().to_string(),
                     tenant_id: metric.tenant_id.clone(),
@@ -147,18 +157,29 @@ impl ObservabilityManager {
     /// Compute an observability summary for a tenant.
     pub async fn summary(&self, tenant_id: &str) -> ObservabilitySummary {
         let metrics = self.metrics.lock().await;
-        let filtered: Vec<&RunMetric> = metrics.iter().filter(|m| m.tenant_id == tenant_id).collect();
+        let filtered: Vec<&RunMetric> = metrics
+            .iter()
+            .filter(|m| m.tenant_id == tenant_id)
+            .collect();
 
         let total_runs = filtered.len() as u64;
         let successful_runs = filtered.iter().filter(|m| m.success).count() as u64;
         let failed_runs = total_runs - successful_runs;
-        let success_rate = if total_runs > 0 { successful_runs as f32 / total_runs as f32 } else { 0.0 };
+        let success_rate = if total_runs > 0 {
+            successful_runs as f32 / total_runs as f32
+        } else {
+            0.0
+        };
         let total_tokens: u64 = filtered.iter().map(|m| m.tokens_in + m.tokens_out).sum();
         let total_cost_usd: f64 = filtered.iter().map(|m| m.cost_usd).sum();
 
         let mut latencies: Vec<u64> = filtered.iter().map(|m| m.latency_ms).collect();
         latencies.sort_unstable();
-        let avg_latency_ms = if latencies.is_empty() { 0 } else { latencies.iter().sum::<u64>() / latencies.len() as u64 };
+        let avg_latency_ms = if latencies.is_empty() {
+            0
+        } else {
+            latencies.iter().sum::<u64>() / latencies.len() as u64
+        };
 
         // Per-model breakdown.
         let mut model_map: HashMap<String, (u64, u64, f64, u64)> = HashMap::new();
@@ -176,14 +197,18 @@ impl ObservabilityManager {
                 runs,
                 tokens,
                 cost_usd: cost,
-                avg_latency_ms: if runs > 0 { lat / runs } else { 0 },
+                avg_latency_ms: lat.checked_div(runs).unwrap_or(0),
             })
             .collect();
 
         // Time series (hourly buckets).
         let mut bucket_map: HashMap<String, (u64, f64, u64)> = HashMap::new();
         for m in &filtered {
-            let bucket = m.recorded_at.get(0..13).unwrap_or(&m.recorded_at).to_string();
+            let bucket = m
+                .recorded_at
+                .get(0..13)
+                .unwrap_or(&m.recorded_at)
+                .to_string();
             let e = bucket_map.entry(bucket).or_insert((0, 0.0, 0));
             e.0 += 1;
             e.1 += m.cost_usd;
@@ -191,7 +216,12 @@ impl ObservabilityManager {
         }
         let mut time_series: Vec<TimeBucket> = bucket_map
             .into_iter()
-            .map(|(bucket, (runs, cost, tokens))| TimeBucket { bucket, runs, cost_usd: cost, tokens })
+            .map(|(bucket, (runs, cost, tokens))| TimeBucket {
+                bucket,
+                runs,
+                cost_usd: cost,
+                tokens,
+            })
             .collect();
         time_series.sort_by(|a, b| a.bucket.cmp(&b.bucket));
 
@@ -225,7 +255,13 @@ impl ObservabilityManager {
 
     /// List all recorded metrics (for export).
     pub async fn export(&self, tenant_id: &str) -> Vec<RunMetric> {
-        self.metrics.lock().await.iter().filter(|m| m.tenant_id == tenant_id).cloned().collect()
+        self.metrics
+            .lock()
+            .await
+            .iter()
+            .filter(|m| m.tenant_id == tenant_id)
+            .cloned()
+            .collect()
     }
 }
 

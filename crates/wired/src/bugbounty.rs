@@ -81,7 +81,14 @@ impl BountyManager {
         }
     }
 
-    pub async fn create_program(&self, name: &str, is_public: bool, scope: Vec<String>, max_payout: f64, platform: &str) -> WireResult<BountyProgram> {
+    pub async fn create_program(
+        &self,
+        name: &str,
+        is_public: bool,
+        scope: Vec<String>,
+        max_payout: f64,
+        platform: &str,
+    ) -> WireResult<BountyProgram> {
         if name.is_empty() {
             return Err(WireError::Validation("name required".into()));
         }
@@ -99,12 +106,21 @@ impl BountyManager {
         Ok(p)
     }
 
-    pub async fn submit(&self, program_id: &str, researcher: &str, title: &str, description: &str, severity: BountySeverity) -> WireResult<BountySubmission> {
+    pub async fn submit(
+        &self,
+        program_id: &str,
+        researcher: &str,
+        title: &str,
+        description: &str,
+        severity: BountySeverity,
+    ) -> WireResult<BountySubmission> {
         if !self.programs.lock().await.contains_key(program_id) {
             return Err(WireError::NotFound("program not found".into()));
         }
         if researcher.is_empty() || title.is_empty() {
-            return Err(WireError::Validation("researcher and title required".into()));
+            return Err(WireError::Validation(
+                "researcher and title required".into(),
+            ));
         }
         let s = BountySubmission {
             id: Uuid::new_v4().to_string(),
@@ -123,9 +139,17 @@ impl BountyManager {
         Ok(s)
     }
 
-    pub async fn triage(&self, id: &str, status: &str, cve: Option<&str>) -> WireResult<BountySubmission> {
+    pub async fn triage(
+        &self,
+        id: &str,
+        status: &str,
+        cve: Option<&str>,
+    ) -> WireResult<BountySubmission> {
         let mut subs = self.submissions.lock().await;
-        let s = subs.iter_mut().find(|s| s.id == id).ok_or_else(|| WireError::NotFound("submission not found".into()))?;
+        let s = subs
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or_else(|| WireError::NotFound("submission not found".into()))?;
         s.status = status.to_string();
         s.updated_at = utc_now();
         if let Some(c) = cve {
@@ -135,16 +159,31 @@ impl BountyManager {
         drop(subs);
         // Auto-set payout when accepted.
         if status == "accepted" {
-            if let Some(s) = self.submissions.lock().await.iter_mut().find(|s| s.id == id) {
+            if let Some(s) = self
+                .submissions
+                .lock()
+                .await
+                .iter_mut()
+                .find(|s| s.id == id)
+            {
                 s.payout_usd = s.severity.default_payout_usd();
             }
         }
-        self.submissions.lock().await.iter().find(|s| s.id == id).cloned().ok_or_else(|| WireError::NotFound("submission not found".into()))
+        self.submissions
+            .lock()
+            .await
+            .iter()
+            .find(|s| s.id == id)
+            .cloned()
+            .ok_or_else(|| WireError::NotFound("submission not found".into()))
     }
 
     pub async fn pay(&self, id: &str, amount_usd: f64) -> WireResult<BountySubmission> {
         let mut subs = self.submissions.lock().await;
-        let s = subs.iter_mut().find(|s| s.id == id).ok_or_else(|| WireError::NotFound("submission not found".into()))?;
+        let s = subs
+            .iter_mut()
+            .find(|s| s.id == id)
+            .ok_or_else(|| WireError::NotFound("submission not found".into()))?;
         s.payout_usd = amount_usd;
         s.status = "paid".to_string();
         s.updated_at = utc_now();
@@ -160,12 +199,23 @@ impl BountyManager {
     }
 
     pub async fn submissions(&self, program_id: &str) -> Vec<BountySubmission> {
-        self.submissions.lock().await.iter().filter(|s| s.program_id == program_id).cloned().collect()
+        self.submissions
+            .lock()
+            .await
+            .iter()
+            .filter(|s| s.program_id == program_id)
+            .cloned()
+            .collect()
     }
 
     /// Total paid out across all programs.
     pub async fn total_paid(&self) -> f64 {
-        self.submissions.lock().await.iter().map(|s| s.payout_usd).sum()
+        self.submissions
+            .lock()
+            .await
+            .iter()
+            .map(|s| s.payout_usd)
+            .sum()
     }
 }
 
@@ -182,10 +232,25 @@ mod tests {
     #[tokio::test]
     async fn bounty_lifecycle() {
         let m = BountyManager::new();
-        let p = m.create_program("Public", true, vec!["*.wire-desk.io".into()], 10_000.0, "hackerone").await.unwrap();
-        let s = m.submit(&p.id, "alice", "XSS", "Found XSS", BountySeverity::High).await.unwrap();
+        let p = m
+            .create_program(
+                "Public",
+                true,
+                vec!["*.wire-desk.io".into()],
+                10_000.0,
+                "hackerone",
+            )
+            .await
+            .unwrap();
+        let s = m
+            .submit(&p.id, "alice", "XSS", "Found XSS", BountySeverity::High)
+            .await
+            .unwrap();
         assert_eq!(s.status, "new");
-        let triaged = m.triage(&s.id, "accepted", Some("CVE-2024-9999")).await.unwrap();
+        let triaged = m
+            .triage(&s.id, "accepted", Some("CVE-2024-9999"))
+            .await
+            .unwrap();
         assert_eq!(triaged.payout_usd, 2_000.0);
         let paid = m.pay(&s.id, 2_500.0).await.unwrap();
         assert_eq!(paid.status, "paid");
@@ -195,6 +260,9 @@ mod tests {
     #[tokio::test]
     async fn submit_unknown_program() {
         let m = BountyManager::new();
-        assert!(m.submit("nope", "a", "t", "d", BountySeverity::Low).await.is_err());
+        assert!(m
+            .submit("nope", "a", "t", "d", BountySeverity::Low)
+            .await
+            .is_err());
     }
 }

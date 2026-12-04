@@ -3,7 +3,10 @@
 
 use crate::config::AppConfig;
 use crate::error::{WireError, WireResult};
-use reqwest::{Client, header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE}};
+use reqwest::{
+    header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
+    Client,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -48,7 +51,9 @@ impl HermesConfig {
             .ok_or_else(|| WireError::Config("HERMES_API_KEY is required".into()))?;
 
         if api_key.len() < 32 {
-            return Err(WireError::Config("HERMES_API_KEY must be >= 32 chars".into()));
+            return Err(WireError::Config(
+                "HERMES_API_KEY must be >= 32 chars".into(),
+            ));
         }
 
         let connect_timeout_ms = config.llm_connect_timeout_ms;
@@ -72,6 +77,7 @@ pub struct HermesModelAllowlist {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct ModelPolicy {
     max_tokens: Option<u32>,
     allowed_tools: Vec<String>,
@@ -85,7 +91,11 @@ impl HermesModelAllowlist {
             "hermes".to_string(),
             ModelPolicy {
                 max_tokens: Some(8192),
-                allowed_tools: vec!["terminal".to_string(), "file".to_string(), "browser".to_string()],
+                allowed_tools: vec![
+                    "terminal".to_string(),
+                    "file".to_string(),
+                    "browser".to_string(),
+                ],
             },
         );
         Self { models }
@@ -170,7 +180,10 @@ impl HermesClient {
 
         let mut last_err = None;
         for attempt in 0..=self.config.max_retries {
-            let mut req = self.client.request(method.clone(), &url).headers(self.build_headers());
+            let mut req = self
+                .client
+                .request(method.clone(), &url)
+                .headers(self.build_headers());
 
             if let Some(b) = body {
                 let body_bytes = self.validate_body(b, 1024 * 1024)?; // 1MB limit
@@ -248,12 +261,12 @@ impl HermesClient {
     }
 
     /// Chat completion (streaming).
-    pub async fn chat_stream(
-        &self,
-        req: &HermesChatRequest,
-    ) -> WireResult<reqwest::Response> {
+    pub async fn chat_stream(&self, req: &HermesChatRequest) -> WireResult<reqwest::Response> {
         self.allowlist.validate(&req.model)?;
-        let url = format!("{}/v1/chat/completions", self.config.base_url.trim_end_matches('/'));
+        let url = format!(
+            "{}/v1/chat/completions",
+            self.config.base_url.trim_end_matches('/')
+        );
         let body_bytes = self.validate_body(req, 1024 * 1024)?;
 
         let resp = self
@@ -270,8 +283,7 @@ impl HermesClient {
             let err_body = resp.text().await.unwrap_or_default();
             return Err(WireError::External(format!(
                 "Hermes stream error: {} - {}",
-                status,
-                err_body
+                status, err_body
             )));
         }
 
@@ -287,8 +299,12 @@ impl HermesClient {
     /// Get a run.
     pub async fn get_run(&self, run_id: &str) -> WireResult<HermesRun> {
         self.validate_opaque_id(run_id)?;
-        self.execute_request(reqwest::Method::GET, &format!("/v1/runs/{}", run_id), None::<&()>)
-            .await
+        self.execute_request(
+            reqwest::Method::GET,
+            &format!("/v1/runs/{}", run_id),
+            None::<&()>,
+        )
+        .await
     }
 
     /// Stop a run.
@@ -303,7 +319,10 @@ impl HermesClient {
     }
 
     /// Create a session.
-    pub async fn create_session(&self, req: &HermesCreateSessionRequest) -> WireResult<HermesSession> {
+    pub async fn create_session(
+        &self,
+        req: &HermesCreateSessionRequest,
+    ) -> WireResult<HermesSession> {
         self.execute_request(reqwest::Method::POST, "/api/sessions", Some(req))
             .await
     }
@@ -336,7 +355,10 @@ impl HermesClient {
             return Err(WireError::Validation("invalid opaque ID length".into()));
         }
         // Allow alphanumeric, hyphen, underscore
-        if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        if !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
             return Err(WireError::Validation("invalid opaque ID format".into()));
         }
         Ok(())
@@ -349,9 +371,8 @@ pub fn derive_session_id(tenant_id: &str, user_id: &str, conversation_id: &str) 
     use sha2::Sha256;
 
     type HmacSha256 = Hmac<Sha256>;
-    let key = std::env::var("WIREDESK_HERMES_SESSION_KEY").unwrap_or_else(|_| {
-        "dev-session-key-change-in-production".to_string()
-    });
+    let key = std::env::var("WIREDESK_HERMES_SESSION_KEY")
+        .unwrap_or_else(|_| "dev-session-key-change-in-production".to_string());
     let mut mac = HmacSha256::new_from_slice(key.as_bytes()).expect("valid HMAC key");
     let input = format!("{}|{}|{}", tenant_id, user_id, conversation_id);
     mac.update(input.as_bytes());
@@ -365,9 +386,8 @@ pub fn derive_session_key(tenant_id: &str, user_id: &str, conversation_id: &str)
     use sha2::Sha256;
 
     type HmacSha256 = Hmac<Sha256>;
-    let key = std::env::var("WIREDESK_HERMES_SESSION_KEY").unwrap_or_else(|_| {
-        "dev-session-key-change-in-production".to_string()
-    });
+    let key = std::env::var("WIREDESK_HERMES_SESSION_KEY")
+        .unwrap_or_else(|_| "dev-session-key-change-in-production".to_string());
     let mut mac = HmacSha256::new_from_slice(key.as_bytes()).expect("valid HMAC key");
     let input = format!("key|{}|{}|{}", tenant_id, user_id, conversation_id);
     mac.update(input.as_bytes());
