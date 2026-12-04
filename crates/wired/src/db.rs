@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn test_open_and_pragmas() {
-        let dir = temp_dir().join(format!("wired-test-{}", std::process::id()));
+        let dir = temp_dir().join(format!("wired-test-open-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("test.db");
         let conn = open(&db).unwrap();
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn test_atomic_write() {
-        let dir = temp_dir().join(format!("wired-test-{}", std::process::id()));
+        let dir = temp_dir().join(format!("wired-test-atomic-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("payload.txt");
         atomic_write(&target, b"hello").unwrap();
