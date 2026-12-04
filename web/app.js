@@ -5637,6 +5637,15 @@ function renderDeploySection(container) {
         </h3>
         <div class="wire-deploy__grid" id="entInfraGrid"></div>
       </section>
+
+      <!-- Red Team & Growth Panel -->
+      <section class="wire-deploy__section" style="margin-bottom:24px;">
+        <h3 style="font-size:14px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          Red Team & Growth
+        </h3>
+        <div class="wire-deploy__grid" id="redteamGrid"></div>
+      </section>
     </div>
   `;
 
@@ -5671,6 +5680,7 @@ function renderDeploySection(container) {
   renderSecOpsPanel();
   renderDevToolsPanel();
   renderEntInfraPanel();
+  renderRedTeamPanel();
   renderServices();
   checkAllReposStatus();
   // Update periodically
@@ -8797,6 +8807,109 @@ async function entInfraEcosystem() {
       const ch = data.data.channels || [];
       $('#modalTitle').textContent = 'Ecosystem Channels';
       $('#modalBody').innerHTML = ch.map(c => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(c.name)}</strong> <span style="color:${c.is_published ? '#22c55e' : '#a3a3a3'};font-size:10px;">${c.is_published ? 'PUBLISHED' : 'DRAFT'}</span><br><code style="font-size:10px;">${escapeHtml(c.install_command)}</code></div>`).join('');
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+// ============================================================
+// Red Team & Growth Panel
+// ============================================================
+
+async function renderRedTeamPanel() {
+  const grid = $('#redteamGrid');
+  if (!grid) return;
+  grid.innerHTML = `
+    <article class="wire-service-card" style="grid-column: 1 / -1;">
+      <div class="wire-service-card__header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span class="wire-service-card__name">Red Team & Growth</span>
+        </div>
+        <div class="wire-service-card__status"><span class="wire-service-card__status-dot" style="background:#22c55e"></span>ACTIVE</div>
+      </div>
+      <p style="font-size:12px;color:var(--text-secondary);margin-bottom:16px;">AI red team kill-chain exercises. DDoS/WAF testing. Social engineering simulations. One-click deployment. Local dev mode with hot reload. Analytics SDK. Collaborative editing. Pricing & ROI calculator. Bug bounty program.</p>
+      <div class="wire-service-card__actions">
+        <button class="wire-btn wire-btn--primary wire-btn--sm" onclick="redteamExercises()">Red Team</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="redteamWaf()">WAF Test</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="redteamDeploy()">Deployments</button>
+        <button class="wire-btn wire-btn--secondary wire-btn--sm" onclick="redteamPricing()">Pricing</button>
+        <button class="wire-btn wire-btn--outline wire-btn--sm" onclick="redteamBounty()">Bug Bounty</button>
+      </div>
+    </article>`;
+}
+
+async function redteamExercises() {
+  const tenantId = prompt('Tenant ID:', 'default');
+  if (!tenantId) return;
+  try {
+    const res = await fetch(`/api/v1/redteam/exercises?tenant_id=${encodeURIComponent(tenantId)}`);
+    const data = await res.json();
+    if (data.success) {
+      const ex = data.data.exercises || [];
+      $('#modalTitle').textContent = 'Red Team Exercises';
+      $('#modalBody').innerHTML = ex.length ? ex.map(e => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(e.name)}</strong> — ${escapeHtml(e.phase)}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(e.status)} | ${e.findings.length} findings</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No exercises. POST to /api/v1/redteam/exercises.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function redteamWaf() {
+  try {
+    const res = await fetch('/api/v1/waf/results');
+    const data = await res.json();
+    if (data.success) {
+      const r = data.data.results || [];
+      $('#modalTitle').textContent = 'WAF Test Results';
+      $('#modalBody').innerHTML = r.length ? r.map(x => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.target)}</strong> — ${escapeHtml(x.attack_type)}<br><span style="font-size:10px;color:${x.waf_effective ? '#22c55e' : '#ef4444'};">block rate ${(x.block_rate * 100).toFixed(0)}% (${x.blocked_count}/${x.payload_count})</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No WAF tests. POST to /api/v1/waf/test.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function redteamDeploy() {
+  try {
+    const res = await fetch('/api/v1/deployments');
+    const data = await res.json();
+    if (data.success) {
+      const d = data.data.deployments || [];
+      $('#modalTitle').textContent = 'Deployments';
+      $('#modalBody').innerHTML = d.length ? d.map(x => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.agent_id)}</strong> — ${escapeHtml(x.environment)}<br><span style="font-size:10px;color:${x.status === 'live' ? '#22c55e' : '#f59e0b'};">${escapeHtml(x.status)}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No deployments. POST to /api/v1/deployments.</div>';
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function redteamPricing() {
+  const runs = parseInt(prompt('Runs per month:', '5000')) || 5000;
+  try {
+    const res = await fetch('/api/v1/pricing/quote', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seats: 5, runs_per_month: runs, tokens_per_month: 500000, scans_per_month: 100, annual: false }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      const q = data.data.quote;
+      $('#modalTitle').textContent = 'Pricing Quote';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;line-height:1.8;">Tier: <strong>${escapeHtml(q.tier)}</strong><br>Monthly: <strong>$${q.monthly_usd.toFixed(2)}</strong><br>Overage: <strong>$${q.overage_usd.toFixed(2)}</strong><br>Annual (2 months free): <strong>$${q.annual_usd.toFixed(2)}</strong><br><br>${(q.breakdown || []).map(b => `<div style="font-size:10px;color:var(--text-muted);">${escapeHtml(b)}</div>`).join('')}</div>`;
+      $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
+      openModal();
+    }
+  } catch (e) { showToast(`Error: ${e.message}`, 'error'); }
+}
+
+async function redteamBounty() {
+  try {
+    const res = await fetch('/api/v1/bug-bounty/programs');
+    const data = await res.json();
+    if (data.success) {
+      const p = data.data.programs || [];
+      $('#modalTitle').textContent = 'Bug Bounty Programs';
+      $('#modalBody').innerHTML = `<div style="font-size:12px;margin-bottom:8px;">Total paid: <strong>$${data.data.total_paid_usd.toFixed(2)}</strong></div>` + (p.length ? p.map(x => `<div style="padding:8px;border-bottom:1px solid var(--border-1);"><strong>${escapeHtml(x.name)}</strong> — max $${x.max_payout_usd}<br><span style="font-size:10px;color:var(--text-muted);">${escapeHtml(x.platform)} | ${x.is_public ? 'public' : 'private'}</span></div>`).join('') : '<div style="font-size:12px;color:var(--text-secondary);">No programs. POST to /api/v1/bug-bounty/programs.</div>');
       $('#modalFooter').innerHTML = `<button class="wire-btn wire-btn--primary" onclick="closeModal()">Close</button>`;
       openModal();
     }

@@ -386,6 +386,33 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/ecosystem/channels/:channel", get(ecosystem_get))
         .route("/api/v1/ecosystem/channels/:channel/publish", post(ecosystem_publish))
         .route("/api/v1/ecosystem/terraform-snippet", get(ecosystem_terraform))
+        // Red team & attack simulation routes
+        .route("/api/v1/redteam/exercises", get(redteam_list).post(redteam_start))
+        .route("/api/v1/redteam/exercises/:id", get(redteam_get))
+        .route("/api/v1/redteam/exercises/:id/advance", post(redteam_advance))
+        .route("/api/v1/waf/test", post(waf_test))
+        .route("/api/v1/waf/results", get(waf_results))
+        .route("/api/v1/social/campaigns", get(social_list).post(social_create))
+        .route("/api/v1/social/campaigns/:id/record", post(social_record))
+        // Dev mode routes
+        .route("/api/v1/deployments", get(deployments_list).post(deployment_deploy))
+        .route("/api/v1/deployments/:id/live", post(deployment_live))
+        .route("/api/v1/dev/sessions", get(dev_sessions).post(dev_start))
+        .route("/api/v1/dev/sessions/:id/stop", post(dev_stop))
+        .route("/api/v1/analytics/track", post(analytics_track))
+        .route("/api/v1/analytics/summary", get(analytics_summary))
+        .route("/api/v1/collab/sessions", post(collab_open))
+        .route("/api/v1/collab/sessions/:id/join", post(collab_join))
+        .route("/api/v1/collab/sessions/:id/apply", post(collab_apply))
+        .route("/api/v1/collab/sessions/:id", get(collab_get))
+        // Pricing & bug bounty routes
+        .route("/api/v1/pricing/quote", post(pricing_quote))
+        .route("/api/v1/pricing/tiers", get(pricing_tiers))
+        .route("/api/v1/pricing/roi", post(pricing_roi))
+        .route("/api/v1/bug-bounty/programs", get(bounty_programs).post(bounty_create_program))
+        .route("/api/v1/bug-bounty/submissions", get(bounty_submissions).post(bounty_submit))
+        .route("/api/v1/bug-bounty/submissions/:id/triage", post(bounty_triage))
+        .route("/api/v1/bug-bounty/submissions/:id/pay", post(bounty_pay))
         // Static file serving for frontend (must be last for catch-all)
         .nest_service("/", ServeDir::new(web_dir).append_index_html_on_directories(true))
         .with_state(state)
@@ -5238,5 +5265,431 @@ async fn ecosystem_terraform(
     let region = params.get("region").map(|s| s.as_str()).unwrap_or("us-east-1");
     let snippet = e.terraform_snippet(api_key, region);
     Json(ApiEnvelope::ok(json!({ "snippet": snippet }), crate::models::new_id())).into_response()
+}
+
+// ============================================================
+// Red team & attack simulation handlers
+// ============================================================
+
+async fn redteam_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::RedTeamManager::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let exercises = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "exercises": exercises }), crate::models::new_id())).into_response()
+}
+
+async fn redteam_start(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::RedTeamManager::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let name = payload["name"].as_str().unwrap_or("");
+    let scope: Vec<String> = payload["scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    match mgr.start(tenant_id, name, scope).await {
+        Ok(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn redteam_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::RedTeamManager::new();
+    match mgr.get(&id).await {
+        Some(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Exercise not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn redteam_advance(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::RedTeamManager::new();
+    let finding = payload["finding"].as_str();
+    let technique = payload["technique"].as_str();
+    match mgr.advance(&id, finding, technique).await {
+        Ok(e) => Json(ApiEnvelope::ok(json!({ "exercise": e }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn waf_test(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::WafTester::new();
+    let target = payload["target"].as_str().unwrap_or("");
+    let attack_type = payload["attack_type"].as_str().unwrap_or("sqli");
+    let count = payload["payload_count"].as_u64().unwrap_or(0) as u32;
+    let blocked = payload["blocked_count"].as_u64().unwrap_or(0) as u32;
+    match mgr.test(target, attack_type, count, blocked).await {
+        Ok(r) => Json(ApiEnvelope::ok(json!({ "result": r }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn waf_results(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::WafTester::new();
+    let results = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "results": results }), crate::models::new_id())).into_response()
+}
+
+async fn social_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::SocialEngagement::new();
+    let tenant_id = params.get("tenant_id").map(|s| s.as_str()).unwrap_or("");
+    let campaigns = mgr.list(tenant_id).await;
+    Json(ApiEnvelope::ok(json!({ "campaigns": campaigns }), crate::models::new_id())).into_response()
+}
+
+async fn social_create(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::SocialEngagement::new();
+    let tenant_id = payload["tenant_id"].as_str().unwrap_or("");
+    let name = payload["name"].as_str().unwrap_or("");
+    let template = payload["template"].as_str().unwrap_or("");
+    let target_count = payload["target_count"].as_u64().unwrap_or(0) as u32;
+    match mgr.create(tenant_id, name, template, target_count).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "campaign": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn social_record(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::redteam::SocialEngagement::new();
+    let sent = payload["sent"].as_u64().unwrap_or(0) as u32;
+    let clicks = payload["clicks"].as_u64().unwrap_or(0) as u32;
+    let creds = payload["credentials"].as_u64().unwrap_or(0) as u32;
+    match mgr.record(&id, sent, clicks, creds).await {
+        Ok(c) => Json(ApiEnvelope::ok(json!({ "campaign": c }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Dev mode handlers
+// ============================================================
+
+async fn deployments_list(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::DeploymentManager::new();
+    let env = params.get("environment").map(|s| s.as_str());
+    let deployments = mgr.list(env).await;
+    Json(ApiEnvelope::ok(json!({ "deployments": deployments }), crate::models::new_id())).into_response()
+}
+
+async fn deployment_deploy(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::DeploymentManager::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let template_id = payload["template_id"].as_str();
+    let environment = payload["environment"].as_str().unwrap_or("dev");
+    let deployed_by = payload["deployed_by"].as_str().unwrap_or("");
+    match mgr.deploy(agent_id, template_id, environment, deployed_by).await {
+        Ok(d) => Json(ApiEnvelope::ok(json!({ "deployment": d }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn deployment_live(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::DeploymentManager::new();
+    let endpoint = payload["endpoint"].as_str().unwrap_or("");
+    match mgr.mark_live(&id, endpoint).await {
+        Ok(d) => Json(ApiEnvelope::ok(json!({ "deployment": d }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn dev_sessions(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::LocalDev::new();
+    let sessions = mgr.list().await;
+    Json(ApiEnvelope::ok(json!({ "sessions": sessions }), crate::models::new_id())).into_response()
+}
+
+async fn dev_start(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::LocalDev::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let hot_reload = payload["hot_reload"].as_bool().unwrap_or(true);
+    let mock_provider = payload["mock_provider"].as_bool().unwrap_or(false);
+    match mgr.start(agent_id, hot_reload, mock_provider).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn dev_stop(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::LocalDev::new();
+    let stopped = mgr.stop(&id).await;
+    Json(ApiEnvelope::ok(json!({ "stopped": stopped }), crate::models::new_id())).into_response()
+}
+
+async fn analytics_track(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::Analytics::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let event_type = payload["event_type"].as_str().unwrap_or("");
+    let properties: HashMap<String, String> = payload["properties"]
+        .as_object()
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
+        .unwrap_or_default();
+    let tokens = payload["tokens"].as_u64().unwrap_or(0);
+    let cost = payload["cost_usd"].as_f64().unwrap_or(0.0);
+    let latency = payload["latency_ms"].as_u64().unwrap_or(0);
+    match mgr.track(agent_id, event_type, properties, tokens, cost, latency).await {
+        Ok(e) => Json(ApiEnvelope::ok(json!({ "event": e }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn analytics_summary(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::Analytics::new();
+    let agent_id = params.get("agent_id").map(|s| s.as_str()).unwrap_or("");
+    let summary = mgr.summary(agent_id).await;
+    Json(ApiEnvelope::ok(json!({ "summary": summary }), crate::models::new_id())).into_response()
+}
+
+async fn collab_open(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::CollabEditor::new();
+    let agent_id = payload["agent_id"].as_str().unwrap_or("");
+    let user_id = payload["user_id"].as_str().unwrap_or("");
+    match mgr.open(agent_id, user_id).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn collab_join(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::CollabEditor::new();
+    let user_id = payload["user_id"].as_str().unwrap_or("");
+    match mgr.join(&id, user_id).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "session": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn collab_apply(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::CollabEditor::new();
+    let author = payload["author"].as_str().unwrap_or("");
+    let op_type = payload["op_type"].as_str().unwrap_or("insert");
+    let position = payload["position"].as_u64().unwrap_or(0) as usize;
+    let content = payload["content"].as_str().unwrap_or("");
+    match mgr.apply(&id, author, op_type, position, content).await {
+        Ok(op) => Json(ApiEnvelope::ok(json!({ "operation": op }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn collab_get(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let mgr = crate::devmode::CollabEditor::new();
+    match mgr.get(&id).await {
+        Some(s) => Json(ApiEnvelope::ok(json!({ "session": s, "operations": mgr.ops(&id).await }), crate::models::new_id())).into_response(),
+        None => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::NotFound, message: "Session not found".into(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+// ============================================================
+// Pricing & bug bounty handlers
+// ============================================================
+
+async fn pricing_quote(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let calc = crate::pricing::PricingCalculator::new();
+    let input = crate::pricing::PricingInput {
+        seats: payload["seats"].as_u64().unwrap_or(1) as u32,
+        runs_per_month: payload["runs_per_month"].as_u64().unwrap_or(0),
+        tokens_per_month: payload["tokens_per_month"].as_u64().unwrap_or(0),
+        scans_per_month: payload["scans_per_month"].as_u64().unwrap_or(0),
+        annual: payload["annual"].as_bool().unwrap_or(false),
+    };
+    let quote = calc.quote(&input);
+    Json(ApiEnvelope::ok(json!({ "quote": quote }), crate::models::new_id())).into_response()
+}
+
+async fn pricing_tiers(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let calc = crate::pricing::PricingCalculator::new();
+    Json(ApiEnvelope::ok(json!({ "tiers": calc.tiers() }), crate::models::new_id())).into_response()
+}
+
+async fn pricing_roi(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let input = crate::pricing::RoiInput {
+        analyst_count: payload["analyst_count"].as_u64().unwrap_or(1) as u32,
+        hourly_rate_usd: payload["hourly_rate_usd"].as_f64().unwrap_or(50.0),
+        hours_saved_per_week: payload["hours_saved_per_week"].as_f64().unwrap_or(0.0),
+        current_tooling_cost_usd: payload["current_tooling_cost_usd"].as_f64().unwrap_or(0.0),
+    };
+    let wire_desk_annual = payload["wire_desk_annual_usd"].as_f64().unwrap_or(12_000.0);
+    let result = crate::pricing::compute_roi(&input, wire_desk_annual);
+    Json(ApiEnvelope::ok(json!({ "roi": result }), crate::models::new_id())).into_response()
+}
+
+async fn bounty_programs(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let programs = mgr.programs().await;
+    Json(ApiEnvelope::ok(json!({ "programs": programs, "total_paid_usd": mgr.total_paid().await }), crate::models::new_id())).into_response()
+}
+
+async fn bounty_create_program(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let name = payload["name"].as_str().unwrap_or("");
+    let is_public = payload["is_public"].as_bool().unwrap_or(true);
+    let scope: Vec<String> = payload["scope"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
+    let max_payout = payload["max_payout_usd"].as_f64().unwrap_or(10_000.0);
+    let platform = payload["platform"].as_str().unwrap_or("hackerone");
+    match mgr.create_program(name, is_public, scope, max_payout, platform).await {
+        Ok(p) => Json(ApiEnvelope::ok(json!({ "program": p }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn bounty_submissions(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<HashMap<String, String>>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let program_id = params.get("program_id").map(|s| s.as_str()).unwrap_or("");
+    let submissions = mgr.submissions(program_id).await;
+    Json(ApiEnvelope::ok(json!({ "submissions": submissions }), crate::models::new_id())).into_response()
+}
+
+async fn bounty_submit(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let program_id = payload["program_id"].as_str().unwrap_or("");
+    let researcher = payload["researcher"].as_str().unwrap_or("");
+    let title = payload["title"].as_str().unwrap_or("");
+    let description = payload["description"].as_str().unwrap_or("");
+    let severity = match payload["severity"].as_str().unwrap_or("low") {
+        "medium" => crate::bugbounty::BountySeverity::Medium,
+        "high" => crate::bugbounty::BountySeverity::High,
+        "critical" => crate::bugbounty::BountySeverity::Critical,
+        _ => crate::bugbounty::BountySeverity::Low,
+    };
+    match mgr.submit(program_id, researcher, title, description, severity).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn bounty_triage(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let status = payload["status"].as_str().unwrap_or("triaged");
+    let cve = payload["cve"].as_str();
+    match mgr.triage(&id, status, cve).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
+}
+
+async fn bounty_pay(
+    State(_state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+    Json(payload): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let mgr = crate::bugbounty::BountyManager::new();
+    let amount = payload["amount_usd"].as_f64().unwrap_or(0.0);
+    match mgr.pay(&id, amount).await {
+        Ok(s) => Json(ApiEnvelope::ok(json!({ "submission": s }), crate::models::new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::err(crate::error::ApiErrorBody { code: crate::error::ErrorCode::ValidationError, message: e.to_string(), details: None }, crate::models::new_id())).into_response(),
+    }
 }
 

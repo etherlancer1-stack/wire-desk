@@ -1453,3 +1453,140 @@ CREATE TABLE IF NOT EXISTS channel_manifests (
     is_published INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+
+-- ============================================================
+-- Red team & attack simulation tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS redteam_exercises (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    phase TEXT NOT NULL DEFAULT 'recon',
+    status TEXT NOT NULL DEFAULT 'running',
+    findings_json TEXT NOT NULL DEFAULT '[]',
+    mitre_techniques_json TEXT NOT NULL DEFAULT '[]',
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_redteam_exercises_tenant ON redteam_exercises(tenant_id);
+
+CREATE TABLE IF NOT EXISTS waf_test_results (
+    id TEXT PRIMARY KEY,
+    target TEXT NOT NULL,
+    attack_type TEXT NOT NULL,
+    payload_count INTEGER NOT NULL DEFAULT 0,
+    blocked_count INTEGER NOT NULL DEFAULT 0,
+    bypass_count INTEGER NOT NULL DEFAULT 0,
+    block_rate REAL NOT NULL DEFAULT 0.0,
+    waf_effective INTEGER NOT NULL DEFAULT 0,
+    tested_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS phishing_campaigns (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    template TEXT NOT NULL DEFAULT '',
+    target_count INTEGER NOT NULL DEFAULT 0,
+    sent_count INTEGER NOT NULL DEFAULT 0,
+    click_count INTEGER NOT NULL DEFAULT 0,
+    credential_count INTEGER NOT NULL DEFAULT 0,
+    click_rate REAL NOT NULL DEFAULT 0.0,
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_phishing_campaigns_tenant ON phishing_campaigns(tenant_id);
+
+-- ============================================================
+-- Dev mode tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS deployments (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    template_id TEXT,
+    environment TEXT NOT NULL DEFAULT 'dev',
+    status TEXT NOT NULL DEFAULT 'deploying',
+    endpoint_url TEXT,
+    deployed_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS dev_sessions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    hot_reload INTEGER NOT NULL DEFAULT 1,
+    mock_provider INTEGER NOT NULL DEFAULT 0,
+    watch_paths_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'running',
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS analytics_events (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    properties_json TEXT NOT NULL DEFAULT '{}',
+    tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0.0,
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    timestamp TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_events_agent ON analytics_events(agent_id, timestamp);
+
+CREATE TABLE IF NOT EXISTS editor_sessions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    participants_json TEXT NOT NULL DEFAULT '[]',
+    version INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS edit_operations (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES editor_sessions(id) ON DELETE CASCADE,
+    author TEXT NOT NULL,
+    op_type TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    content TEXT NOT NULL DEFAULT '',
+    timestamp TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_edit_operations_session ON edit_operations(session_id);
+
+-- ============================================================
+-- Bug bounty tables
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS bounty_programs (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    is_public INTEGER NOT NULL DEFAULT 1,
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    max_payout_usd REAL NOT NULL DEFAULT 0.0,
+    platform TEXT NOT NULL DEFAULT 'hackerone',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bounty_submissions (
+    id TEXT PRIMARY KEY,
+    program_id TEXT NOT NULL REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    researcher TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'low',
+    status TEXT NOT NULL DEFAULT 'new',
+    payout_usd REAL NOT NULL DEFAULT 0.0,
+    cve TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_bounty_submissions_program ON bounty_submissions(program_id, status);
