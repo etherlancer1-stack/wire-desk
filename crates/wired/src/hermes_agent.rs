@@ -7,7 +7,7 @@
 use crate::agent::AgentEngine;
 use crate::config::AppConfig;
 use crate::error::WireResult;
-use crate::models::{utc_now, AgentRun, NewAgentRun};
+use crate::models::{utc_now, AgentRun, NewAgentRun, NewWorkspace};
 use crate::repository::Repository;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -57,11 +57,29 @@ impl HermesAgent {
         goal: &str,
         workspace_id: &str,
     ) -> WireResult<HermesRunResult> {
+        // Ensure a DB workspace exists (agent_runs.workspace_id is a FK).
+        // If the caller didn't supply a valid one, auto-create it.
+        let workspace_id =
+            if !workspace_id.is_empty() && self.repo.get_workspace_by_id(workspace_id)?.is_some() {
+                workspace_id.to_string()
+            } else {
+                let ws = self.repo.create_workspace(
+                    &NewWorkspace {
+                        name: "Hermes Workspace".to_string(),
+                        description: Some("Auto-created for a Hermes agent run".to_string()),
+                        scope_allowlist: None,
+                        rate_limit_rps: None,
+                    },
+                    tenant_id,
+                )?;
+                ws.id
+            };
+
         let run = self.repo.create_agent_run(
             tenant_id,
             &NewAgentRun {
                 goal: goal.to_string(),
-                workspace_id: workspace_id.to_string(),
+                workspace_id,
                 idempotency_key: None,
             },
         )?;
