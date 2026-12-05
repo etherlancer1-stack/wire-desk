@@ -1,4 +1,4 @@
-//! Repo Catalog: 250+ curated repositories re-coded as native wire-desk features.
+//! Repo Catalog: 200+ curated repositories re-coded as native wire-desk features.
 //!
 //! Every entry is a real open-source project that has been catalogued, cloned,
 //! and re-implemented as a first-class wire-desk capability. The catalog is the
@@ -139,7 +139,7 @@ impl CatalogRepo {
     }
 }
 
-/// Build the full catalog of 250+ repositories.
+/// Build the full catalog of 200+ repositories.
 pub fn build_catalog() -> Vec<CatalogRepo> {
     let mut v = Vec::new();
 
@@ -147,6 +147,14 @@ pub fn build_catalog() -> Vec<CatalogRepo> {
     // 1. Multi-Agent Orchestration & Coding Harnesses (25)
     // ============================================================
     let orch = RepoCategory::Orchestration;
+    v.push(CatalogRepo::new(
+        "hermes-agent",
+        "https://github.com/NousResearch/hermes-agent.git",
+        orch,
+        RepoLang::Rust,
+        "Nous Research Hermes agent: an autonomous Rust agent runtime with tool use, structured outputs, and multi-step planning.",
+        "orchestration::hermes_agent",
+    ));
     v.push(CatalogRepo::new("langgraph", "https://github.com/langchain-ai/langgraph.git", orch, RepoLang::Python, "Low-level orchestration framework for stateful, multi-actor applications with cyclic graphs.", "orchestration::langgraph"));
     v.push(CatalogRepo::new(
         "crewai",
