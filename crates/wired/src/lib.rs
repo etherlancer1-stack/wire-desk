@@ -29,6 +29,7 @@ pub mod finetune;
 pub mod growth;
 pub mod guardrails;
 pub mod hermes;
+pub mod hermes_agent;
 pub mod hermes_routes;
 pub mod incident;
 pub mod infra;

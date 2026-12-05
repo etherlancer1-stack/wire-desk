@@ -57,6 +57,9 @@ pub fn hermes_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
         .route("/api/hermes/runs", post(hermes_create_run))
         .route("/api/hermes/runs/:id", get(hermes_get_run))
         .route("/api/hermes/runs/:id/stop", post(hermes_stop_run))
+        // Fully native Hermes agent (no external gateway required).
+        .route("/api/hermes/agent/run", post(hermes_agent_run))
+        .route("/api/hermes/agent/runs/:id", get(hermes_agent_get_run))
         .route(
             "/api/hermes/sessions",
             post(hermes_create_session).get(hermes_list_sessions),
@@ -66,6 +69,74 @@ pub fn hermes_router(state: Arc<AppState>) -> Router<Arc<AppState>> {
             "/api/hermes/sessions/:id/messages",
             get(hermes_list_messages),
         )
+}
+
+/// Run the fully native Hermes agent to completion (goal → tools → persisted run).
+async fn hermes_agent_run(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<crate::middleware::AuthContext>,
+    Json(payload): Json<crate::hermes_agent::HermesAgentRunReq>,
+) -> impl IntoResponse {
+    if payload.goal.trim().is_empty() {
+        return Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::ValidationError,
+                message: "goal must not be empty".into(),
+                details: None,
+            },
+            new_id(),
+        ))
+        .into_response();
+    }
+    let repo = Repository::new(&state.config.db_path);
+    let agent = crate::hermes_agent::HermesAgent::new(state.config.clone(), repo);
+    let tenant_id = auth.tenant_id.clone();
+    match agent
+        .run_goal(&tenant_id, &payload.goal, &payload.workspace_id)
+        .await
+    {
+        Ok(result) => Json(ApiEnvelope::ok(result, new_id())).into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::UpstreamError,
+                message: e.to_string(),
+                details: None,
+            },
+            new_id(),
+        ))
+        .into_response(),
+    }
+}
+
+/// Fetch a persisted native Hermes agent run by id.
+async fn hermes_agent_get_run(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let repo = Repository::new(&state.config.db_path);
+    let agent = crate::hermes_agent::HermesAgent::new(state.config.clone(), repo);
+    match agent.get_run(&id).await {
+        Ok(Some(run)) => Json(ApiEnvelope::ok(run, new_id())).into_response(),
+        Ok(None) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::NotFound,
+                message: format!("hermes run '{}' not found", id),
+                details: None,
+            },
+            new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: ErrorCode::InternalError,
+                message: e.to_string(),
+                details: None,
+            },
+            new_id(),
+        ))
+        .into_response(),
+    }
 }
 
 /// Body size limit middleware for Hermes routes (spec #197).
