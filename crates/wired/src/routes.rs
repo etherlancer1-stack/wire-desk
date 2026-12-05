@@ -721,6 +721,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/repos/catalog/stats", get(repo_catalog_stats))
         .route("/api/v1/repos/catalog/:id", get(repo_catalog_get))
         .route("/api/v1/repos/catalog/:id/enqueue", post(repo_enqueue))
+        .route("/api/v1/repos/catalog/:id/clone", post(repo_clone))
         .route("/api/v1/repos/catalog/:id/scaffold", post(repo_scaffold))
         .route("/api/v1/repos/clone-all", get(repo_clone_all))
         // Red team & attack simulation routes
@@ -10107,10 +10108,56 @@ async fn repo_scaffold(
     }
 }
 
+async fn repo_clone(
+    State(state): State<Arc<AppState>>,
+    Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    match state.repo_harness.as_ref().clone(&id).await {
+        Ok(rec) => Json(ApiEnvelope::ok(
+            json!({ "repo": rec }),
+            crate::models::new_id(),
+        ))
+        .into_response(),
+        Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+            crate::error::ApiErrorBody {
+                code: crate::error::ErrorCode::UpstreamError,
+                message: e.to_string(),
+                details: None,
+            },
+            crate::models::new_id(),
+        ))
+        .into_response(),
+    }
+}
+
 async fn repo_clone_all(
     State(state): State<Arc<AppState>>,
     Extension(_auth): Extension<crate::middleware::AuthContext>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> impl IntoResponse {
+    let execute = params
+        .get("execute")
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+    if execute {
+        return match state.repo_harness.as_ref().clone_all().await {
+            Ok(recs) => Json(ApiEnvelope::ok(
+                json!({ "cloned": recs.len(), "repos": recs }),
+                crate::models::new_id(),
+            ))
+            .into_response(),
+            Err(e) => Json(ApiEnvelope::<serde_json::Value>::err(
+                crate::error::ApiErrorBody {
+                    code: crate::error::ErrorCode::UpstreamError,
+                    message: e.to_string(),
+                    details: None,
+                },
+                crate::models::new_id(),
+            ))
+            .into_response(),
+        };
+    }
     let cmds = crate::repo_harness::all_clone_commands(&state.repo_harness);
     Json(ApiEnvelope::ok(
         json!({ "count": cmds.len(), "commands": cmds }),

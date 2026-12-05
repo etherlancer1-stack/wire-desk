@@ -77,6 +77,10 @@ pub struct RepoHarness {
     base_dir: PathBuf,
     /// Max concurrent clones.
     max_concurrent: usize,
+    /// Full-depth clones (true) vs shallow --depth 1 (false).
+    full_depth: bool,
+    /// Per-clone hard timeout in seconds (0 = no timeout).
+    clone_timeout_secs: u64,
 }
 
 impl RepoHarness {
@@ -88,6 +92,14 @@ impl RepoHarness {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(4);
+        // Full depth by default; WIREDESK_REPO_SHALLOW=1 opts into --depth 1.
+        let full_depth = std::env::var("WIREDESK_REPO_SHALLOW")
+            .map(|v| v != "1" && !v.eq_ignore_ascii_case("true"))
+            .unwrap_or(true);
+        let clone_timeout_secs = std::env::var("WIREDESK_REPO_CLONE_TIMEOUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(600);
         let mut records = HashMap::new();
         for r in build_catalog() {
             records.insert(r.id.clone(), RepoRecord::from_catalog(&r));
@@ -96,6 +108,8 @@ impl RepoHarness {
             records: Arc::new(Mutex::new(records)),
             base_dir,
             max_concurrent,
+            full_depth,
+            clone_timeout_secs,
         }
     }
 
@@ -181,11 +195,91 @@ impl RepoHarness {
 
     /// The git clone command for a repo (advisory; execution is sandboxed).
     pub fn clone_command(&self, rec: &RepoRecord) -> String {
+        let depth = if self.full_depth {
+            String::new()
+        } else {
+            "--depth 1 ".to_string()
+        };
         format!(
-            "git clone --depth 1 {} {}",
+            "git clone {} {} {}",
+            depth,
             rec.url,
             self.target_dir(&rec.id).display()
         )
+    }
+
+    /// Actually clone a repo into the base dir (full depth by default) and update
+    /// its lifecycle state. Idempotent: an existing valid clone is a no-op success.
+    pub async fn clone(&self, id: &str) -> WireResult<RepoRecord> {
+        let (url, target) = {
+            let records = self.records.lock().await;
+            let rec = records
+                .get(id)
+                .ok_or_else(|| WireError::NotFound("repo not found".into()))?;
+            (rec.url.clone(), self.target_dir(id))
+        };
+        self.mark_cloning(id).await?;
+        std::fs::create_dir_all(&target)
+            .map_err(|e| WireError::Internal(format!("create repo dir: {e}")))?;
+
+        let full_depth = self.full_depth;
+        let timeout = self.clone_timeout_secs;
+        let target_for_log = target.display().to_string();
+
+        let join = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            if target.join(".git").exists() {
+                return Ok(());
+            }
+            let mut cmd = std::process::Command::new("git");
+            cmd.arg("clone").arg("--quiet");
+            if !full_depth {
+                cmd.arg("--depth").arg("1");
+            }
+            cmd.arg(&url).arg(&target);
+            cmd.env("GIT_TERMINAL_PROMPT", "0");
+            cmd.env("GIT_ASKPASS", "/bin/true");
+            let output = cmd.output().map_err(|e| format!("spawn git: {e}"))?;
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+            }
+        });
+
+        let outcome: Result<(), String> = if timeout > 0 {
+            match tokio::time::timeout(std::time::Duration::from_secs(timeout), join).await {
+                Ok(join_res) => join_res.unwrap_or_else(|e| Err(e.to_string())),
+                Err(_) => Err("clone timed out".to_string()),
+            }
+        } else {
+            join.await.unwrap_or_else(|e| Err(e.to_string()))
+        };
+
+        match outcome {
+            Ok(()) => self.mark_cloned(id, &target_for_log).await,
+            Err(e) => {
+                let _ = self.mark_failed(id, &e).await;
+                Err(WireError::External(format!("clone failed: {e}")))
+            }
+        }
+    }
+
+    /// Clone every catalogued repo sequentially; returns the final records.
+    /// Failed repos are represented with state = Failed (no early abort).
+    pub async fn clone_all(&self) -> WireResult<Vec<RepoRecord>> {
+        let ids: Vec<String> = self.records.lock().await.keys().cloned().collect();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.clone(&id).await {
+                Ok(rec) => out.push(rec),
+                Err(_) => {
+                    if let Some(rec) = self.get(&id).await {
+                        out.push(rec);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Generate a feature scaffold for a repo: a Rust module + route + panel stub.
