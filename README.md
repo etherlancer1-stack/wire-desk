@@ -103,8 +103,35 @@ API keys required.
 
 ```bash
 docker compose up -d
+# open http://localhost:8080
 # data persisted in the wire-desk-data volume
 ```
+
+The image builds the Rust `wired` binary (Rust 1.100) and serves the static
+dashboard from `web/`. The server listens on `$PORT` (default `8080`).
+
+## Deploy on Render (free plan)
+
+`render.yaml` defines a Docker web service with health check `/healthz`.
+
+1. Sign in at https://dashboard.render.com.
+2. Choose **New > Blueprint** and select this repo and the branch to deploy
+   (for example `kilo/spectral-dew-ohy`).
+   Or open https://render.com/deploy?repo=https://github.com/etherlancer1-stack/wire-desk
+   and select the branch in the dashboard.
+3. When Render asks, enter `WIREDESK_OPENROUTER_API_KEY` (your OpenRouter key).
+   Leave it empty to run without live LLM calls.
+4. Deploy. Render builds the Dockerfile and gives you an `onrender.com` URL.
+
+Render generates `WIREDESK_JWT_SECRET`, `WIREDESK_WEBHOOK_SECRET`, and
+`WIREDESK_OAUTH_STATE_SECRET`. The free plan has no persistent disk, so the
+SQLite database at `/app/data/wire-desk.db` is reset on each deploy or service
+restart. To keep data, change `plan` to `starter` and add a disk mounted at
+`/app/data` in `render.yaml`.
+
+Optional env vars: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+`WIREDESK_ALLOWED_ORIGINS`, and provider keys such as
+`WIREDESK_OPENAI_API_KEY` or `WIREDESK_ANTHROPIC_API_KEY`. See `.env.example`.
 
 ## Docs
 
