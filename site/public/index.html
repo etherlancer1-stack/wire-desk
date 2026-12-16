@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="aether-dark" data-density="comfortable" data-font="md" data-anim="on" data-layout="comfortable">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Wire Desk 3.0 — AI operating system for agents, tools, development and operations.">
+<title>Wire Desk 3.0 — AI Operating System</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/aether.css">
+<script src="/js/boot.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+    <div class="row between">
+      <a class="brand" href="#/assistant" aria-label="Wire Desk home"><span class="brand-mark">W</span><span>WIRE DESK<small>3.0 · AI OS</small></span></a>
+      <button class="collapse-btn" id="collapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+    </div>
+    <div class="ws-switch">
+      <label for="wsSelect">Workspace</label>
+      <select id="wsSelect" aria-label="Switch workspace layer"></select>
+    </div>
+    <nav id="sideNav" style="display:flex;flex-direction:column;gap:2px"></nav>
+    <div class="side-footer">
+      <div class="side-user" id="sideUser"></div>
+      <div class="side-version dim" style="padding:0 6px;font-size:11px">v3.0.0 · <a href="https://github.com/etherlancer1-stack/wire-desk" target="_blank" rel="noopener">GitHub</a></div>
+    </div>
+  </aside>
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="top-search"><button id="searchTrigger" type="button" aria-label="Open command palette"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>Search or run a command…</span><span class="kbd">Ctrl K</span></button></div>
+      <div class="top-actions">
+        <span class="status-pill hide-sm" id="sysStatus" title="System status"><span class="dot" id="healthDot"></span><span id="healthText">Checking…</span></span>
+        <span class="status-pill hide-sm" id="livePill" title="Realtime lobby"><span class="dot" id="liveDot"></span><span id="liveText">Lobby</span></span>
+        <button class="icon-btn mobile-cmd" id="mobileCmd" aria-label="Search or run a command">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </button>
+        <div style="position:relative">
+          <button class="icon-btn" id="notifBtn" aria-label="Notifications" aria-haspopup="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1112 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 004 0"/></svg>
+            <span class="dot-badge hidden" id="notifCount">0</span>
+          </button>
+          <div class="popover hidden" id="notifPanel" role="dialog" aria-label="Notifications"></div>
+        </div>
+        <button class="icon-btn" id="askAiBtn" title="Ask AI (Assistant)" aria-label="Ask AI">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>
+        </button>
+      </div>
+    </header>
+    <main class="content" id="content" tabindex="-1">
+      <div class="panel"><div class="row"><span class="spinner"></span><span class="muted">Loading Wire Desk…</span></div></div>
+    </main>
+  </div>
+</div>
+
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<div class="overlay" id="cmdPalette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="cmd-box">
+    <div class="cmd-input">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="cmdSearch" placeholder="Type a page, action, or search your data…" autocomplete="off" spellcheck="false" aria-label="Command search">
+      <span class="kbd">Esc</span>
+    </div>
+    <div class="cmd-list" id="cmdList"></div>
+    <div class="cmd-foot"><span><span class="kbd">↑↓</span> move</span><span><span class="kbd">Enter</span> run</span><span><span class="kbd">Esc</span> close</span></div>
+  </div>
+</div>
+<script src="/js/core.js" defer></script>
+<script src="/js/views-ai.js" defer></script>
+<script src="/js/views-tools.js" defer></script>
+<script src="/js/views-studio.js" defer></script>
+<script src="/js/views-admin.js" defer></script>
+<script src="/js/views-saas.js" defer></script>
+<script src="/js/shell.js" defer></script>
+</body>
+</html>
