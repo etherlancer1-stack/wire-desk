@@ -197,7 +197,16 @@ fn cmd_init(db: &PathBuf, scope: &PathBuf, seed: bool) -> WireResult<()> {
     Ok(())
 }
 
-async fn cmd_serve(config: Arc<AppConfig>, _host: String, _port: u16) -> WireResult<()> {
+async fn cmd_serve(config: Arc<AppConfig>, host: String, port: u16) -> WireResult<()> {
+    // CLI flags override env config (spec #46 precedence).
+    let mut cfg = (*config).clone();
+    if !host.is_empty() {
+        cfg.host = host;
+    }
+    if port != 0 {
+        cfg.port = port;
+    }
+    let config = Arc::new(cfg);
     let db_path = config.db_path.clone();
     // Step 4: Connect to DB, apply pragmas, run migrations (spec #42).
     let conn = open(&db_path)?;
