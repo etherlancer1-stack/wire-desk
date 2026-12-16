@@ -1,0 +1,12 @@
+name = "wire-desk-site"
+compatibility_date = "2026-12-16"
+main = "worker.js"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wire-desk"
+database_id = "local"

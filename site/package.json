@@ -1,0 +1,22 @@
+{
+  "name": "wire-desk-site",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "esbuild src/worker.js --bundle --format=esm --outfile=worker.js --target=es2022",
+    "test:unit": "node --test test/unit.test.mjs",
+    "test": "npm run build && npm run test:unit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@freebuff/auth": "^0.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "wrangler": "4.148.0"
+  },
+  "private": true
+}
