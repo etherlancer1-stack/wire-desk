@@ -1,15 +1,21 @@
-# WIRE Desk
+# WIRE
 
-This repository holds three parts of the WIRE platform.
+AI software engineering platform.
 
-## `site/`
+## Local development
 
-The WIRE web application. Cloudflare Worker backend (Hono-style routes in `site/src/`), static frontend in `site/public/`, and configuration in `site/wrangler.jsonc`. Deploy with Wrangler.
+```bash
+cd site
+npm install
+npm run build
+npx wrangler dev --port 8787
+```
 
-## `docs/`
+## Testing
 
-Project documentation: audit, architecture, security, feature status, API, deployment, roadmap, and changelog.
-
-## `repo/`
-
-The upgraded Rust and Go backend (branch `upgrade/spectral-fixes`): Rust crates in `repo/crates/`, the Artex Go service in `repo/artex/`, migrations, deployment manifests, and supporting scripts. Build artifacts (`target/`, `node_modules/`) are excluded.
+```bash
+cd site
+npm run test:unit    # unit tests
+npm run build        # build check
+node ../wd-smoke.mjs # smoke test (requires wrangler dev on 8787)
+```
