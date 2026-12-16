@@ -24,11 +24,11 @@ services:
       - key: WIREDESK_OFFLINE_MOCK
         value: "false"
       - key: WIREDESK_JWT_SECRET
-        generate: true
+        generateValue: true
       - key: WIREDESK_WEBHOOK_SECRET
-        generate: true
+        generateValue: true
       - key: WIREDESK_OAUTH_STATE_SECRET
-        generate: true
+        generateValue: true
       - key: WIREDESK_AUTHORIZED_USE_ACKNOWLEDGED
         value: "true"
       - key: WIREDESK_OPENROUTER_API_KEY

@@ -15,7 +15,7 @@ RUN cargo build --release --manifest-path crates/wired/Cargo.toml
 
 FROM debian:bookworm-slim AS runtime
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates sqlite3 curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates sqlite3 curl && rm -rf /var/lib/apt-get/lists/* 2>/dev/null || apt-get update && apt-get install -y --no-install-recommends ca-certificates sqlite3 curl && rm -rf /var/lib/apt/lists/*
 RUN useradd --create-home --shell /bin/bash wired
 COPY --from=builder /build/crates/wired/target/release/wired /usr/local/bin/wired
 COPY web ./web
@@ -27,7 +27,6 @@ USER wired
 ENV WIREDESK_ENV=production \
     WIREDESK_HOST=0.0.0.0 \
     WIREDESK_PORT=8080 \
-    PORT=8080 \
     WIREDESK_DB_PATH=/app/data/wire-desk.db \
     WIREDESK_DATA_DIR=/app/data \
     WIREDESK_LOG_DIR=/app/logs \
