@@ -3,6 +3,8 @@ node_modules/
 vendor/
 
 # Build outputs
+target/
+crates/wired/target/
 *.exe
 *.out
 *.bin

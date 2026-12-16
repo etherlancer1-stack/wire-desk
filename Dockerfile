@@ -1,9 +1,9 @@
 # Wire Desk — multi-stage Dockerfile (spec #229).
 # Build: docker build -t wire-desk .
-FROM rust:1.83-slim AS builder
+FROM rust:1.100-slim-bookworm AS builder
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 COPY crates/wired/Cargo.toml ./crates/wired/Cargo.toml
 RUN mkdir -p crates/wired/src && \
   printf 'fn main() {}\n' > crates/wired/src/main.rs && \
@@ -27,6 +27,7 @@ USER wired
 ENV WIREDESK_ENV=production \
     WIREDESK_HOST=0.0.0.0 \
     WIREDESK_PORT=8080 \
+    PORT=8080 \
     WIREDESK_DB_PATH=/app/data/wire-desk.db \
     WIREDESK_DATA_DIR=/app/data \
     WIREDESK_LOG_DIR=/app/logs \
@@ -37,5 +38,6 @@ ENV WIREDESK_ENV=production \
 VOLUME ["/app/data", "/app/backups", "/app/logs"]
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -sf http://127.0.0.1:8080/healthz || exit 1
-ENTRYPOINT ["/usr/local/bin/wired", "serve", "--host", "0.0.0.0", "--port", "8080"]
+  CMD curl -sf "http://127.0.0.1:${PORT:-8080}/healthz" || exit 1
+# Bind to $PORT so Render (which injects PORT, default 10000) can route traffic.
+ENTRYPOINT ["sh", "-c", "exec /usr/local/bin/wired serve --host 0.0.0.0 --port ${PORT:-8080}"]

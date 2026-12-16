@@ -1,15 +1,19 @@
-# Wire Desk — Render deployment config (spec #231).
+# Wire Desk — Render deployment config.
+# Free plan: no persistent disk, so the SQLite database resets on each deploy
+# or service restart. To keep data, use a paid plan and add:
+#   disk:
+#     name: data
+#     mountPath: /app/data
+#     sizeGB: 10
 services:
   - type: web
     name: wire-desk
-    env: docker
-    dockerfile: ./Dockerfile
-    plan: starter
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
     region: ohio
-    disk:
-      name: data
-      mount_path: /app/data
-      size_gb: 10
+    healthCheckPath: /healthz
     envVars:
       - key: WIREDESK_ENV
         value: production
@@ -23,8 +27,9 @@ services:
         generate: true
       - key: WIREDESK_WEBHOOK_SECRET
         generate: true
-      - key: STRIPE_SECRET_KEY
+      - key: WIREDESK_OAUTH_STATE_SECRET
+        generate: true
+      - key: WIREDESK_AUTHORIZED_USE_ACKNOWLEDGED
+        value: "true"
+      - key: WIREDESK_OPENROUTER_API_KEY
         sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-    healthCheckPath: /healthz
