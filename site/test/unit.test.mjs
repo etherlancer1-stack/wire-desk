@@ -397,3 +397,19 @@ test('engine CONNECTORS has at least 6 real connectors', () => {
     assert.ok(Object.keys(CONNECTORS[slug].actions).length > 0, slug + ' has no actions');
   }
 });
+
+import { AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS } from '../src/ai-providers.js';
+
+test('ai-providers: registry has many companies', () => {
+  assert.ok(AI_PROVIDER_SLUGS.length >= 30, 'expected >=30 providers');
+  for (const slug of ['openai','anthropic','gemini','xai','mistral','deepseek','groq','openrouter']) {
+    assert.ok(AI_PROVIDERS[slug], slug + ' missing');
+    assert.ok(AI_PROVIDERS[slug].base, slug + ' has no base');
+  }
+});
+
+test('ai-providers: model seed is never empty', () => {
+  assert.ok(AI_MODEL_SEED.length > 50, 'expected >50 seed models');
+  const providers = new Set(AI_MODEL_SEED.map((m) => m.provider));
+  assert.ok(providers.size >= 10, 'expected >=10 providers in seed');
+});

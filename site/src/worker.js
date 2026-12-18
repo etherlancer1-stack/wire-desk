@@ -1,4 +1,4 @@
-import { chat as engineChat, models as engineModels, health as engineHealth, CONNECTORS, integrationStatus, integrationTest, integrationAction, resolveIntegrationKey } from "./engine.js";
+import { chat as engineChat, models as engineModels, health as engineHealth, CONNECTORS, integrationStatus, integrationTest, integrationAction, resolveIntegrationKey, AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS, providerMeta, discoverModels } from "./engine.js";
 import { browseOpen, browseRead, browseClick, browseType, browseScreenshot, browseStatus } from "./browser.js";
 // Wire Desk site worker (source).
 // Bundled with esbuild into ../worker.js for Sites.
@@ -947,6 +947,10 @@ const AI_HELPERS = {
   runHermes,
   runAgent,
   engineChat,
+  AI_PROVIDERS,
+  AI_MODEL_SEED,
+  AI_PROVIDER_SLUGS,
+  discoverModels,
   reviewCode,
   scanFindings,
   logActivity,
@@ -1648,6 +1652,7 @@ async function handleApi(request, env, ctx, auth, url) {
   }
   if (path === '/api/v1/artex/tasks') {
     if (method === 'POST') {
+      if (!(user && (user.sub === 'owner' || (user.email || '').toLowerCase() === 'etherlancer1@gmail.com'))) return fail('owner only', 403, 'FORBIDDEN');
       const name = text(body.name, 160);
       if (!name) return fail('name is required');
       const id = uid('task');
@@ -1667,6 +1672,7 @@ async function handleApi(request, env, ctx, auth, url) {
     return json({ runs: res.results || [] });
   }
   if (path === '/api/v1/kali/run' && method === 'POST') {
+    if (!(user && (user.sub === 'owner' || (user.email || '').toLowerCase() === 'etherlancer1@gmail.com'))) return fail('owner only', 403, 'FORBIDDEN');
     const tool = text(body.tool, 40);
     const target = text(body.target, 200);
     const flags = text(body.flags, 200);
@@ -2853,6 +2859,7 @@ async function handleApi(request, env, ctx, auth, url) {
     }
     tools.push({ type: 'function', function: { name: 'web_search', description: 'Search the web for current information. Returns titles and URLs. Use for recent facts.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } } });
     tools.push({ type: 'function', function: { name: 'web_fetch', description: 'Fetch a web page and return its text content.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
+    tools.push({ type: 'function', function: { name: 'web_extract', description: 'Extract text, links, images and video URLs from a web page. Use for gathering facts, image links and video links/pages.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_open', description: 'Open a URL in a real browser and return title, text and links.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_click', description: 'Click an element on a page by CSS selector or visible text.', parameters: { type: 'object', properties: { url: { type: 'string' }, selector: { type: 'string' }, text: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_type', description: 'Type text into an input field on a page.', parameters: { type: 'object', properties: { url: { type: 'string' }, selector: { type: 'string' }, text: { type: 'string' } }, required: ['url', 'selector', 'text'] } } });
@@ -2905,7 +2912,7 @@ async function handleApi(request, env, ctx, auth, url) {
         msgs.push({ role: 'user', content: 'Tool result for ' + fnName + ': ' + resultText });
         continue;
       }
-      if (fnName === 'web_search' || fnName === 'web_fetch' || fnName.startsWith('browser_')) {
+      if (fnName === 'web_search' || fnName === 'web_fetch' || fnName === 'web_extract' || fnName.startsWith('browser_')) {
         let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
         let resultText = '';
         try {
@@ -2924,6 +2931,22 @@ async function handleApi(request, env, ctx, auth, url) {
             const r = await fetch(args.url, { headers: { 'User-Agent': 'WireDesk/3.0' } });
             const html = await r.text();
             resultText = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000);
+          } else if (fnName === 'web_extract') {
+            const r = await fetch(args.url, { headers: { 'User-Agent': 'WireDesk/3.0' } });
+            const html = await r.text();
+            const text = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 3000);
+            const links = [];
+            const linkRe = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+            let m; while ((m = linkRe.exec(html)) && links.length < 20) { const t = m[2].replace(/<[^>]+>/g, '').trim().slice(0, 120); if (m[1]) links.push({ title: t || m[1], url: m[1] }); }
+            const images = [];
+            const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+            while ((m = imgRe.exec(html)) && images.length < 20) { images.push(m[1]); }
+            const videos = [];
+            const vidRe = /<(?:video|iframe)[^>]+src=["']([^"']+)["']/gi;
+            while ((m = vidRe.exec(html)) && videos.length < 20) { videos.push(m[1]); }
+            // YouTube title extraction (best effort)
+            const ytTitle = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+            resultText = JSON.stringify({ url: args.url, title: ytTitle.trim().slice(0, 200), text, links, images, videos });
           } else if (fnName.startsWith('browser_')) {
             let br = null;
             try {
@@ -3048,6 +3071,7 @@ async function handleApi(request, env, ctx, auth, url) {
     }
     tools.push({ type: 'function', function: { name: 'web_search', description: 'Search the web for current information. Returns titles and URLs. Use for recent facts.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } } });
     tools.push({ type: 'function', function: { name: 'web_fetch', description: 'Fetch a web page and return its text content.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
+    tools.push({ type: 'function', function: { name: 'web_extract', description: 'Extract text, links, images and video URLs from a web page. Use for gathering facts, image links and video links/pages.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_open', description: 'Open a URL in a real browser and return title, text and links.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_click', description: 'Click an element on a page by CSS selector or visible text.', parameters: { type: 'object', properties: { url: { type: 'string' }, selector: { type: 'string' }, text: { type: 'string' } }, required: ['url'] } } });
     tools.push({ type: 'function', function: { name: 'browser_type', description: 'Type text into an input field on a page.', parameters: { type: 'object', properties: { url: { type: 'string' }, selector: { type: 'string' }, text: { type: 'string' } }, required: ['url', 'selector', 'text'] } } });
@@ -3104,7 +3128,7 @@ async function handleApi(request, env, ctx, auth, url) {
         msgs.push({ role: 'user', content: 'Tool result for ' + fnName + ': ' + resultText });
         continue;
       }
-      if (fnName === 'web_search' || fnName === 'web_fetch' || fnName.startsWith('browser_')) {
+      if (fnName === 'web_search' || fnName === 'web_fetch' || fnName === 'web_extract' || fnName.startsWith('browser_')) {
               let args = {}; try { args = JSON.parse(tc.function.arguments || '{}'); } catch {}
               let resultText = '';
               try {
@@ -3123,6 +3147,15 @@ async function handleApi(request, env, ctx, auth, url) {
                   const r = await fetch(args.url, { headers: { 'User-Agent': 'WireDesk/3.0' } });
                   const html = await r.text();
                   resultText = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000);
+                } else if (fnName === 'web_extract') {
+                  const r = await fetch(args.url, { headers: { 'User-Agent': 'WireDesk/3.0' } });
+                  const html = await r.text();
+                  const text = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 3000);
+                  const links = []; const linkRe = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi; let m; while ((m = linkRe.exec(html)) && links.length < 20) { const t = m[2].replace(/<[^>]+>/g, '').trim().slice(0, 120); if (m[1]) links.push({ title: t || m[1], url: m[1] }); }
+                  const images = []; const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi; while ((m = imgRe.exec(html)) && images.length < 20) { images.push(m[1]); }
+                  const videos = []; const vidRe = /<(?:video|iframe)[^>]+src=["']([^"']+)["']/gi; while ((m = vidRe.exec(html)) && videos.length < 20) { videos.push(m[1]); }
+                  const ytTitle = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+                  resultText = JSON.stringify({ url: args.url, title: ytTitle.trim().slice(0, 200), text, links, images, videos });
                 } else if (fnName.startsWith('browser_')) {
                   let br = null;
                   try {
@@ -3203,6 +3236,13 @@ async function handleApi(request, env, ctx, auth, url) {
     const r = await integrationAction(env, owner, (user && user.sub) || owner, slug, action, params);
     if (!r.ok) return fail(r.error || 'action failed', 400, 'INTEGRATION_ERROR');
     return json({ ok: true, result: r });
+  }
+  if (path === '/api/v1/ai/global-key-status' && method === 'GET') {
+    let keyed = new Set();
+    try { const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all(); keyed = new Set((r.results || []).map((x) => x.provider)); } catch {}
+    const features = ['chat','assistant','agents','tasks','research','browser','tools','personality'];
+    const usable = keyed.size > 0;
+    return json({ ok: true, has_global_key: usable, providers: [...keyed], features: features.map((f) => ({ feature: f, wired: true, usable })) });
   }
   const v3 = await handleV3(request, env, ctx, { path, method, url, owner, actor, body, user, helpers: AI_HELPERS });
   if (v3) return v3;

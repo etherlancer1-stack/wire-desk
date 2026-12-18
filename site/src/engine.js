@@ -3,7 +3,8 @@
 // to a provider directly. Key resolution: user's own key -> owner global key
 // -> honest AI_KEY_MISSING error. Never returns canned/fake answers.
 
-const PROVIDERS = {
+import { AI_PROVIDERS as _AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS, providerMeta, discoverModels } from './ai-providers.js';
+const PROVIDERS = Object.assign({
   openai: { base: 'https://api.openai.com/v1', auth: 'bearer' },
   openrouter: { base: 'https://openrouter.ai/api/v1', auth: 'bearer' },
   gemini: { base: 'https://generativelanguage.googleapis.com/v1beta', auth: 'query' },
@@ -11,7 +12,9 @@ const PROVIDERS = {
   groq: { base: 'https://api.groq.com/openai/v1', auth: 'bearer' },
   together: { base: 'https://api.together.xyz/v1', auth: 'bearer' },
   fireworks: { base: 'https://api.fireworks.ai/inference/v1', auth: 'bearer' },
-};
+}, Object.fromEntries(Object.entries(_AI_PROVIDERS).map(([k, v]) => [k, { base: v.base || '', auth: v.auth || 'bearer' }])));
+// Re-export universal registry helpers from engine.
+export { _AI_PROVIDERS as AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS, providerMeta, discoverModels };
 const FAKE_PROVIDERS = new Set(['', 'built-in', 'wire-builtin', 'auto', 'none', 'default', null, undefined]);
 const FAKE_MODELS = new Set(['', 'wire-builtin', 'built-in', 'auto', 'none', 'default', null, undefined]);
 const HUMAN_SYSTEM = "You are a helpful, knowledgeable person talking with the user. Speak in short, natural sentences. Match the user's tone and language. Never say \"as an AI language model\", \"I am an AI\", or any robotic disclaimer. Do not spam bullet lists or bold text unless they help readability. Answer the actual question directly and completely; never cut off mid-sentence. Use markdown (bold, lists, code blocks) only when it aids clarity. When the user asks a factual or research question, use the provided sources and put clickable source links at the bottom under a 'Sources' heading. When you use web_search or web_fetch, list the URLs you relied on under 'Sources'. Never invent URLs. Ask one clarifying question only when truly needed. If the user writes in Bangla or Banglish, reply in the same language and style.";
@@ -74,7 +77,16 @@ export async function chat(env, ctx, opts) {
     }
   } catch {}
   // Apply provider priority: if the requested provider has no key, try priority list
-  let chosenProvider = FAKE_PROVIDERS.has(provider) ? null : provider;
+  // Custom model support: id like 'custom:cm_xxx'
+  let customModelRow = null;
+  if (model && String(model).startsWith('custom:')) {
+    try {
+      const cid = String(model).slice('custom:'.length);
+      const r = await env.DB.prepare('SELECT * FROM custom_ai_models WHERE id = ?').bind(cid).first();
+      if (r) { customModelRow = r; }
+    } catch {}
+  }
+  let chosenProvider = customModelRow ? customModelRow.provider : (FAKE_PROVIDERS.has(provider) ? null : provider);
   let resolved = chosenProvider ? await resolveKey(env, owner, userId, feature, chosenProvider) : null;
   if (!resolved) {
     try {
@@ -94,9 +106,10 @@ export async function chat(env, ctx, opts) {
     }
   }
   if (!resolved) return noKeyError(provider || 'any');
-  const base = (resolved.base) || (PROVIDERS[chosenProvider] && PROVIDERS[chosenProvider].base) || (opts && opts.baseUrl) || 'https://openrouter.ai/api/v1';
+  const base = (customModelRow && customModelRow.base_url) || (resolved && resolved.base) || (PROVIDERS[chosenProvider] && PROVIDERS[chosenProvider].base) || (opts && opts.baseUrl) || 'https://openrouter.ai/api/v1';
   const url = base.replace(/\/$/, '') + '/chat/completions';
   let chosenModel = FAKE_MODELS.has(model) ? null : model;
+  if (customModelRow) chosenModel = customModelRow.model_id;
   if (!chosenModel) {
     try {
       const r = await env.DB.prepare("SELECT value FROM global_settings WHERE key = ?").bind('default_model_' + feature).first();
@@ -560,6 +573,17 @@ export const CONNECTORS = {
   hubspot2: { name: 'HubSpot (v3)', auth: 'bearer', base: 'https://api.hubapi.com', test: '/crm/v3/objects/contacts', actions: {
     contacts: { method: 'GET', path: '/crm/v3/objects/contacts?limit=10', desc: 'List contacts' },
   } },
+  xai: { name: 'xAI (Grok)', auth: 'bearer', base: 'https://api.x.ai/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  deepseek: { name: 'DeepSeek', auth: 'bearer', base: 'https://api.deepseek.com/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  perplexity: { name: 'Perplexity', auth: 'bearer', base: 'https://api.perplexity.ai', test: '/chat/completions', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  cerebras: { name: 'Cerebras', auth: 'bearer', base: 'https://api.cerebras.ai/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  sambanova: { name: 'SambaNova', auth: 'bearer', base: 'https://api.sambanova.ai/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  nvidia: { name: 'NVIDIA NIM', auth: 'bearer', base: 'https://integrate.api.nvidia.com/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  moonshot: { name: 'Moonshot (Kimi)', auth: 'bearer', base: 'https://api.moonshot.cn/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  zhipu: { name: 'Zhipu (GLM)', auth: 'bearer', base: 'https://open.bigmodel.cn/api/paas/v4', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  qwen: { name: 'Alibaba Qwen', auth: 'bearer', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  baichuan: { name: 'Baichuan', auth: 'bearer', base: 'https://api.baichuan-ai.com/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
+  ollama: { name: 'Ollama (local)', auth: 'none', base: 'http://localhost:11434/v1', test: '/models', actions: { models: { method: 'GET', path: '/models', desc: 'List models' } } },
 };
 
 

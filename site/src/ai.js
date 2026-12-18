@@ -27,6 +27,18 @@ export const AI_SCHEMA_SQL = [
     lesson_id TEXT NOT NULL, owner TEXT NOT NULL, value TEXT NOT NULL,
     updated_at TEXT NOT NULL, PRIMARY KEY (lesson_id, owner)
   )`,
+  `CREATE TABLE IF NOT EXISTS custom_ai_models (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL,
+    provider TEXT NOT NULL, base_url TEXT NOT NULL, model_id TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'text', created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_custom_ai_models_owner ON custom_ai_models(owner)`,
+  `CREATE TABLE IF NOT EXISTS ai_model_cache (
+    provider TEXT NOT NULL, id TEXT NOT NULL, name TEXT, type TEXT, context INTEGER,
+    price REAL, source TEXT, updated_at TEXT NOT NULL,
+    PRIMARY KEY (provider, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ai_model_cache_provider ON ai_model_cache(provider)`,
 ];
 
 /* Tight feedback scoring. One 'not helpful' removes a lesson at once (0.50 - 0.30 < 0.25). */

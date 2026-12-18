@@ -964,22 +964,39 @@ export async function handleV3(request, env, ctx, o) {
 
   /* ---------- Models + tool registry ---------- */
   if (path === '/api/v1/models' && method === 'GET') {
-    // Return real engine providers that have a key, plus their models.
+    // Universal model catalog: providers that have a key, plus built-in seed + cached discovered models + custom models.
     let providers = [];
     try {
       const rows = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all();
       providers = (rows.results || []).map((r) => r.provider).filter(Boolean);
     } catch {}
-    // If none in provider_keys, fall back to integration_keys for 'openrouter'/'openai' style? No, use provider_keys only.
-    const outProviders = [];
+    const hasKey = (p) => providers.includes(p);
+    // cached discovered models
+    let cached = [];
+    try { const r = await env.DB.prepare('SELECT provider, id, name, type, context, price, source FROM ai_model_cache').all(); cached = r.results || []; } catch {}
+    // custom models for this owner
+    let customs = [];
+    try { const r = await env.DB.prepare('SELECT id, name, provider, base_url, model_id, type FROM custom_ai_models WHERE owner = ?').bind(owner).all(); customs = r.results || []; } catch {}
+    const outProviders = (helpers.AI_PROVIDER_SLUGS || []).map((slug) => ({ slug, name: ((helpers.AI_PROVIDERS || {})[slug] && (helpers.AI_PROVIDERS || {})[slug].name) || slug, has_key: hasKey(slug), usable: hasKey(slug) }));
     const outModels = [];
-    for (const p of providers) {
-      outProviders.push({ slug: p, name: p });
-      // default model
-      outModels.push({ id: 'openai/gpt-4o-mini', label: p + ' default', provider: p, default: outModels.length === 0 });
+    // 1. seed models (always present)
+    for (const m of (helpers.AI_MODEL_SEED || [])) {
+      outModels.push({ id: m.id, label: m.name || m.id, provider: m.provider, type: m.type, context: m.context, price: m.price, source: m.source, usable: hasKey(m.provider), default: false });
     }
-    // Fetch OpenRouter model list if openrouter key exists
-    if (providers.includes('openrouter')) {
+    // 2. cached discovered models (override seed by id)
+    const seen = new Set(outModels.map((m) => m.provider + '::' + m.id));
+    for (const m of cached) {
+      const key = m.provider + '::' + m.id;
+      if (seen.has(key)) continue;
+      outModels.push({ id: m.id, label: m.name || m.id, provider: m.provider, type: m.type, context: m.context, price: m.price, source: m.source || 'live', usable: hasKey(m.provider), default: false });
+      seen.add(key);
+    }
+    // 3. custom models
+    for (const c of customs) {
+      outModels.push({ id: 'custom:' + c.id, label: c.name, provider: c.provider, base_url: c.base_url, model_id: c.model_id, type: c.type, source: 'custom', usable: true, default: false, custom_id: c.id });
+    }
+    // OpenRouter live fetch if key exists and cache empty for openrouter
+    if (hasKey('openrouter') && !cached.some((m) => m.provider === 'openrouter')) {
       try {
         const r = await env.DB.prepare("SELECT key_encrypted, base_url FROM provider_keys WHERE provider = 'openrouter' AND enabled = 1 LIMIT 1").first();
         if (r && r.key_encrypted) {
@@ -987,37 +1004,116 @@ export async function handleV3(request, env, ctx, o) {
           const base = (r.base_url || 'https://openrouter.ai/api/v1').replace(/\/$/, '');
           const res = await fetch(base + '/models', { headers: { 'Authorization': 'Bearer ' + key } });
           const data = await res.json().catch(() => ({}));
-          const raw = data.data || data.models || [];
-          // Ensure the engine default model is included
-          const list = raw.slice(0, 49);
-          if (!list.some((m) => m.id === 'openai/gpt-4o-mini')) {
-            const gm = raw.find((m) => m.id === 'openai/gpt-4o-mini');
-            if (gm) list.push(gm);
-          }
-          // replace default openrouter model entry with real list
-          const filtered = outModels.filter((m) => m.provider !== 'openrouter');
-          outModels.length = 0;
-          outModels.push(...filtered);
-          let first = true;
-          for (const m of list) {
-            outModels.push({ id: m.id, label: m.name || m.id, provider: 'openrouter', default: first });
-            first = false;
-          }
-          if (outModels.filter((m) => m.provider === 'openrouter').length === 0) {
-            outModels.push({ id: 'openai/gpt-4o-mini', label: 'openai/gpt-4o-mini', provider: 'openrouter', default: true });
+          const raw = (data.data || data.models || []).slice(0, 200);
+          for (const m of raw) {
+            const id = m.id;
+            const key2 = 'openrouter::' + id;
+            if (seen.has(key2)) continue;
+            outModels.push({ id, label: m.name || id, provider: 'openrouter', type: 'text', context: m.context_length || null, price: (m.pricing && m.pricing.prompt) || null, source: 'live', usable: true, default: false });
+            seen.add(key2);
           }
         }
       } catch {}
     }
-    if (outModels.length === 0) {
-      // no keys at all - still return empty, frontend handles
-    }
-    // Prefer a tool-capable default model
-    const preferred = outModels.find((m) => m.id === 'openai/gpt-4o-mini');
+    const preferred = outModels.find((m) => m.id === 'openai/gpt-4o-mini' && hasKey('openai')) || outModels.find((m) => m.usable);
     if (preferred) { outModels.forEach((m) => (m.default = false)); preferred.default = true; }
-    const defaultProvider = providers[0] || '';
-    const defaultModel = outModels.length ? (outModels.find((m) => m.default) || outModels[0]) : null;
+    const defaultProvider = providers[0] || (outModels.find((m) => m.usable) || {}).provider || '';
+    const defaultModel = outModels.length ? (outModels.find((m) => m.default) || outModels.find((m) => m.usable) || outModels[0]) : null;
     return json({ mode: 'engine', provider: defaultProvider, model: defaultModel ? defaultModel.id : '', providers: outProviders, models: outModels, task_types: [] });
+  }
+  /* ---------- Universal AI provider + model catalog ---------- */
+  if (path === '/api/v1/ai/providers' && method === 'GET') {
+    const rows = await (async () => { try { return (await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all()).results || []; } catch { return []; } })();
+    const keyed = new Set(rows.map((r) => r.provider));
+    const list = helpers.AI_PROVIDER_SLUGS.map((slug) => {
+      const m = (helpers.AI_PROVIDERS || {})[slug] || {};
+      return { slug, name: m.name || slug, base: m.base || '', auth: m.auth || 'bearer', has_key: keyed.has(slug), usable: keyed.has(slug), default_models: m.defaultModels || [] };
+    });
+    return json({ providers: list });
+  }
+  if (path === '/api/v1/ai/model-catalog' && method === 'GET') {
+    let keyed = new Set();
+    try { const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all(); keyed = new Set((r.results || []).map((x) => x.provider)); } catch {}
+    let cached = [];
+    try { const r = await env.DB.prepare('SELECT provider, id, name, type, context, price, source FROM ai_model_cache').all(); cached = r.results || []; } catch {}
+    let customs = [];
+    try { const r = await env.DB.prepare('SELECT id, name, provider, base_url, model_id, type FROM custom_ai_models WHERE owner = ?').bind(owner).all(); customs = r.results || []; } catch {}
+    const models = [];
+    const seen = new Set();
+    for (const m of (helpers.AI_MODEL_SEED || [])) {
+      const k = m.provider + '::' + m.id; if (seen.has(k)) continue; seen.add(k);
+      models.push({ id: m.id, name: m.name, provider: m.provider, type: m.type, context: m.context, price: m.price, source: m.source, usable: keyed.has(m.provider) });
+    }
+    for (const m of cached) {
+      const k = m.provider + '::' + m.id; if (seen.has(k)) continue; seen.add(k);
+      models.push({ id: m.id, name: m.name, provider: m.provider, type: m.type, context: m.context, price: m.price, source: m.source || 'live', usable: keyed.has(m.provider) });
+    }
+    for (const c of customs) {
+      models.push({ id: 'custom:' + c.id, name: c.name, provider: c.provider, type: c.type, context: null, price: null, source: 'custom', usable: true, base_url: c.base_url, model_id: c.model_id, custom_id: c.id });
+    }
+    return json({ providers: (helpers.AI_PROVIDER_SLUGS || []).length, models, total: models.length });
+  }
+  if (path === '/api/v1/ai/model-catalog/refresh' && method === 'POST') {
+    if (!(user && (user.sub === 'owner' || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || '').toLowerCase() === String(env.OWNER_EMAIL || '').toLowerCase()))) return fail('owner only', 403, 'FORBIDDEN');
+    // For each provider with a key, discover models and upsert into cache.
+    let providers = [];
+    try { const r = await env.DB.prepare("SELECT provider, key_encrypted, base_url FROM provider_keys WHERE enabled = 1").all(); providers = r.results || []; } catch {}
+    let total = 0;
+    for (const p of providers) {
+      let key = '';
+      try { key = atob(p.key_encrypted); } catch { key = p.key_encrypted; }
+      const discovered = await (helpers.discoverModels ? helpers.discoverModels(env, p.provider, key, p.base_url) : []);
+      for (const m of discovered) {
+        try {
+          await env.DB.prepare('INSERT INTO ai_model_cache (provider, id, name, type, context, price, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(provider, id) DO UPDATE SET name=excluded.name, type=excluded.type, context=excluded.context, price=excluded.price, source=excluded.source, updated_at=excluded.updated_at')
+            .bind(m.provider, m.id, m.name, m.type, m.context, m.price, m.source, new Date().toISOString()).run();
+          total++;
+        } catch {}
+      }
+    }
+    return json({ ok: true, discovered: total });
+  }
+  if (path === '/api/v1/ai/provider-key' && method === 'POST') {
+    if (!(user && (user.sub === 'owner' || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || '').toLowerCase() === String(env.OWNER_EMAIL || '').toLowerCase()))) return fail('owner only', 403, 'FORBIDDEN');
+    const provider = String(body.provider || '').trim().toLowerCase();
+    const key = String(body.key || body.secret || '').trim();
+    const base_url = String(body.base_url || '').trim();
+    if (!provider || !key) return fail('provider and key required');
+    const now = new Date().toISOString();
+    try {
+      await env.DB.prepare('INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(owner, provider) DO UPDATE SET key_encrypted=excluded.key_encrypted, base_url=excluded.base_url, enabled=1, updated_at=excluded.updated_at')
+        .bind('pk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), owner, provider, btoa(key), base_url, now, now).run();
+    } catch (e) {
+      // fallback: insert without conflict handling
+      try { await env.DB.prepare('INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)').bind('pk_' + Date.now(), owner, provider, btoa(key), base_url, now, now).run(); } catch {}
+    }
+    return json({ ok: true, provider });
+  }
+  if (path === '/api/v1/ai/models/custom' && method === 'POST') {
+    if (!(user && (user.sub === 'owner' || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || '').toLowerCase() === String(env.OWNER_EMAIL || '').toLowerCase()))) return fail('owner only', 403, 'FORBIDDEN');
+    const name = String(body.name || '').trim();
+    const provider = String(body.provider || 'custom').trim().toLowerCase();
+    const base_url = String(body.base_url || '').trim();
+    const model_id = String(body.model_id || body.id || '').trim();
+    const type = String(body.type || 'text').trim();
+    if (!name || !base_url || !model_id) return fail('name, base_url and model_id required');
+    const id = 'cm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    await env.DB.prepare('INSERT INTO custom_ai_models (id, owner, name, provider, base_url, model_id, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, owner, name, provider, base_url, model_id, type, new Date().toISOString()).run();
+    // save the key if provided
+    const key = String(body.key || '').trim();
+    if (key) {
+      const now = new Date().toISOString();
+      try { await env.DB.prepare('INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(owner, provider) DO UPDATE SET key_encrypted=excluded.key_encrypted, base_url=excluded.base_url, enabled=1, updated_at=excluded.updated_at').bind('pk_' + Date.now(), owner, provider, btoa(key), base_url, now, now).run(); } catch {}
+    }
+    return json({ ok: true, id });
+  }
+  const _cmDel = path.match(/^\/api\/v1\/ai\/models\/custom\/(.+)$/);
+  if (_cmDel && method === 'DELETE') {
+    if (!(user && (user.sub === 'owner' || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || '').toLowerCase() === String(env.OWNER_EMAIL || '').toLowerCase()))) return fail('owner only', 403, 'FORBIDDEN');
+    const id = decodeURIComponent(_cmDel[1]);
+    await env.DB.prepare('DELETE FROM custom_ai_models WHERE id = ? AND owner = ?').bind(id, owner).run();
+    return json({ ok: true });
   }
   if (path === '/api/v1/tools' && method === 'GET') {
     return json(toolRegistry(env));

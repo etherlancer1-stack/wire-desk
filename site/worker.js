@@ -4,8 +4,93 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// src/ai-providers.js
+var AI_PROVIDERS = {
+  openai: { name: "OpenAI", base: "https://api.openai.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo", "o1", "o1-mini", "o3-mini", "text-embedding-3-small", "text-embedding-3-large", "dall-e-3", "whisper-1", "tts-1"] },
+  anthropic: { name: "Anthropic", base: "https://api.anthropic.com/v1", auth: "header", authHeader: "x-api-key", modelsPath: "/models", defaultModels: ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"] },
+  gemini: { name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", auth: "query", modelsPath: "/models", defaultModels: ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-1.5-flash", "gemini-1.0-pro", "text-embedding-004"] },
+  xai: { name: "xAI (Grok)", base: "https://api.x.ai/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["grok-2", "grok-2-vision", "grok-beta"] },
+  mistral: { name: "Mistral", base: "https://api.mistral.ai/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["mistral-large-latest", "mistral-medium-latest", "mistral-small-latest", "codestral-latest", "pixtral-12b-2409", "mistral-embed"] },
+  deepseek: { name: "DeepSeek", base: "https://api.deepseek.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["deepseek-chat", "deepseek-reasoner", "deepseek-coder"] },
+  cohere: { name: "Cohere", base: "https://api.cohere.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["command-r-plus", "command-r", "command", "embed-english-v3.0", "embed-multilingual-v3.0"] },
+  groq: { name: "Groq", base: "https://api.groq.com/openai/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768", "gemma2-9b-it", "whisper-large-v3"] },
+  together: { name: "Together AI", base: "https://api.together.xyz/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["meta-llama/Llama-3.3-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "mistralai/Mixtral-8x7B-Instruct-v0.1", "Qwen/Qwen2.5-72B-Instruct-Turbo"] },
+  fireworks: { name: "Fireworks AI", base: "https://api.fireworks.ai/inference/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["accounts/fireworks/models/llama-v3p3-70b-instruct", "accounts/fireworks/models/mixtral-8x7b-instruct"] },
+  perplexity: { name: "Perplexity", base: "https://api.perplexity.ai", auth: "bearer", modelsPath: "/chat/completions", defaultModels: ["sonar", "sonar-pro", "sonar-reasoning", "sonar-reasoning-pro"] },
+  openrouter: { name: "OpenRouter", base: "https://openrouter.ai/api/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["openai/gpt-4o-mini", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001", "meta-llama/llama-3.3-70b-instruct", "deepseek/deepseek-chat"] },
+  cerebras: { name: "Cerebras", base: "https://api.cerebras.ai/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["llama3.1-8b", "llama3.1-70b"] },
+  sambanova: { name: "SambaNova", base: "https://api.sambanova.ai/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "Qwen2.5-72B-Instruct"] },
+  nvidia: { name: "NVIDIA NIM", base: "https://integrate.api.nvidia.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["meta/llama-3.3-70b-instruct", "nvidia/llama-3.1-nemotron-70b-instruct", "mistralai/mixtral-8x7b-instruct-v0.1"] },
+  huggingface: { name: "Hugging Face", base: "https://api-inference.huggingface.co/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  replicate: { name: "Replicate", base: "https://api.replicate.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  azure: { name: "Azure OpenAI", base: "", auth: "api-key", authHeader: "api-key", modelsPath: "/openai/models", defaultModels: ["gpt-4o", "gpt-4o-mini"] },
+  bedrock: { name: "AWS Bedrock", base: "", auth: "aws", modelsPath: "", defaultModels: ["anthropic.claude-3-5-sonnet-20241022-v2:0", "meta.llama3-3-70b-instruct-v1:0", "amazon.titan-text-express-v1"] },
+  vertex: { name: "Google Vertex AI", base: "", auth: "bearer", modelsPath: "", defaultModels: ["gemini-2.0-flash", "gemini-1.5-pro"] },
+  ollama: { name: "Ollama (local)", base: "http://localhost:11434/v1", auth: "none", modelsPath: "/models", defaultModels: ["llama3.3", "llama3.2", "mistral", "codellama", "phi4"] },
+  lmstudio: { name: "LM Studio (local)", base: "http://localhost:1234/v1", auth: "none", modelsPath: "/models", defaultModels: [] },
+  vllm: { name: "vLLM (self-hosted)", base: "", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  lepton: { name: "Lepton AI", base: "https://api.lepton.ai/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  octoai: { name: "OctoAI", base: "https://text.octoai.cloud/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  anyscale: { name: "Anyscale", base: "https://api.endpoints.anyscale.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  deepinfra: { name: "DeepInfra", base: "https://api.deepinfra.com/v1/openai", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  hyperbolic: { name: "Hyperbolic", base: "https://api.hyperbolic.xyz/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  novita: { name: "Novita AI", base: "https://api.novita.ai/v3/openai", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  siliconflow: { name: "SiliconFlow", base: "https://api.siliconflow.cn/v1", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  moonshot: { name: "Moonshot (Kimi)", base: "https://api.moonshot.cn/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["moonshot-v1-8k", "moonshot-v1-32k", "moonshot-v1-128k"] },
+  zhipu: { name: "Zhipu (GLM)", base: "https://open.bigmodel.cn/api/paas/v4", auth: "bearer", modelsPath: "/models", defaultModels: ["glm-4", "glm-4-flash", "glm-4-plus"] },
+  yi: { name: "01.AI (Yi)", base: "https://api.lingyiwanwu.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["yi-large", "yi-medium", "yi-spark"] },
+  baichuan: { name: "Baichuan", base: "https://api.baichuan-ai.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["Baichuan4", "Baichuan3-Turbo"] },
+  qwen: { name: "Alibaba Qwen (DashScope)", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["qwen-max", "qwen-plus", "qwen-turbo", "qwen-vl-max"] },
+  baidu: { name: "Baidu ERNIE", base: "https://qianfan.baidubce.com/v2", auth: "bearer", modelsPath: "/models", defaultModels: ["ernie-4.0-8k", "ernie-3.5-8k"] },
+  tencent: { name: "Tencent Hunyuan", base: "https://api.hunyuan.cloud.tencent.com/v1", auth: "bearer", modelsPath: "/models", defaultModels: ["hunyuan-pro", "hunyuan-standard"] },
+  bytedance: { name: "ByteDance (Doubao)", base: "https://ark.cn-beijing.volces.com/api/v3", auth: "bearer", modelsPath: "/models", defaultModels: [] },
+  stability: { name: "Stability AI", base: "https://api.stability.ai/v1", auth: "bearer", modelsPath: "/engines/list", defaultModels: ["stable-diffusion-xl-1024-v1-0", "stable-diffusion-v1-6"] },
+  elevenlabs: { name: "ElevenLabs", base: "https://api.elevenlabs.io/v1", auth: "header", authHeader: "xi-api-key", modelsPath: "/models", defaultModels: [] },
+  assemblyai: { name: "AssemblyAI", base: "https://api.assemblyai.com/v2", auth: "header", authHeader: "Authorization", modelsPath: "", defaultModels: ["best", "nano"] },
+  deepgram: { name: "Deepgram", base: "https://api.deepgram.com/v1", auth: "bearer", modelsPath: "", defaultModels: ["nova-2", "nova-3"] }
+};
+var AI_PROVIDER_SLUGS = Object.keys(AI_PROVIDERS);
+var AI_MODEL_SEED = [];
+for (const [slug, p] of Object.entries(AI_PROVIDERS)) {
+  for (const m of p.defaultModels || []) {
+    AI_MODEL_SEED.push({ provider: slug, id: m, name: m, type: guessType(m), context: null, price: null, source: "seed" });
+  }
+}
+function guessType(m) {
+  const s = String(m).toLowerCase();
+  if (s.includes("embed")) return "embedding";
+  if (s.includes("whisper") || s.includes("tts") || s.includes("audio") || s.includes("voice")) return "audio";
+  if (s.includes("dall") || s.includes("image") || s.includes("diffusion") || s.includes("flux") || s.includes("midjourney") || s.includes("sdxl")) return "image";
+  if (s.includes("video")) return "video";
+  return "text";
+}
+async function discoverModels(env, provider, key, base) {
+  const meta = AI_PROVIDERS[provider];
+  const b = (base || meta && meta.base || "").replace(/\/$/, "");
+  if (!b || !meta || !meta.modelsPath) return [];
+  const url = b + meta.modelsPath;
+  const headers = {};
+  if (meta.auth === "bearer") headers["Authorization"] = "Bearer " + key;
+  else if (meta.auth === "header") headers[meta.authHeader || "X-API-Key"] = key;
+  else if (meta.auth === "query") {
+  }
+  let fullUrl = url;
+  if (meta.auth === "query") {
+    const sep = fullUrl.includes("?") ? "&" : "?";
+    fullUrl = fullUrl + sep + "key=" + encodeURIComponent(key);
+  }
+  try {
+    const res = await fetch(fullUrl, { headers, signal: AbortSignal.timeout(15e3) });
+    const data = await res.json().catch(() => ({}));
+    const raw = data.data || data.models || data.engines || [];
+    return raw.map((m) => ({ provider, id: m.id || m.name || m.engine || String(m), name: m.name || m.id || m.engine || String(m), type: guessType(m.id || m.name || ""), context: m.context_length || m.max_context_length || null, price: m.pricing && m.pricing.prompt || null, source: "live" }));
+  } catch {
+    return [];
+  }
+}
+
 // src/engine.js
-var PROVIDERS = {
+var PROVIDERS = Object.assign({
   openai: { base: "https://api.openai.com/v1", auth: "bearer" },
   openrouter: { base: "https://openrouter.ai/api/v1", auth: "bearer" },
   gemini: { base: "https://generativelanguage.googleapis.com/v1beta", auth: "query" },
@@ -13,7 +98,7 @@ var PROVIDERS = {
   groq: { base: "https://api.groq.com/openai/v1", auth: "bearer" },
   together: { base: "https://api.together.xyz/v1", auth: "bearer" },
   fireworks: { base: "https://api.fireworks.ai/inference/v1", auth: "bearer" }
-};
+}, Object.fromEntries(Object.entries(AI_PROVIDERS).map(([k, v]) => [k, { base: v.base || "", auth: v.auth || "bearer" }])));
 var FAKE_PROVIDERS = /* @__PURE__ */ new Set(["", "built-in", "wire-builtin", "auto", "none", "default", null, void 0]);
 var FAKE_MODELS = /* @__PURE__ */ new Set(["", "wire-builtin", "built-in", "auto", "none", "default", null, void 0]);
 var HUMAN_SYSTEM = `You are a helpful, knowledgeable person talking with the user. Speak in short, natural sentences. Match the user's tone and language. Never say "as an AI language model", "I am an AI", or any robotic disclaimer. Do not spam bullet lists or bold text unless they help readability. Answer the actual question directly and completely; never cut off mid-sentence. Use markdown (bold, lists, code blocks) only when it aids clarity. When the user asks a factual or research question, use the provided sources and put clickable source links at the bottom under a 'Sources' heading. When you use web_search or web_fetch, list the URLs you relied on under 'Sources'. Never invent URLs. Ask one clarifying question only when truly needed. If the user writes in Bangla or Banglish, reply in the same language and style.`;
@@ -68,7 +153,18 @@ async function chat(env, ctx, opts) {
     }
   } catch {
   }
-  let chosenProvider = FAKE_PROVIDERS.has(provider) ? null : provider;
+  let customModelRow = null;
+  if (model && String(model).startsWith("custom:")) {
+    try {
+      const cid = String(model).slice("custom:".length);
+      const r = await env.DB.prepare("SELECT * FROM custom_ai_models WHERE id = ?").bind(cid).first();
+      if (r) {
+        customModelRow = r;
+      }
+    } catch {
+    }
+  }
+  let chosenProvider = customModelRow ? customModelRow.provider : FAKE_PROVIDERS.has(provider) ? null : provider;
   let resolved = chosenProvider ? await resolveKey(env, owner, userId, feature, chosenProvider) : null;
   if (!resolved) {
     try {
@@ -97,9 +193,10 @@ async function chat(env, ctx, opts) {
     }
   }
   if (!resolved) return noKeyError(provider || "any");
-  const base = resolved.base || PROVIDERS[chosenProvider] && PROVIDERS[chosenProvider].base || opts && opts.baseUrl || "https://openrouter.ai/api/v1";
+  const base = customModelRow && customModelRow.base_url || resolved && resolved.base || PROVIDERS[chosenProvider] && PROVIDERS[chosenProvider].base || opts && opts.baseUrl || "https://openrouter.ai/api/v1";
   const url = base.replace(/\/$/, "") + "/chat/completions";
   let chosenModel = FAKE_MODELS.has(model) ? null : model;
+  if (customModelRow) chosenModel = customModelRow.model_id;
   if (!chosenModel) {
     try {
       const r = await env.DB.prepare("SELECT value FROM global_settings WHERE key = ?").bind("default_model_" + feature).first();
@@ -549,7 +646,18 @@ var CONNECTORS = {
   } },
   hubspot2: { name: "HubSpot (v3)", auth: "bearer", base: "https://api.hubapi.com", test: "/crm/v3/objects/contacts", actions: {
     contacts: { method: "GET", path: "/crm/v3/objects/contacts?limit=10", desc: "List contacts" }
-  } }
+  } },
+  xai: { name: "xAI (Grok)", auth: "bearer", base: "https://api.x.ai/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  deepseek: { name: "DeepSeek", auth: "bearer", base: "https://api.deepseek.com/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  perplexity: { name: "Perplexity", auth: "bearer", base: "https://api.perplexity.ai", test: "/chat/completions", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  cerebras: { name: "Cerebras", auth: "bearer", base: "https://api.cerebras.ai/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  sambanova: { name: "SambaNova", auth: "bearer", base: "https://api.sambanova.ai/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  nvidia: { name: "NVIDIA NIM", auth: "bearer", base: "https://integrate.api.nvidia.com/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  moonshot: { name: "Moonshot (Kimi)", auth: "bearer", base: "https://api.moonshot.cn/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  zhipu: { name: "Zhipu (GLM)", auth: "bearer", base: "https://open.bigmodel.cn/api/paas/v4", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  qwen: { name: "Alibaba Qwen", auth: "bearer", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  baichuan: { name: "Baichuan", auth: "bearer", base: "https://api.baichuan-ai.com/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } },
+  ollama: { name: "Ollama (local)", auth: "none", base: "http://localhost:11434/v1", test: "/models", actions: { models: { method: "GET", path: "/models", desc: "List models" } } }
 };
 async function resolveIntegrationKey(env, owner, userId, slug) {
   try {
@@ -2200,7 +2308,19 @@ var AI_SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS lesson_feedback (
     lesson_id TEXT NOT NULL, owner TEXT NOT NULL, value TEXT NOT NULL,
     updated_at TEXT NOT NULL, PRIMARY KEY (lesson_id, owner)
-  )`
+  )`,
+  `CREATE TABLE IF NOT EXISTS custom_ai_models (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL,
+    provider TEXT NOT NULL, base_url TEXT NOT NULL, model_id TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'text', created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_custom_ai_models_owner ON custom_ai_models(owner)`,
+  `CREATE TABLE IF NOT EXISTS ai_model_cache (
+    provider TEXT NOT NULL, id TEXT NOT NULL, name TEXT, type TEXT, context INTEGER,
+    price REAL, source TEXT, updated_at TEXT NOT NULL,
+    PRIMARY KEY (provider, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ai_model_cache_provider ON ai_model_cache(provider)`
 ];
 var FEEDBACK_SCORING = { helpful: 0.06, notHelpful: -0.3, minActive: 0.25, mergeBoost: 0.02, maxScore: 0.95 };
 var CHAT_LIMITS = { defaultDaily: 100, maxMessageChars: 12e3, maxAttachments: 5 };
@@ -4736,13 +4856,35 @@ async function handleV3(request, env, ctx, o) {
       providers = (rows.results || []).map((r) => r.provider).filter(Boolean);
     } catch {
     }
-    const outProviders = [];
-    const outModels = [];
-    for (const p of providers) {
-      outProviders.push({ slug: p, name: p });
-      outModels.push({ id: "openai/gpt-4o-mini", label: p + " default", provider: p, default: outModels.length === 0 });
+    const hasKey = (p) => providers.includes(p);
+    let cached = [];
+    try {
+      const r = await env.DB.prepare("SELECT provider, id, name, type, context, price, source FROM ai_model_cache").all();
+      cached = r.results || [];
+    } catch {
     }
-    if (providers.includes("openrouter")) {
+    let customs = [];
+    try {
+      const r = await env.DB.prepare("SELECT id, name, provider, base_url, model_id, type FROM custom_ai_models WHERE owner = ?").bind(owner).all();
+      customs = r.results || [];
+    } catch {
+    }
+    const outProviders = (helpers.AI_PROVIDER_SLUGS || []).map((slug) => ({ slug, name: (helpers.AI_PROVIDERS || {})[slug] && (helpers.AI_PROVIDERS || {})[slug].name || slug, has_key: hasKey(slug), usable: hasKey(slug) }));
+    const outModels = [];
+    for (const m2 of helpers.AI_MODEL_SEED || []) {
+      outModels.push({ id: m2.id, label: m2.name || m2.id, provider: m2.provider, type: m2.type, context: m2.context, price: m2.price, source: m2.source, usable: hasKey(m2.provider), default: false });
+    }
+    const seen = new Set(outModels.map((m2) => m2.provider + "::" + m2.id));
+    for (const m2 of cached) {
+      const key = m2.provider + "::" + m2.id;
+      if (seen.has(key)) continue;
+      outModels.push({ id: m2.id, label: m2.name || m2.id, provider: m2.provider, type: m2.type, context: m2.context, price: m2.price, source: m2.source || "live", usable: hasKey(m2.provider), default: false });
+      seen.add(key);
+    }
+    for (const c of customs) {
+      outModels.push({ id: "custom:" + c.id, label: c.name, provider: c.provider, base_url: c.base_url, model_id: c.model_id, type: c.type, source: "custom", usable: true, default: false, custom_id: c.id });
+    }
+    if (hasKey("openrouter") && !cached.some((m2) => m2.provider === "openrouter")) {
       try {
         const r = await env.DB.prepare("SELECT key_encrypted, base_url FROM provider_keys WHERE provider = 'openrouter' AND enabled = 1 LIMIT 1").first();
         if (r && r.key_encrypted) {
@@ -4750,37 +4892,150 @@ async function handleV3(request, env, ctx, o) {
           const base = (r.base_url || "https://openrouter.ai/api/v1").replace(/\/$/, "");
           const res = await fetch(base + "/models", { headers: { "Authorization": "Bearer " + key } });
           const data = await res.json().catch(() => ({}));
-          const raw = data.data || data.models || [];
-          const list2 = raw.slice(0, 49);
-          if (!list2.some((m2) => m2.id === "openai/gpt-4o-mini")) {
-            const gm = raw.find((m2) => m2.id === "openai/gpt-4o-mini");
-            if (gm) list2.push(gm);
-          }
-          const filtered = outModels.filter((m2) => m2.provider !== "openrouter");
-          outModels.length = 0;
-          outModels.push(...filtered);
-          let first = true;
-          for (const m2 of list2) {
-            outModels.push({ id: m2.id, label: m2.name || m2.id, provider: "openrouter", default: first });
-            first = false;
-          }
-          if (outModels.filter((m2) => m2.provider === "openrouter").length === 0) {
-            outModels.push({ id: "openai/gpt-4o-mini", label: "openai/gpt-4o-mini", provider: "openrouter", default: true });
+          const raw = (data.data || data.models || []).slice(0, 200);
+          for (const m2 of raw) {
+            const id2 = m2.id;
+            const key2 = "openrouter::" + id2;
+            if (seen.has(key2)) continue;
+            outModels.push({ id: id2, label: m2.name || id2, provider: "openrouter", type: "text", context: m2.context_length || null, price: m2.pricing && m2.pricing.prompt || null, source: "live", usable: true, default: false });
+            seen.add(key2);
           }
         }
       } catch {
       }
     }
-    if (outModels.length === 0) {
-    }
-    const preferred = outModels.find((m2) => m2.id === "openai/gpt-4o-mini");
+    const preferred = outModels.find((m2) => m2.id === "openai/gpt-4o-mini" && hasKey("openai")) || outModels.find((m2) => m2.usable);
     if (preferred) {
       outModels.forEach((m2) => m2.default = false);
       preferred.default = true;
     }
-    const defaultProvider = providers[0] || "";
-    const defaultModel = outModels.length ? outModels.find((m2) => m2.default) || outModels[0] : null;
+    const defaultProvider = providers[0] || (outModels.find((m2) => m2.usable) || {}).provider || "";
+    const defaultModel = outModels.length ? outModels.find((m2) => m2.default) || outModels.find((m2) => m2.usable) || outModels[0] : null;
     return json2({ mode: "engine", provider: defaultProvider, model: defaultModel ? defaultModel.id : "", providers: outProviders, models: outModels, task_types: [] });
+  }
+  if (path === "/api/v1/ai/providers" && method === "GET") {
+    const rows = await (async () => {
+      try {
+        return (await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all()).results || [];
+      } catch {
+        return [];
+      }
+    })();
+    const keyed = new Set(rows.map((r) => r.provider));
+    const list2 = helpers.AI_PROVIDER_SLUGS.map((slug) => {
+      const m2 = (helpers.AI_PROVIDERS || {})[slug] || {};
+      return { slug, name: m2.name || slug, base: m2.base || "", auth: m2.auth || "bearer", has_key: keyed.has(slug), usable: keyed.has(slug), default_models: m2.defaultModels || [] };
+    });
+    return json2({ providers: list2 });
+  }
+  if (path === "/api/v1/ai/model-catalog" && method === "GET") {
+    let keyed = /* @__PURE__ */ new Set();
+    try {
+      const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all();
+      keyed = new Set((r.results || []).map((x) => x.provider));
+    } catch {
+    }
+    let cached = [];
+    try {
+      const r = await env.DB.prepare("SELECT provider, id, name, type, context, price, source FROM ai_model_cache").all();
+      cached = r.results || [];
+    } catch {
+    }
+    let customs = [];
+    try {
+      const r = await env.DB.prepare("SELECT id, name, provider, base_url, model_id, type FROM custom_ai_models WHERE owner = ?").bind(owner).all();
+      customs = r.results || [];
+    } catch {
+    }
+    const models2 = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const m2 of helpers.AI_MODEL_SEED || []) {
+      const k = m2.provider + "::" + m2.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      models2.push({ id: m2.id, name: m2.name, provider: m2.provider, type: m2.type, context: m2.context, price: m2.price, source: m2.source, usable: keyed.has(m2.provider) });
+    }
+    for (const m2 of cached) {
+      const k = m2.provider + "::" + m2.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      models2.push({ id: m2.id, name: m2.name, provider: m2.provider, type: m2.type, context: m2.context, price: m2.price, source: m2.source || "live", usable: keyed.has(m2.provider) });
+    }
+    for (const c of customs) {
+      models2.push({ id: "custom:" + c.id, name: c.name, provider: c.provider, type: c.type, context: null, price: null, source: "custom", usable: true, base_url: c.base_url, model_id: c.model_id, custom_id: c.id });
+    }
+    return json2({ providers: (helpers.AI_PROVIDER_SLUGS || []).length, models: models2, total: models2.length });
+  }
+  if (path === "/api/v1/ai/model-catalog/refresh" && method === "POST") {
+    if (!(user && (user.sub === "owner" || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || "").toLowerCase() === String(env.OWNER_EMAIL || "").toLowerCase()))) return fail("owner only", 403, "FORBIDDEN");
+    let providers = [];
+    try {
+      const r = await env.DB.prepare("SELECT provider, key_encrypted, base_url FROM provider_keys WHERE enabled = 1").all();
+      providers = r.results || [];
+    } catch {
+    }
+    let total = 0;
+    for (const p of providers) {
+      let key = "";
+      try {
+        key = atob(p.key_encrypted);
+      } catch {
+        key = p.key_encrypted;
+      }
+      const discovered = await (helpers.discoverModels ? helpers.discoverModels(env, p.provider, key, p.base_url) : []);
+      for (const m2 of discovered) {
+        try {
+          await env.DB.prepare("INSERT INTO ai_model_cache (provider, id, name, type, context, price, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(provider, id) DO UPDATE SET name=excluded.name, type=excluded.type, context=excluded.context, price=excluded.price, source=excluded.source, updated_at=excluded.updated_at").bind(m2.provider, m2.id, m2.name, m2.type, m2.context, m2.price, m2.source, (/* @__PURE__ */ new Date()).toISOString()).run();
+          total++;
+        } catch {
+        }
+      }
+    }
+    return json2({ ok: true, discovered: total });
+  }
+  if (path === "/api/v1/ai/provider-key" && method === "POST") {
+    if (!(user && (user.sub === "owner" || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || "").toLowerCase() === String(env.OWNER_EMAIL || "").toLowerCase()))) return fail("owner only", 403, "FORBIDDEN");
+    const provider = String(body.provider || "").trim().toLowerCase();
+    const key = String(body.key || body.secret || "").trim();
+    const base_url = String(body.base_url || "").trim();
+    if (!provider || !key) return fail("provider and key required");
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    try {
+      await env.DB.prepare("INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(owner, provider) DO UPDATE SET key_encrypted=excluded.key_encrypted, base_url=excluded.base_url, enabled=1, updated_at=excluded.updated_at").bind("pk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), owner, provider, btoa(key), base_url, now, now).run();
+    } catch (e) {
+      try {
+        await env.DB.prepare("INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)").bind("pk_" + Date.now(), owner, provider, btoa(key), base_url, now, now).run();
+      } catch {
+      }
+    }
+    return json2({ ok: true, provider });
+  }
+  if (path === "/api/v1/ai/models/custom" && method === "POST") {
+    if (!(user && (user.sub === "owner" || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || "").toLowerCase() === String(env.OWNER_EMAIL || "").toLowerCase()))) return fail("owner only", 403, "FORBIDDEN");
+    const name = String(body.name || "").trim();
+    const provider = String(body.provider || "custom").trim().toLowerCase();
+    const base_url = String(body.base_url || "").trim();
+    const model_id = String(body.model_id || body.id || "").trim();
+    const type = String(body.type || "text").trim();
+    if (!name || !base_url || !model_id) return fail("name, base_url and model_id required");
+    const id2 = "cm_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    await env.DB.prepare("INSERT INTO custom_ai_models (id, owner, name, provider, base_url, model_id, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id2, owner, name, provider, base_url, model_id, type, (/* @__PURE__ */ new Date()).toISOString()).run();
+    const key = String(body.key || "").trim();
+    if (key) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      try {
+        await env.DB.prepare("INSERT INTO provider_keys (id, owner, provider, key_encrypted, base_url, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(owner, provider) DO UPDATE SET key_encrypted=excluded.key_encrypted, base_url=excluded.base_url, enabled=1, updated_at=excluded.updated_at").bind("pk_" + Date.now(), owner, provider, btoa(key), base_url, now, now).run();
+      } catch {
+      }
+    }
+    return json2({ ok: true, id: id2 });
+  }
+  const _cmDel = path.match(/^\/api\/v1\/ai\/models\/custom\/(.+)$/);
+  if (_cmDel && method === "DELETE") {
+    if (!(user && (user.sub === "owner" || user.sub === env.WD_LOCAL_TEST_USER || String(user.email || "").toLowerCase() === String(env.OWNER_EMAIL || "").toLowerCase()))) return fail("owner only", 403, "FORBIDDEN");
+    const id2 = decodeURIComponent(_cmDel[1]);
+    await env.DB.prepare("DELETE FROM custom_ai_models WHERE id = ? AND owner = ?").bind(id2, owner).run();
+    return json2({ ok: true });
   }
   if (path === "/api/v1/tools" && method === "GET") {
     return json2(toolRegistry(env));
@@ -8615,6 +8870,10 @@ var AI_HELPERS = {
   runHermes,
   runAgent,
   engineChat: chat,
+  AI_PROVIDERS,
+  AI_MODEL_SEED,
+  AI_PROVIDER_SLUGS,
+  discoverModels,
   reviewCode,
   scanFindings,
   logActivity,
@@ -9307,6 +9566,7 @@ data: ${JSON.stringify(data)}
   }
   if (path === "/api/v1/artex/tasks") {
     if (method === "POST") {
+      if (!(user && (user.sub === "owner" || (user.email || "").toLowerCase() === "etherlancer1@gmail.com"))) return fail2("owner only", 403, "FORBIDDEN");
       const name = text2(body.name, 160);
       if (!name) return fail2("name is required");
       const id2 = uid2("task");
@@ -9322,6 +9582,7 @@ data: ${JSON.stringify(data)}
     return json3({ runs: res.results || [] });
   }
   if (path === "/api/v1/kali/run" && method === "POST") {
+    if (!(user && (user.sub === "owner" || (user.email || "").toLowerCase() === "etherlancer1@gmail.com"))) return fail2("owner only", 403, "FORBIDDEN");
     const tool = text2(body.tool, 40);
     const target = text2(body.target, 200);
     const flags = text2(body.flags, 200);
@@ -10545,6 +10806,7 @@ No real packets were sent by this hosted console.`;
     }
     tools.push({ type: "function", function: { name: "web_search", description: "Search the web for current information. Returns titles and URLs. Use for recent facts.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } });
     tools.push({ type: "function", function: { name: "web_fetch", description: "Fetch a web page and return its text content.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
+    tools.push({ type: "function", function: { name: "web_extract", description: "Extract text, links, images and video URLs from a web page. Use for gathering facts, image links and video links/pages.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_open", description: "Open a URL in a real browser and return title, text and links.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_click", description: "Click an element on a page by CSS selector or visible text.", parameters: { type: "object", properties: { url: { type: "string" }, selector: { type: "string" }, text: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_type", description: "Type text into an input field on a page.", parameters: { type: "object", properties: { url: { type: "string" }, selector: { type: "string" }, text: { type: "string" } }, required: ["url", "selector", "text"] } } });
@@ -10603,7 +10865,7 @@ No real packets were sent by this hosted console.`;
         msgs.push({ role: "user", content: "Tool result for " + fnName + ": " + resultText2 });
         continue;
       }
-      if (fnName === "web_search" || fnName === "web_fetch" || fnName.startsWith("browser_")) {
+      if (fnName === "web_search" || fnName === "web_fetch" || fnName === "web_extract" || fnName.startsWith("browser_")) {
         let args = {};
         try {
           args = JSON.parse(tc.function.arguments || "{}");
@@ -10626,6 +10888,29 @@ No real packets were sent by this hosted console.`;
             const r = await fetch(args.url, { headers: { "User-Agent": "WireDesk/3.0" } });
             const html = await r.text();
             resultText2 = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+          } else if (fnName === "web_extract") {
+            const r = await fetch(args.url, { headers: { "User-Agent": "WireDesk/3.0" } });
+            const html = await r.text();
+            const text3 = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 3e3);
+            const links = [];
+            const linkRe = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+            let m4;
+            while ((m4 = linkRe.exec(html)) && links.length < 20) {
+              const t = m4[2].replace(/<[^>]+>/g, "").trim().slice(0, 120);
+              if (m4[1]) links.push({ title: t || m4[1], url: m4[1] });
+            }
+            const images = [];
+            const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+            while ((m4 = imgRe.exec(html)) && images.length < 20) {
+              images.push(m4[1]);
+            }
+            const videos = [];
+            const vidRe = /<(?:video|iframe)[^>]+src=["']([^"']+)["']/gi;
+            while ((m4 = vidRe.exec(html)) && videos.length < 20) {
+              videos.push(m4[1]);
+            }
+            const ytTitle = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+            resultText2 = JSON.stringify({ url: args.url, title: ytTitle.trim().slice(0, 200), text: text3, links, images, videos });
           } else if (fnName.startsWith("browser_")) {
             let br = null;
             try {
@@ -10752,6 +11037,7 @@ No real packets were sent by this hosted console.`;
     }
     tools.push({ type: "function", function: { name: "web_search", description: "Search the web for current information. Returns titles and URLs. Use for recent facts.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } });
     tools.push({ type: "function", function: { name: "web_fetch", description: "Fetch a web page and return its text content.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
+    tools.push({ type: "function", function: { name: "web_extract", description: "Extract text, links, images and video URLs from a web page. Use for gathering facts, image links and video links/pages.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_open", description: "Open a URL in a real browser and return title, text and links.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_click", description: "Click an element on a page by CSS selector or visible text.", parameters: { type: "object", properties: { url: { type: "string" }, selector: { type: "string" }, text: { type: "string" } }, required: ["url"] } } });
     tools.push({ type: "function", function: { name: "browser_type", description: "Type text into an input field on a page.", parameters: { type: "object", properties: { url: { type: "string" }, selector: { type: "string" }, text: { type: "string" } }, required: ["url", "selector", "text"] } } });
@@ -10826,7 +11112,7 @@ No real packets were sent by this hosted console.`;
               msgs.push({ role: "user", content: "Tool result for " + fnName + ": " + resultText2 });
               continue;
             }
-            if (fnName === "web_search" || fnName === "web_fetch" || fnName.startsWith("browser_")) {
+            if (fnName === "web_search" || fnName === "web_fetch" || fnName === "web_extract" || fnName.startsWith("browser_")) {
               let args = {};
               try {
                 args = JSON.parse(tc.function.arguments || "{}");
@@ -10849,6 +11135,29 @@ No real packets were sent by this hosted console.`;
                   const r = await fetch(args.url, { headers: { "User-Agent": "WireDesk/3.0" } });
                   const html = await r.text();
                   resultText2 = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4e3);
+                } else if (fnName === "web_extract") {
+                  const r = await fetch(args.url, { headers: { "User-Agent": "WireDesk/3.0" } });
+                  const html = await r.text();
+                  const text3 = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 3e3);
+                  const links = [];
+                  const linkRe = /<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+                  let m4;
+                  while ((m4 = linkRe.exec(html)) && links.length < 20) {
+                    const t = m4[2].replace(/<[^>]+>/g, "").trim().slice(0, 120);
+                    if (m4[1]) links.push({ title: t || m4[1], url: m4[1] });
+                  }
+                  const images = [];
+                  const imgRe = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+                  while ((m4 = imgRe.exec(html)) && images.length < 20) {
+                    images.push(m4[1]);
+                  }
+                  const videos = [];
+                  const vidRe = /<(?:video|iframe)[^>]+src=["']([^"']+)["']/gi;
+                  while ((m4 = vidRe.exec(html)) && videos.length < 20) {
+                    videos.push(m4[1]);
+                  }
+                  const ytTitle = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
+                  resultText2 = JSON.stringify({ url: args.url, title: ytTitle.trim().slice(0, 200), text: text3, links, images, videos });
                 } else if (fnName.startsWith("browser_")) {
                   let br = null;
                   try {
@@ -10934,6 +11243,17 @@ No real packets were sent by this hosted console.`;
     const r = await integrationAction(env, owner, user && user.sub || owner, slug, action, params);
     if (!r.ok) return fail2(r.error || "action failed", 400, "INTEGRATION_ERROR");
     return json3({ ok: true, result: r });
+  }
+  if (path === "/api/v1/ai/global-key-status" && method === "GET") {
+    let keyed = /* @__PURE__ */ new Set();
+    try {
+      const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all();
+      keyed = new Set((r.results || []).map((x) => x.provider));
+    } catch {
+    }
+    const features = ["chat", "assistant", "agents", "tasks", "research", "browser", "tools", "personality"];
+    const usable = keyed.size > 0;
+    return json3({ ok: true, has_global_key: usable, providers: [...keyed], features: features.map((f) => ({ feature: f, wired: true, usable })) });
   }
   const v3 = await handleV3(request, env, ctx, { path, method, url, owner, actor, body, user, helpers: AI_HELPERS });
   if (v3) return v3;
