@@ -4266,6 +4266,26 @@ var V3_SCHEMA_SQL = [
     owner TEXT NOT NULL, metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
     PRIMARY KEY (owner, metric)
   )`,
+  `CREATE TABLE IF NOT EXISTS plan_config (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, price_monthly_bdt REAL NOT NULL DEFAULT 0, price_yearly_bdt REAL NOT NULL DEFAULT 0,
+    price_monthly_usd REAL NOT NULL DEFAULT 0, price_yearly_usd REAL NOT NULL DEFAULT 0,
+    limits_json TEXT NOT NULL DEFAULT '{}', active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, plan TEXT NOT NULL, provider TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'BDT', status TEXT NOT NULL DEFAULT 'pending', provider_ref TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS refunds (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, invoice_id TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
+    rule TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'requested', reason TEXT NOT NULL DEFAULT '',
+    requested_at TEXT NOT NULL, decided_at TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS treasury_entries (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, source TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
+    ref_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS subscription_plans (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, price_monthly REAL NOT NULL DEFAULT 0,
     price_yearly REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
@@ -4895,7 +4915,7 @@ async function getPlanType(env, owner) {
   if (String(owner || "").toLowerCase() === ownerEmail || owner === "owner") return "owner";
   try {
     const sub = await env.DB.prepare("SELECT * FROM subscriptions WHERE owner = ? ORDER BY created_at DESC LIMIT 1").bind(owner).first();
-    if (sub && sub.plan && sub.plan !== "free" && (sub.status || "active") === "active") return "paid";
+    if (sub && sub.plan && sub.plan !== "free" && (sub.status || "active") === "active" && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())) return "paid";
   } catch {
   }
   return "free";
@@ -4913,14 +4933,25 @@ async function checkMessageLimit(env, owner, request) {
     const row2 = await env.DB.prepare("SELECT count FROM guest_usage WHERE ip_hash = ?").bind(ipHash).first();
     count = row2 ? row2.count : 0;
     if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: limit + " free messages used. Create an account to keep going.", code: "GUEST_LIMIT" };
-    await env.DB.prepare("INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?").bind(ipHash, 1, (/* @__PURE__ */ new Date()).toISOString(), (/* @__PURE__ */ new Date()).toISOString()).run();
-    return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+    return { ok: true, planType, limit, remaining: Math.max(0, limit - count) };
   }
   const row = await env.DB.prepare("SELECT count FROM usage_counters WHERE owner = ? AND metric = ?").bind(owner, "messages").first();
   count = row ? row.count : 0;
   if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: "Plan limit reached: " + limit + " messages. Upgrade your plan.", code: "PLAN_LIMIT_REACHED" };
-  await env.DB.prepare("INSERT INTO usage_counters (owner, metric, count, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, metric) DO UPDATE SET count = count + 1, updated_at = ?").bind(owner, "messages", 1, (/* @__PURE__ */ new Date()).toISOString(), (/* @__PURE__ */ new Date()).toISOString()).run();
-  return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+  return { ok: true, planType, limit, remaining: Math.max(0, limit - count) };
+}
+async function incrementMessageUsage(env, owner, request) {
+  try {
+    if (String(owner).startsWith("guest")) {
+      const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "local";
+      if (ip === "local" || !ip) return;
+      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || "guest"));
+      await env.DB.prepare("INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?").bind(ipHash, 1, (/* @__PURE__ */ new Date()).toISOString(), (/* @__PURE__ */ new Date()).toISOString()).run();
+    } else {
+      await env.DB.prepare("INSERT INTO usage_counters (owner, metric, count, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, metric) DO UPDATE SET count = count + 1, updated_at = ?").bind(owner, "messages", 1, (/* @__PURE__ */ new Date()).toISOString(), (/* @__PURE__ */ new Date()).toISOString()).run();
+    }
+  } catch {
+  }
 }
 var OTHER_OWNER_TABLES = ["ai_messages", "ai_conversations", "ai_memories", "agent_runs", "lessons", "learning_runs", "ticket_replies", "tickets", "scans", "reviews", "media_jobs", "kali_runs", "artex_tasks", "activity", "workspaces", "notifications", "agents", "project_files", "projects", "user_prefs"];
 async function sha256Hex(input) {
@@ -6034,6 +6065,7 @@ ${text(body.description, 300) || "Cloud project in Wire Desk."}
       }
     } catch {
     }
+    await incrementMessageUsage(env, owner, request);
     return json2({ pipeline: { id: id2, goal, status: finalStatus, steps, results, created_at: now } });
   }
   m = path.match(/^\/api\/v1\/pipelines\/([^/]+)$/);
@@ -8417,11 +8449,59 @@ async function ensureSchema(env) {
   } catch {
   }
   try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN cancel_at_period_end INTEGER NOT NULL DEFAULT 0").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("UPDATE subscriptions SET plan = plan_id WHERE (plan IS NULL OR plan = '' OR plan = 'free') AND plan_id IS NOT NULL AND plan_id != ''").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN status TEXT NOT NULL DEFAULT 'active'").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN started_at TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN created_at TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE subscriptions ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''").run();
+  } catch {
+  }
+  try {
     await env.DB.prepare("DELETE FROM provider_keys WHERE key_encrypted = ?").bind(btoa("sk-test-fake-key-123")).run();
   } catch {
   }
   try {
     await env.DB.prepare("DELETE FROM integration_keys WHERE secret = ?").bind("sk-test-fake-key-123").run();
+  } catch {
+  }
+  try {
+    const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM plan_config").first();
+    if (!c || c.n === 0) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const plans = [
+        ["guest", "Guest", 0, 0, 0, 0, { messages: 20, projects: 4 }, 1, 0],
+        ["free", "Free", 0, 0, 0, 0, { messages: 150, projects: 15 }, 1, 1],
+        ["pro", "Pro", 999, 9999, 15, 150, { messages: 1e3, projects: 100 }, 1, 2],
+        ["business", "Business", 2999, 29999, 45, 450, { messages: 1e4, projects: 1e3 }, 1, 3]
+      ];
+      for (const [id2, name, pm, py, pusd, pusdy, limits, active, sort] of plans) {
+        await env.DB.prepare("INSERT INTO plan_config (id,name,price_monthly_bdt,price_yearly_bdt,price_monthly_usd,price_yearly_usd,limits_json,active,sort_order,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id2, name, pm, py, pusd, pusdy, JSON.stringify(limits), active, sort, now).run();
+      }
+    }
   } catch {
   }
   schemaReady = true;
@@ -9287,7 +9367,8 @@ var PUBLIC_API = /* @__PURE__ */ new Set([
   "/api/v1/hermes/framework",
   "/api/v1/support/faq",
   "/api/v1/artex/skills",
-  "/api/v1/kali/tools"
+  "/api/v1/kali/tools",
+  "/api/v1/pricing/plans"
 ]);
 async function handleApi(request, env, ctx, auth, url) {
   const path = url.pathname;
@@ -9330,6 +9411,11 @@ async function handleApi(request, env, ctx, auth, url) {
       });
     }
     if (path === "/api/v1/status") return json3({ status: "ok", mode: "cloud", version: "3.0.0" });
+    if (path === "/api/v1/pricing/plans" && method === "GET") {
+      await ensureSchema(env);
+      const rows = await env.DB.prepare("SELECT * FROM plan_config WHERE active = 1 ORDER BY sort_order ASC").all();
+      return json3({ plans: (rows.results || []).map((r) => ({ id: r.id, name: r.name, price_monthly_bdt: r.price_monthly_bdt, price_yearly_bdt: r.price_yearly_bdt, price_monthly_usd: r.price_monthly_usd, price_yearly_usd: r.price_yearly_usd, limits: JSON.parse(r.limits_json || "{}"), active: !!r.active })) });
+    }
     if (path === "/api/v1/openapi.json") return new Response(JSON.stringify(OPENAPI_SPEC), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" } });
     if (path === "/api/hermes/status") return json3({ hermes: "builtin", version: "3.0.0", reachable: true, native: false, mode: "builtin", ethics: "on", learning: "active", model: "hermes-builtin-planner", note: "Built-in planner in this Worker. The native Rust Hermes runtime is not connected to this deployment." });
     if (path === "/api/v1/hermes/framework") return json3({ repos: hermesRepos, ethics: "on", learning: "active", memory: "d1 lessons with feedback" });
@@ -9529,6 +9615,7 @@ async function handleApi(request, env, ctx, auth, url) {
       signal: request.signal
     });
     if (out.error) return fail2(out.error, out.status || 400, out.code || "VALIDATION_ERROR");
+    await incrementMessageUsage(env, owner, request);
     return json3(out);
   }
   if (path === "/api/v1/ai/chat/stream" && method === "POST") {
@@ -9569,6 +9656,7 @@ data: ${JSON.stringify(data)}
             const parts = reply.match(/[\s\S]{1,60}/g) || [""];
             for (const part of parts) await send("delta", { text: part });
           }
+          await incrementMessageUsage(env, owner, request);
           await send("done", out);
         }
       } catch (e) {
@@ -9682,6 +9770,7 @@ data: ${JSON.stringify(data)}
         }
       } catch {
       }
+      await incrementMessageUsage(env, owner, request);
       return json3(run);
     }
     const res = await env.DB.prepare("SELECT * FROM agent_runs WHERE owner = ? AND kind = 'agent' ORDER BY created_at DESC LIMIT 100").bind(owner).all();
@@ -10133,6 +10222,7 @@ No real packets were sent by this hosted console.`;
     const { personality: _ep, customPrompt: _ecp } = await resolvePersonality(env, user, body);
     const out = await chat(env, null, { messages: [{ role: "user", content: text2(body.message, 8e3) }], provider: text2(body.provider, 40) || "openrouter", model: text2(body.model, 160), feature: "assistant", owner, userId: user && user.sub || owner, temperature: Number(body.temperature) || 0.7, personality: _ep, customPrompt: _ecp });
     if (!out.ok) return fail2(out.error.message, out.error.code === "AI_KEY_MISSING" ? 402 : 400, out.error.code);
+    await incrementMessageUsage(env, owner, request);
     return json3(out);
   }
   if (path === "/api/v1/ai/engine/status" && method === "GET") {
@@ -10724,6 +10814,7 @@ No real packets were sent by this hosted console.`;
     const { personality: _fp, customPrompt: _fcp } = await resolvePersonality(env, user, body);
     const out = await chat(env, null, { messages: [{ role: "system", content: system }, { role: "user", content: input }], maxTokens: Number(body.maxTokens) || 1200, temperature: Number(body.temperature) || 0.7, feature, owner, userId: user && user.sub || owner, personality: _fp, customPrompt: _fcp });
     if (!out.ok) return fail2(out.error.message, out.error.code === "AI_KEY_MISSING" ? 402 : 400, out.error.code);
+    await incrementMessageUsage(env, owner, request);
     return json3({ ok: true, feature, content: out.content, provider: out.provider, model: out.model });
   }
   const runResearch = async () => {
@@ -10955,6 +11046,7 @@ No real packets were sent by this hosted console.`;
     const { personality: _rp, customPrompt: _rcp } = await resolvePersonality(env, user, body);
     const out = await chat(env, null, { messages: [{ role: "system", content: system }, { role: "user", content: "Question: " + q + "\n\nDepth: " + depth + "\n\nSources (" + sources.length + "):\n" + (numbered || "None") }], maxTokens: isDeep ? 2200 : 1400, temperature: 0.4, feature: "research", owner, userId: user && user.sub || owner, personality: _rp, customPrompt: _rcp });
     if (!out.ok) return fail2(out.error.message, out.error.code === "AI_KEY_MISSING" ? 402 : 400, out.error.code);
+    await incrementMessageUsage(env, owner, request);
     return json3({ ok: true, report: out.content, provider: out.provider, model: out.model, sources, source_count: sources.length, depth, keyed_sources: keyedUsed });
   };
   if (path === "/api/v1/research" && method === "POST") {
@@ -11233,6 +11325,7 @@ No real packets were sent by this hosted console.`;
       } catch (e) {
       }
     }
+    await incrementMessageUsage(env, owner, request);
     return json3({ ok: true, content: finalContent, provider: out.provider, model: out.model, connector_used: connectorUsed, pending_action: pendingAction, sources, conversation_id: convId });
   }
   if (path === "/api/v1/ai/assistant/stream" && method === "POST") {
@@ -11571,6 +11664,111 @@ No real packets were sent by this hosted console.`;
       ran++;
     }
     return json3({ ok: true, ran });
+  }
+  if (path === "/api/v1/billing/checkout" && method === "POST") {
+    await ensureSchema(env);
+    const provider = String(body.provider || "").toLowerCase();
+    const plan = String(body.plan || "").toLowerCase();
+    const keys = {
+      aamarpay: ["AAMARPAY_STORE_ID", "AAMARPAY_SIGNATURE_KEY"],
+      sslcommerz: ["SSLCOMMERZ_STORE_ID", "SSLCOMMERZ_STORE_PASSWORD"],
+      paddle: ["PADDLE_API_KEY", "PADDLE_WEBHOOK_SECRET"],
+      lemonsqueezy: ["LEMONSQUEEZY_API_KEY", "LEMONSQUEEZY_WEBHOOK_SECRET"]
+    };
+    const need = keys[provider];
+    if (!need) return fail2("unknown provider", 400, "VALIDATION_ERROR");
+    const missing = need.filter((k) => !env[k]);
+    if (missing.length) return fail2("Payment provider not configured. Missing: " + missing.join(", "), 503, "NOT_CONFIGURED", { missing });
+    return fail2("Payment adapter not implemented yet for this provider.", 503, "NOT_IMPLEMENTED");
+  }
+  if (path === "/api/v1/billing/cancel" && method === "POST") {
+    await ensureSchema(env);
+    await env.DB.prepare("UPDATE subscriptions SET cancel_at_period_end = 1, updated_at = ? WHERE owner = ? AND status = ?").bind((/* @__PURE__ */ new Date()).toISOString(), owner, "active").run();
+    return json3({ ok: true, message: "Subscription will stay active until the paid period ends. No further charges." });
+  }
+  if (path === "/api/v1/billing/refund-request" && method === "POST") {
+    await ensureSchema(env);
+    const invoiceId = String(body.invoice_id || "");
+    const inv = await env.DB.prepare("SELECT * FROM invoices WHERE id = ? AND owner = ?").bind(invoiceId, owner).first();
+    if (!inv) return fail2("invoice not found", 404, "NOT_FOUND");
+    const days = (Date.now() - Date.parse(inv.created_at)) / 864e5;
+    let pct = 0;
+    let rule = "no refund after 7 days";
+    if (days <= 1) {
+      pct = 0.8;
+      rule = "80% refund within 1 day";
+    } else if (days <= 7) {
+      pct = 0.2;
+      rule = "20% refund within 7 days";
+    }
+    const amount = Math.round(inv.amount * pct * 100) / 100;
+    const id2 = "ref_" + crypto.randomUUID();
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    await env.DB.prepare("INSERT INTO refunds (id, owner, invoice_id, amount, currency, rule, status, reason, requested_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id2, owner, invoiceId, amount, inv.currency, rule, "requested", String(body.reason || ""), now).run();
+    return json3({ ok: true, refund_id: id2, amount, currency: inv.currency, rule });
+  }
+  if (path === "/api/v1/owner/treasury" && method === "GET") {
+    if (!(user && (user.email || "").toLowerCase() === "etherlancer1@gmail.com")) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const rows = await env.DB.prepare("SELECT * FROM treasury_entries ORDER BY created_at DESC LIMIT 200").all();
+    return json3({ entries: rows.results || [] });
+  }
+  if (path === "/api/v1/owner/refunds" && method === "GET") {
+    if (!(user && (user.email || "").toLowerCase() === "etherlancer1@gmail.com")) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const rows = await env.DB.prepare("SELECT * FROM refunds ORDER BY requested_at DESC LIMIT 200").all();
+    return json3({ refunds: rows.results || [] });
+  }
+  if (path === "/api/v1/owner/refunds/decide" && method === "POST") {
+    if (!(user && (user.email || "").toLowerCase() === "etherlancer1@gmail.com")) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const id2 = String(body.id || "");
+    const approve = !!body.approve;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    await env.DB.prepare("UPDATE refunds SET status = ?, decided_at = ?, decided_by = ? WHERE id = ?").bind(approve ? "approved" : "rejected", now, user.sub || "owner", id2).run();
+    if (approve) {
+      const r = await env.DB.prepare("SELECT * FROM refunds WHERE id = ?").bind(id2).first();
+      if (r) {
+        await env.DB.prepare("UPDATE invoices SET status = ? WHERE id = ?").bind("refunded", r.invoice_id).run();
+        await env.DB.prepare("UPDATE subscriptions SET status = ? WHERE owner = (SELECT owner FROM invoices WHERE id = ?)").bind("refunded", r.invoice_id).run();
+      }
+    }
+    return json3({ ok: true });
+  }
+  if (path === "/api/v1/owner/grant-plan" && method === "POST") {
+    if (!(user && (user.email || "").toLowerCase() === "etherlancer1@gmail.com")) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const target = String(body.owner || "");
+    const plan = String(body.plan || "free");
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1e3).toISOString();
+    await env.DB.prepare("INSERT INTO subscriptions (id, owner, plan, plan_id, status, started_at, expires_at, period_start, period_end, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind("sub_" + crypto.randomUUID(), target, plan, plan, "active", now, expires, now, expires, now, now).run();
+    await env.DB.prepare("INSERT INTO treasury_entries (id, owner, source, amount, currency, ref_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind("tre_" + crypto.randomUUID(), "owner", "grant", 0, "BDT", target, now).run();
+    return json3({ ok: true });
+  }
+  if (path === "/api/v1/owner/revoke-plan" && method === "POST") {
+    if (!(user && (user.email || "").toLowerCase() === "etherlancer1@gmail.com")) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const target = String(body.owner || "");
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    await env.DB.prepare("UPDATE subscriptions SET status = ?, updated_at = ? WHERE owner = ?").bind("expired", now, target).run();
+    return json3({ ok: true });
+  }
+  if (path === "/api/v1/owner/plan-config" && method === "GET") {
+    if (!(user && (user.sub === "owner" || (user.email || "").toLowerCase() === "etherlancer1@gmail.com"))) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const rows = await env.DB.prepare("SELECT * FROM plan_config ORDER BY sort_order ASC").all();
+    return json3({ plans: rows.results || [] });
+  }
+  if (path === "/api/v1/owner/plan-config" && method === "POST") {
+    if (!(user && (user.sub === "owner" || (user.email || "").toLowerCase() === "etherlancer1@gmail.com"))) return fail2("owner only", 403, "FORBIDDEN");
+    await ensureSchema(env);
+    const plans = Array.isArray(body.plans) ? body.plans : [];
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    for (const p of plans) {
+      await env.DB.prepare("INSERT INTO plan_config (id,name,price_monthly_bdt,price_yearly_bdt,price_monthly_usd,price_yearly_usd,limits_json,active,sort_order,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,price_monthly_bdt=excluded.price_monthly_bdt,price_yearly_bdt=excluded.price_yearly_bdt,price_monthly_usd=excluded.price_monthly_usd,price_yearly_usd=excluded.price_yearly_usd,limits_json=excluded.limits_json,active=excluded.active,sort_order=excluded.sort_order,updated_at=excluded.updated_at").bind(p.id, p.name, p.price_monthly_bdt || 0, p.price_yearly_bdt || 0, p.price_monthly_usd || 0, p.price_yearly_usd || 0, JSON.stringify(p.limits || {}), p.active === false ? 0 : 1, p.sort_order || 0, now).run();
+    }
+    return json3({ ok: true });
   }
   const v3 = await handleV3(request, env, ctx, { path, method, url, owner, actor, body, user, helpers: AI_HELPERS });
   if (v3) return v3;

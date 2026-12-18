@@ -75,7 +75,7 @@
     const layer = LAYER_MAP[p.layer];
     const el = $("#crumbs");
     if (!el) return;
-    el.innerHTML = `<span class="crumb-layer">${esc(layer ? layer.name : "Wire Desk")}</span><span class="sep">/</span><strong>${esc(p.title)}</strong>`;
+    el.innerHTML = `<span class="crumb-layer">${esc(layer ? layer.name : "Wire Desk")}</span><span class="sep">/</span><strong>${esc(p.title)}</strong> ${state.user || state.isGuest ? WD.usageBadge() : ""}`;
     const styles = $("#crumbsStyle");
     if (!styles) {
       const st = document.createElement("style");

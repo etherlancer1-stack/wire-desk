@@ -1134,33 +1134,29 @@ Cloud and Security"></textarea></label>
 
   // ---------- Pricing ----------
   WD.renderers.pricing = async function () {
-    if (!WD.needAuth()) return;
     WD.loading("Loading pricing…");
-    const res = await api("/api/v1/billing/plans");
-    if (!state.user) return;
+    const res = await api("/api/v1/pricing/plans");
     const plans = (res.ok && res.data && res.data.plans) || [];
     const subRes = await api("/api/v1/billing/subscription");
     const sub = (subRes.ok && subRes.data && subRes.data.subscription) || { plan: "free", status: "active" };
     const cards = plans.map((p) => `<div class="panel" style="padding:16px;text-align:center">
       <h3>${esc(p.name)}</h3>
-      <div style="font-size:28px;font-weight:800;margin:8px 0">$${esc(p.price_usd)}<span style="font-size:14px;color:#94a3b8">/mo</span></div>
+      <div style="font-size:28px;font-weight:800;margin:8px 0">${esc(p.price_monthly_bdt)} BDT<span style="font-size:14px;color:#94a3b8">/mo</span></div>
+      <div style="font-size:12px;color:#94a3b8;margin-bottom:8px">${esc(p.price_monthly_usd)} USD / month · ${esc(p.price_yearly_bdt)} BDT / year</div>
       <ul style="list-style:none;padding:0;text-align:left;margin:12px 0">
-        <li>Messages: ${esc(p.limits.messages_per_day)}/day</li>
-        <li>Runs: ${esc(p.limits.runs_per_day)}/day</li>
-        <li>Pipelines: ${esc(p.limits.pipelines_per_day)}/day</li>
+        <li>Messages: ${esc(p.limits.messages)}</li>
+        <li>Projects: ${esc(p.limits.projects)}</li>
       </ul>
-      ${p.id === sub.plan ? badge("current") : `<button class="btn sm" data-plan="${esc(p.id)}">Choose ${esc(p.name)}</button>`}
+      <button class="btn sm" data-plan="${esc(p.id)}">Choose ${esc(p.name)}</button>
     </div>`).join("");
     $("#content").innerHTML = `${pageHead("pricing")}
-      <div class="panel"><h3>Pricing</h3><p class="hint">Choose a plan. Upgrade anytime.</p></div>
-      <div class="grid cols-3">${cards}</div>`;
+      <div class="panel"><h3>Pricing</h3><p class="hint">Guest and Free are free. Pro and Business are paid. Upgrade anytime.</p></div>
+      <div class="grid cols-4">${cards}</div>`;
     $$("[data-plan]").forEach((b) => b.addEventListener("click", async () => {
-      const checkout = await api("/api/v1/billing/checkout", { method: "POST", body: { plan: b.dataset.plan } });
-      if (checkout.ok && checkout.data && checkout.data.checkout_url) { window.location.href = checkout.data.checkout_url; return; }
-      const r = await api("/api/v1/billing/subscription", { method: "POST", body: { plan: b.dataset.plan } });
-      if (!r.ok) return toast(r.error.message, "err");
-      toast("Plan changed to " + b.dataset.plan, "ok");
-      WD.renderers.pricing();
+      if (!state.user) { WD.needAuth("Sign in to upgrade."); return; }
+      const checkout = await api("/api/v1/billing/checkout", { method: "POST", body: { plan: b.dataset.plan, provider: "aamarpay" } });
+      if (!checkout.ok) { toast((checkout.error && checkout.error.message) || "Checkout not available", "err"); return; }
+      if (checkout.data && checkout.data.checkout_url) window.location.href = checkout.data.checkout_url;
     }));
   };
 

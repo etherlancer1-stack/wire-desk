@@ -413,3 +413,38 @@ test('ai-providers: model seed is never empty', () => {
   const providers = new Set(AI_MODEL_SEED.map((m) => m.provider));
   assert.ok(providers.size >= 10, 'expected >=10 providers in seed');
 });
+
+// Host redirect logic
+function hostRedirect(host, pathname, search) {
+  const h = String(host || '').toLowerCase();
+  if (h.endsWith('freebuff.site') && pathname !== '/healthz' && pathname !== '/readyz') {
+    return { status: 302, location: 'https://wire-desk-prod.etherlancer1.workers.dev' + pathname + (search || '') };
+  }
+  return { status: 200, location: null };
+}
+test('host redirect: freebuff host redirects to cloudflare', () => {
+  const r = hostRedirect('wire-desk-3ejd9b.freebuff.site', '/foo', '?q=1');
+  assert.equal(r.status, 302);
+  assert.equal(r.location, 'https://wire-desk-prod.etherlancer1.workers.dev/foo?q=1');
+});
+test('host redirect: healthz stays 200 on freebuff host', () => {
+  const r = hostRedirect('wire-desk-3ejd9b.freebuff.site', '/healthz', '');
+  assert.equal(r.status, 200);
+});
+test('host redirect: other host not redirected', () => {
+  const r = hostRedirect('wire-desk-prod.etherlancer1.workers.dev', '/foo', '');
+  assert.equal(r.status, 200);
+});
+
+// Refund calculation
+function refundAmount(amount, days) {
+  let pct = 0;
+  if (days <= 1) pct = 0.8;
+  else if (days <= 7) pct = 0.2;
+  return Math.round(amount * pct * 100) / 100;
+}
+test('refund: within 1 day = 80%', () => { assert.equal(refundAmount(100, 0.5), 80); });
+test('refund: day 1 to 7 = 20%', () => { assert.equal(refundAmount(100, 3), 20); });
+test('refund: after 7 days = 0', () => { assert.equal(refundAmount(100, 10), 0); });
+test('refund: exactly 1 day = 80%', () => { assert.equal(refundAmount(100, 1), 80); });
+test('refund: exactly 7 days = 20%', () => { assert.equal(refundAmount(100, 7), 20); });

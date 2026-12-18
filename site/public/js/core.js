@@ -155,6 +155,7 @@
     notifications: [], unread: 0,
     oauthNotice: "",
     handlers: {},
+    usage: null,
   };
   WD.API = location.origin;
   WD.state = state;
@@ -251,8 +252,21 @@
         state.user = body && body.user ? body.user : null;
         state.googleConfigured = Boolean(body && body.google_configured);
         state.isGuest = !state.user;
-      } else { state.user = null; state.isGuest = true; }
+        WD.refreshUsage();
+      } else { state.user = null; state.isGuest = true; WD.refreshUsage(); }
     } catch { state.user = null; state.isGuest = true; }
+  };
+  WD.refreshUsage = async function () {
+    try {
+      const r = await WD.api("/api/v1/usage/limits");
+      if (r.ok && r.data) state.usage = r.data;
+    } catch { /* ignore */ }
+  };
+  WD.usageBadge = function () {
+    const u = state.usage;
+    if (!u) return "";
+    const m = u.messages || {}; const p = u.projects || {};
+    return `<span class="badge" title="Plan: ${esc(u.plan||'')}">Msgs ${esc(m.remaining ?? m.used ?? 0)}/${esc(m.limit ?? 0)} · Proj ${esc(p.remaining ?? p.used ?? 0)}/${esc(p.limit ?? 0)}</span>`;
   };
   WD.signInPanel = function (desc) {
     const ret = encodeURIComponent("/");

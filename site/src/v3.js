@@ -298,6 +298,26 @@ export const V3_SCHEMA_SQL = [
     owner TEXT NOT NULL, metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
     PRIMARY KEY (owner, metric)
   )`,
+  `CREATE TABLE IF NOT EXISTS plan_config (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, price_monthly_bdt REAL NOT NULL DEFAULT 0, price_yearly_bdt REAL NOT NULL DEFAULT 0,
+    price_monthly_usd REAL NOT NULL DEFAULT 0, price_yearly_usd REAL NOT NULL DEFAULT 0,
+    limits_json TEXT NOT NULL DEFAULT '{}', active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, plan TEXT NOT NULL, provider TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'BDT', status TEXT NOT NULL DEFAULT 'pending', provider_ref TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS refunds (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, invoice_id TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
+    rule TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'requested', reason TEXT NOT NULL DEFAULT '',
+    requested_at TEXT NOT NULL, decided_at TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE TABLE IF NOT EXISTS treasury_entries (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, source TEXT NOT NULL, amount REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
+    ref_id TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS subscription_plans (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, price_monthly REAL NOT NULL DEFAULT 0,
     price_yearly REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
@@ -955,7 +975,7 @@ export async function getPlanType(env, owner) {
   if (String(owner || '').toLowerCase() === ownerEmail || owner === 'owner') return 'owner';
   try {
     const sub = await env.DB.prepare('SELECT * FROM subscriptions WHERE owner = ? ORDER BY created_at DESC LIMIT 1').bind(owner).first();
-    if (sub && sub.plan && sub.plan !== 'free' && (sub.status || 'active') === 'active') return 'paid';
+    if (sub && sub.plan && sub.plan !== 'free' && (sub.status || 'active') === 'active' && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())) return 'paid';
   } catch {}
   return 'free';
 }
@@ -973,18 +993,30 @@ export async function checkMessageLimit(env, owner, request) {
     const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
     count = row ? row.count : 0;
     if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: (limit + ' free messages used. Create an account to keep going.'), code: 'GUEST_LIMIT' };
-    await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
-      .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
-    return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+    return { ok: true, planType, limit, remaining: Math.max(0, limit - count) };
   }
   // signed-in
   const row = await env.DB.prepare('SELECT count FROM usage_counters WHERE owner = ? AND metric = ?').bind(owner, 'messages').first();
   count = row ? row.count : 0;
   if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: ('Plan limit reached: ' + limit + ' messages. Upgrade your plan.'), code: 'PLAN_LIMIT_REACHED' };
-  await env.DB.prepare('INSERT INTO usage_counters (owner, metric, count, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, metric) DO UPDATE SET count = count + 1, updated_at = ?')
-    .bind(owner, 'messages', 1, new Date().toISOString(), new Date().toISOString()).run();
-  return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+  return { ok: true, planType, limit, remaining: Math.max(0, limit - count) };
 }
+
+export async function incrementMessageUsage(env, owner, request) {
+  try {
+    if (String(owner).startsWith('guest')) {
+      const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
+      if (ip === 'local' || !ip) return;
+      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
+      await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
+        .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
+    } else {
+      await env.DB.prepare('INSERT INTO usage_counters (owner, metric, count, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, metric) DO UPDATE SET count = count + 1, updated_at = ?')
+        .bind(owner, 'messages', 1, new Date().toISOString(), new Date().toISOString()).run();
+    }
+  } catch {}
+}
+
 
 const OTHER_OWNER_TABLES = ['ai_messages', 'ai_conversations', 'ai_memories', 'agent_runs', 'lessons', 'learning_runs', 'ticket_replies', 'tickets', 'scans', 'reviews', 'media_jobs', 'kali_runs', 'artex_tasks', 'activity', 'workspaces', 'notifications', 'agents', 'project_files', 'projects', 'user_prefs'];
 
@@ -2039,6 +2071,7 @@ export async function handleV3(request, env, ctx, o) {
         }
       }
     } catch { /* ignore */ }
+    await incrementMessageUsage(env, owner, request);
     return json({ pipeline: { id, goal, status: finalStatus, steps, results, created_at: now } });
   }
   m = path.match(/^\/api\/v1\/pipelines\/([^/]+)$/);
