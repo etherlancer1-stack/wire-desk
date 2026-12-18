@@ -202,7 +202,7 @@
     const checks = (h.ok && h.data && h.data.checks) || [];
     const aiCheck = checks.find((c) => c.id === "ai") || {};
     const live = md.mode === "live";
-    const modelRows = (md.models || []).map((x) => `<tr><td><strong>${esc(x.label)}</strong></td><td><code>${esc(x.id)}</code></td><td>${esc(x.provider)}</td><td>${x.default ? `<span class="badge ok">default</span>` : `<span class="badge">option</span>`}</td><td>${x.provider === "built-in" ? `<span class="badge warn">no key needed</span>` : live ? `<span class="badge ok">available</span>` : `<span class="badge warn">key needed</span>`}</td></tr>`).join("");
+    const modelRows = (md.models || []).map((x) => `<tr><td><strong>${esc(x.label)}</strong></td><td><code>${esc(x.id)}</code></td><td>${esc(x.provider)}</td><td>${x.default ? `<span class=\"badge ok\">default</span>` : `<span class=\"badge\">option</span>`}</td><td>${x.usable === false ? `<span class=\"badge warn\">needs key</span>` : (x.usable === true ? `<span class=\"badge ok\">usable</span>` : (live ? `<span class=\"badge ok\">available</span>` : `<span class=\"badge warn\">key needed</span>`))}</td></tr>`).join("");
     $("#content").innerHTML = `${WD.pageHead("models")}
       <div class="status-card ${live ? "online" : "configuration_required"}">
         <div class="si">${icon("cpu", 17)}</div>
@@ -229,12 +229,66 @@
             <div class="item"><div><strong>Bazaarlink</strong><div class="meta"><code>BAZAARLINK_API_KEY</code> · optional <code>BAZAARLINK_MODEL</code></div></div><span class="badge">OpenAI-compatible</span></div>
             <div class="item"><div><strong>Any OpenAI-compatible API</strong><div class="meta"><code>AI_API_KEY</code> + <code>AI_BASE_URL</code> (for example LiteLLM, Ollama or vLLM) · optional <code>AI_MODEL</code></div></div><span class="badge">custom</span></div>
           </div>
+          <div class="divider" style="margin:14px 0"></div>
+          <h3>Add an AI provider key (one box)</h3>
+          <p class="hint">Pick a company, paste its API key. Its models show up for every user through the router.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <select id="aiProvSel" class="input" style="max-width:220px"></select>
+            <input id="aiProvKey" class="input" type="password" placeholder="API key" style="flex:1;min-width:200px">
+            <input id="aiProvBase" class="input" placeholder="Base URL (optional, for custom host)" style="flex:1;min-width:200px">
+            <button class="btn primary sm" id="aiProvSave">Save key</button>
+          </div>
+          <div class="divider" style="margin:14px 0"></div>
+          <h3>Add a custom model by hand</h3>
+          <p class="hint">For a company not in the registry: name, base URL, model id, type.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <input id="cmName" class="input" placeholder="Name" style="flex:1;min-width:140px">
+            <input id="cmBase" class="input" placeholder="Base URL" style="flex:1;min-width:200px">
+            <input id="cmModel" class="input" placeholder="Model id" style="flex:1;min-width:160px">
+            <input id="cmKey" class="input" type="password" placeholder="API key (optional)" style="flex:1;min-width:160px">
+            <select id="cmType" class="input" style="max-width:110px"><option value="text">text</option><option value="image">image</option><option value="audio">audio</option><option value="video">video</option><option value="embedding">embedding</option></select>
+            <button class="btn primary sm" id="cmSave">Add model</button>
+          </div>
+          <div id="aiProvMsg" class="hint" style="margin-top:8px"></div>
         </div>
         <div class="panel flush">
           <div class="panel-head"><h3>Model catalog</h3><span class="dim" style="font-size:12px">${(md.models || []).length} model(s)</span></div>
           <div class="table-wrap" style="border:0;border-top:1px solid var(--border);border-radius:0"><table><thead><tr><th>Label</th><th>Model ID</th><th>Provider</th><th>Role</th><th>Status</th></tr></thead><tbody>${modelRows}</tbody></table></div>
         </div>
       </div>`;
+    // populate provider select
+    const provSel = $("#aiProvSel");
+    if (provSel) {
+      const pr = await api("/api/v1/ai/providers");
+      const list = (pr.ok && pr.data && pr.data.providers) || [];
+      provSel.innerHTML = list.map((p) => `<option value="${esc(p.slug)}">${esc(p.name)}${p.has_key ? " (key saved)" : ""}</option>`).join("");
+    }
+    const msg = (t, ok) => { const el = $("#aiProvMsg"); if (el) { el.textContent = t; el.className = ok ? "hint ok" : "hint warn"; } };
+    const saveBtn = $("#aiProvSave");
+    if (saveBtn) saveBtn.addEventListener("click", async () => {
+      const provider = provSel ? provSel.value : "";
+      const key = ($("#aiProvKey") && $("#aiProvKey").value || "").trim();
+      const base_url = ($("#aiProvBase") && $("#aiProvBase").value || "").trim();
+      if (!provider || !key) { msg("Pick a provider and paste a key.", false); return; }
+      const r = await api("/api/v1/ai/provider-key", { method: "POST", body: { provider, key, base_url } });
+      msg(r.ok ? "Key saved for " + provider + "." : (r.error && r.error.message || "Failed"), !!r.ok);
+      if (r.ok) { if ($("#aiProvKey")) $("#aiProvKey").value = ""; WD.renderers.models(); }
+    });
+    const cmSave = $("#cmSave");
+    if (cmSave) cmSave.addEventListener("click", async () => {
+      const body = {
+        name: ($("#cmName") && $("#cmName").value || "").trim(),
+        base_url: ($("#cmBase") && $("#cmBase").value || "").trim(),
+        model_id: ($("#cmModel") && $("#cmModel").value || "").trim(),
+        key: ($("#cmKey") && $("#cmKey").value || "").trim(),
+        type: ($("#cmType") && $("#cmType").value) || "text",
+        provider: "custom",
+      };
+      if (!body.name || !body.base_url || !body.model_id) { msg("Name, base URL and model id are required.", false); return; }
+      const r = await api("/api/v1/ai/models/custom", { method: "POST", body });
+      msg(r.ok ? "Custom model added." : (r.error && r.error.message || "Failed"), !!r.ok);
+      if (r.ok) { ["#cmName","#cmBase","#cmModel","#cmKey"].forEach((s) => { const e = $(s); if (e) e.value = ""; }); WD.renderers.models(); }
+    });
   };
 
   /* ================= HEALTH ================= */

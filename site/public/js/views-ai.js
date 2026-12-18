@@ -1158,3 +1158,6 @@
       toast("Test OK: " + (rr.data && rr.data.model), "ok");
     }));
   };
+
+// Tasks page reuses the assistant chat thread.
+if (window.WD && WD.renderers && WD.renderers.assistant) { WD.renderers.tasks = WD.renderers.assistant; }

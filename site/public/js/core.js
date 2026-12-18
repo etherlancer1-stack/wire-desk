@@ -74,7 +74,7 @@
 
   const LAYERS = [
     { id: "command", name: "Command Centre", icon: "grid", pages: ["dashboard", "activity", "analytics", "usage"] },
-    { id: "ai", name: "AI Intelligence", icon: "sparkles", pages: ["assistant", "hermes", "agents", "learning", "pipelines", "loop", "brain", "council", "private"] },
+    { id: "ai", name: "AI Intelligence", icon: "sparkles", pages: ["assistant", "tasks", "hermes", "agents", "learning", "pipelines", "loop", "brain", "council", "private"] },
     { id: "tools", name: "Specialized Tools", icon: "wrench", pages: ["artex", "kali", "scans", "code", "media", "support", "research", "marketplace"] },
     { id: "studio", name: "Development Studio", icon: "terminal", pages: ["projects", "github", "terminal"] },
     { id: "admin", name: "Administration", icon: "settings", pages: ["tools", "models", "health", "integrations", "settings", "organizations", "billing", "owner", "finance", "crew", "scans", "apps", "connections", "templates", "docs", "pricing", "onboarding", "reports", "webhooks", "browse"] },
@@ -89,6 +89,7 @@
     council: { title: "WIRE Council", icon: "users", layer: "ai", desc: "Multi-reviewer verdict." },
     private: { title: "WIRE Private", icon: "key", layer: "ai", desc: "Your own AI API key." },
     assistant: { title: "AI Assistant", icon: "sparkles", layer: "ai", desc: "Talk or act. Policy, memory, tools, model and learning layers work together." },
+    tasks: { title: "Tasks", icon: "list-checks", layer: "ai", desc: "Give a task. A team of agents plans and works step by step, then reports back." },
     hermes: { title: "Hermes", icon: "bot", layer: "ai", desc: "Task orchestrator: plan, decompose, run tools and verify results." },
     agents: { title: "Agents", icon: "users", layer: "ai", desc: "Create, configure and run autonomous agents with scoped permissions." },
     pipelines: { title: "Pipelines", icon: "layers", layer: "ai", desc: "Multi-agent pipelines: plan, research, code, test, review." },

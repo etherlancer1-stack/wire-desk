@@ -279,6 +279,9 @@
     if (state.view === "settings" || state.view === "integrations" || state.view === "tools") {
       // nothing special; renderer handles data
     }
+    const isOwner = !!(state.user && (state.user.is_owner || state.user.sub === 'owner' || (state.user.email || '').toLowerCase() === 'etherlancer1@gmail.com'));
+    const OWNER_ONLY = ['owner'];
+    if (OWNER_ONLY.includes(state.view) && !isOwner) { state.view = 'assistant'; }
     const fn = WD.renderers[state.view];
     if (fn) {
       try { await fn(state.param); }
