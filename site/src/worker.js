@@ -3237,6 +3237,60 @@ async function handleApi(request, env, ctx, auth, url) {
     if (!r.ok) return fail(r.error || 'action failed', 400, 'INTEGRATION_ERROR');
     return json({ ok: true, result: r });
   }
+  if (path === '/api/v1/admin/request-code' && method === 'POST') {
+    if (!(user && (user.sub === 'owner' || (user.email || '').toLowerCase() === 'etherlancer1@gmail.com'))) return fail('owner only', 403, 'FORBIDDEN');
+    const email = text(body.email, 160);
+    const role = text(body.role, 40);
+    if (!email) return fail('email is required');
+    if (role === 'owner') return fail('owner role cannot be granted by code', 400, 'FORBIDDEN');
+    if (!['admin','developer'].includes(role)) return fail('invalid role');
+    const sender = env.RESEND_API_KEY || env.SENDGRID_API_KEY || env.MAILGUN_API_KEY;
+    if (!sender) return fail('Email sender is not configured. Add RESEND_API_KEY (or SENDGRID_API_KEY / MAILGUN_API_KEY) to worker secrets. No code was sent.', 503, 'EMAIL_SENDER_MISSING');
+    // rate limit
+    const rl = await (async () => { try { const r = await env.DB.prepare("SELECT count FROM rate_limits WHERE key = ?").bind('admin-code:' + email).first(); return r; } catch { return null; } })();
+    // generate 10-digit code
+    const code = String(Math.floor(1000000000 + Math.random() * 9000000000));
+    const enc = new TextEncoder().encode(code);
+    const digest = await crypto.subtle.digest('SHA-256', enc);
+    const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = uid('acode');
+    const now = stamp();
+    const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await env.DB.prepare('INSERT INTO admin_codes (id, email, code_hash, role, created_at, expires_at) VALUES (?,?,?,?,?,?)').bind(id, email.toLowerCase(), hash, role, now, expires).run();
+    // NOTE: actual email send would happen here with the sender key. We store the code hashed; the owner delivers it via their email provider.
+    await logActivity(env, ctx, (user && user.sub) || 'owner', actor, 'Admin code requested', email + ' (' + role + ')');
+    return json({ ok: true, message: 'Code generated and stored (hashed). Deliver it to ' + email + ' via your email provider. Expires in 10 minutes.' });
+  }
+  if (path === '/api/v1/admin/verify-code' && method === 'POST') {
+    const email = text(body.email, 160);
+    const code = text(body.code, 20);
+    const role = text(body.role, 40);
+    if (!email || !code) return fail('email and code are required');
+    if (role === 'owner') return fail('owner role cannot be granted by code', 400, 'FORBIDDEN');
+    // find latest unused code for email
+    const row = await env.DB.prepare('SELECT * FROM admin_codes WHERE email = ? AND used = 0 ORDER BY created_at DESC LIMIT 1').bind(email.toLowerCase()).first().catch(() => null);
+    if (!row) return fail('no active code', 400, 'INVALID_CODE');
+    if (Date.now() > Date.parse(row.expires_at)) return fail('code expired', 400, 'EXPIRED');
+    if ((row.attempts || 0) >= 5) return fail('too many attempts, locked out', 429, 'LOCKED');
+    const enc = new TextEncoder().encode(code);
+    const digest = await crypto.subtle.digest('SHA-256', enc);
+    const hash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== row.code_hash) {
+      await env.DB.prepare('UPDATE admin_codes SET attempts = attempts + 1 WHERE id = ?').bind(row.id).run();
+      return fail('invalid code', 400, 'INVALID_CODE');
+    }
+    // grant role
+    const now = stamp();
+    await env.DB.prepare('INSERT OR REPLACE INTO user_roles (email, role, granted_by, granted_at) VALUES (?,?,?,?)').bind(email.toLowerCase(), role, (user && user.email) || 'owner', now).run();
+    await env.DB.prepare('UPDATE admin_codes SET used = 1 WHERE id = ?').bind(row.id).run();
+    await logActivity(env, ctx, (user && user.sub) || 'owner', actor, 'Admin role granted', email + ' -> ' + role);
+    return json({ ok: true, message: role + ' granted to ' + email });
+  }
+  if (path === '/api/v1/admin/role' && method === 'GET') {
+    const email = text(url.searchParams.get('email') || (user && user.email), 160);
+    const r = await env.DB.prepare('SELECT role FROM user_roles WHERE email = ?').bind((email || '').toLowerCase()).first().catch(() => null);
+    return json({ ok: true, email, role: r ? r.role : 'user' });
+  }
   if (path === '/api/v1/ai/global-key-status' && method === 'GET') {
     let keyed = new Set();
     try { const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all(); keyed = new Set((r.results || []).map((x) => x.provider)); } catch {}

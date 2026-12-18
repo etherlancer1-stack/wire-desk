@@ -1,0 +1,24 @@
+{
+  "name": "wire-desk-prod",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-13",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wire-desk-prod",
+      "database_id": "4f3964b0-2397-4c94-a90e-457400f8a653"
+    }
+  ],
+  "vars": {
+    "FREEBUFF_CLIENT_ID": "local-dev-placeholder",
+    "FREEBUFF_ISSUER": "https://freebuff.com/oidc"
+  },
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
+}

@@ -66,6 +66,14 @@ export const V3_SCHEMA_SQL = [
     state TEXT PRIMARY KEY, verifier TEXT NOT NULL, return_to TEXT NOT NULL DEFAULT '/',
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS admin_codes (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, role TEXT NOT NULL,
+    created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_admin_codes_email ON admin_codes(email, created_at)`,
+  `CREATE TABLE IF NOT EXISTS user_roles (
+    email TEXT PRIMARY KEY, role TEXT NOT NULL, granted_by TEXT NOT NULL, granted_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, reset_at TEXT NOT NULL
   )`,
@@ -526,6 +534,9 @@ const randomToken = (bytes = 32) => {
 export function googleConfigured(env) {
   return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 }
+export function githubConfigured(env) {
+  return Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+}
 
 export async function getSessionUser(env, request) {
   // Check for Bearer token (API key)
@@ -743,6 +754,68 @@ export async function handleGoogleAuth(request, env, ctx, url) {
     });
   }
 
+  if (path === '/auth/github/start' && method === 'GET') {
+    const rl = await rateLimit(env, 'oauth-start:' + clientIp(request), 30, 600);
+    if (!rl.ok) return rateLimited(rl);
+    if (!githubConfigured(env)) {
+      if (url.searchParams.get('json') === '1') return fail('GitHub OAuth is not configured. Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to Sites -> Secrets.', 503, 'CONFIGURATION_REQUIRED');
+      return redirect(env, '/?oauth=config_required');
+    }
+    let returnTo = url.searchParams.get('returnTo') || '/';
+    if (!returnTo.startsWith('/') || returnTo.startsWith('//')) returnTo = '/';
+    const state = randomToken(24);
+    const now = stamp();
+    await env.DB.prepare('INSERT INTO oauth_states (state, verifier, return_to, created_at) VALUES (?, ?, ?, ?)').bind(state, '', returnTo.slice(0, 200), now).run();
+    await env.DB.prepare('DELETE FROM oauth_states WHERE created_at < ?').bind(new Date(Date.now() - 15 * 60 * 1000).toISOString()).run();
+    const params = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, redirect_uri: appOrigin + '/auth/github/callback', scope: 'read:user user:email', state });
+    return new Response(null, { status: 302, headers: { location: 'https://github.com/login/oauth/authorize?' + params.toString(), 'cache-control': 'no-store', 'set-cookie': `wd_oauth_state=${state}; HttpOnly; Path=/auth/github; SameSite=Lax; Max-Age=600${secureFlag(env)}` } });
+  }
+  if (path === '/auth/github/callback' && method === 'GET') {
+    const failRedirect = (code) => redirect(env, '/?oauth=error&reason=' + encodeURIComponent(code));
+    const rl = await rateLimit(env, 'oauth-callback:' + clientIp(request), 30, 600);
+    if (!rl.ok) return rateLimited(rl);
+    const error = url.searchParams.get('error');
+    if (error) return failRedirect(error === 'access_denied' ? 'cancelled' : 'provider_error');
+    const code = url.searchParams.get('code') || '';
+    const state = url.searchParams.get('state') || '';
+    const cookieState = parseCookies(request)['wd_oauth_state'] || '';
+    if (!githubConfigured(env)) return failRedirect('config_required');
+    if (!code || !state || state !== cookieState) return failRedirect('bad_state');
+    let row;
+    try { row = await env.DB.prepare('SELECT * FROM oauth_states WHERE state = ?').bind(state).first(); } catch { row = null; }
+    if (!row || Date.now() - Date.parse(row.created_at) > 10 * 60 * 1000) return failRedirect('expired_state');
+    await env.DB.prepare('DELETE FROM oauth_states WHERE state = ?').bind(state).run();
+    let ghUser = null, ghEmail = null;
+    try {
+      const tokenRes = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: appOrigin + '/auth/github/callback' }).toString() });
+      const tokenBody = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenBody.access_token) return failRedirect('token_exchange_failed');
+      const uRes = await fetch('https://api.github.com/user', { headers: { 'Authorization': 'Bearer ' + tokenBody.access_token, 'User-Agent': 'WireDesk' } });
+      ghUser = await uRes.json().catch(() => null);
+      const eRes = await fetch('https://api.github.com/user/emails', { headers: { 'Authorization': 'Bearer ' + tokenBody.access_token, 'User-Agent': 'WireDesk' } });
+      const emails = await eRes.json().catch(() => []);
+      const primary = Array.isArray(emails) ? emails.find((e) => e.primary && e.verified) : null;
+      ghEmail = primary ? primary.email : (ghUser && ghUser.email);
+    } catch (e) { console.warn('GitHub OAuth failed:', e && e.message); return failRedirect('verification_failed'); }
+    const sub = 'github:' + (ghUser && ghUser.id);
+    const name = text((ghUser && ghUser.name) || (ghUser && ghUser.login), 120) || 'GitHub user';
+    const email = text(ghEmail, 160);
+    const picture = text((ghUser && ghUser.avatar_url), 400);
+    const now = stamp();
+    const expires = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    const sid = randomToken(32);
+    const ua = text(request.headers.get('user-agent'), 200);
+    try {
+      await env.DB.prepare(`INSERT INTO profiles (sub, name, email, picture, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sub) DO UPDATE SET name = excluded.name, email = excluded.email, picture = excluded.picture, last_seen = excluded.last_seen`).bind(sub, name, email, picture, now, now).run();
+      await env.DB.prepare('INSERT INTO sessions (id, owner, provider, name, email, picture, user_agent, created_at, expires_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(sid, sub, 'github', name, email, picture, ua, now, expires, now).run();
+      await env.DB.prepare('DELETE FROM sessions WHERE owner = ? AND id NOT IN (SELECT id FROM sessions WHERE owner = ? ORDER BY last_seen DESC LIMIT 20)').bind(sub, sub).run();
+    } catch (e) { console.warn('GitHub session save failed:', e && e.message); return failRedirect('storage_failed'); }
+    const wsCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM workspaces WHERE owner = ?').bind(sub).first().catch(() => null);
+    if (!wsCount || !wsCount.c) { await env.DB.prepare('INSERT INTO workspaces (id, owner, name, description, created_at) VALUES (?, ?, ?, ?, ?)').bind(uid('ws'), sub, 'Security Ops', 'Default workspace for scoped work', now).run().catch(() => {}); }
+    let dest = row.return_to || '/';
+    if (!dest.startsWith('/') || dest.startsWith('//')) dest = '/';
+    return new Response(null, { status: 302, headers: { location: appOrigin + dest, 'cache-control': 'no-store', 'set-cookie': `wd_session=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000${secureFlag(env)}` } });
+  }
   if (path === '/auth/google/logout' && method === 'POST') {
     if (!sameOrigin(request, env)) return fail('Cross-site request refused', 403, 'FORBIDDEN');
     const sid = parseCookies(request)['wd_session'];

@@ -75,7 +75,7 @@
     <div class="cmd-input">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="cmdSearch" placeholder="Type a page, action, or search your data…" autocomplete="off" spellcheck="false" aria-label="Command search">
-      <span class="kbd">Esc</span>
+      <button type="button" id="cmdClose" class="cmd-close" aria-label="Close search" onclick="WD.closePalette()">✕</button>
     </div>
     <div class="cmd-list" id="cmdList"></div>
     <div class="cmd-foot"><span><span class="kbd">↑↓</span> move</span><span><span class="kbd">Enter</span> run</span><span><span class="kbd">Esc</span> close</span></div>
@@ -88,6 +88,6 @@
 <script src="/js/views-admin.js" defer></script>
 <script src="/js/views-saas.js" defer></script>
 <script src="/js/shell.js" defer></script>
-<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{});});}</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{});});}let __deferredInstall=null;window.addEventListener("beforeinstallprompt",(e)=>{e.preventDefault();__deferredInstall=e;const b=document.getElementById("installAppBtn");if(b)b.style.display="inline-flex";});window.addEventListener("appinstalled",()=>{const b=document.getElementById("installAppBtn");if(b)b.style.display="none";});function installApp(){if(!__deferredInstall)return;__deferredInstall.prompt();__deferredInstall.userChoice.then(()=>{__deferredInstall=null;const b=document.getElementById("installAppBtn");if(b)b.style.display="none";});}</script>
 </body>
 </html>

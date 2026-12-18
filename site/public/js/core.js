@@ -262,14 +262,15 @@
       <p>${esc(desc || "Use your Freebuff account or a Google account. Each account gets private workspaces, chats, agents and projects. No password is stored in this page.")}</p>
       <a class="btn" href="/auth/freebuff/signin?returnTo=${ret}">Sign in with Freebuff</a>
       <a class="btn ghost" href="/auth/google/start?returnTo=${ret}">${icon("google", 16)} Continue with Google</a>
+      <a class="btn ghost" href="/auth/github/start?returnTo=${ret}">${icon("github", 16)} Continue with GitHub</a>
       ${state.googleConfigured ? "" : `<p class="dim" style="margin-top:10px;font-size:12px">Google sign-in needs server keys. <a href="/auth/google/setup" target="_blank" rel="noopener">Open the setup guide</a>.</p>`}
       <div class="divider" style="margin:14px 0"></div>
       <details style="text-align:left">
-        <summary style="cursor:pointer;font-size:12px;color:var(--muted)">Owner sign in</summary>
+        <summary style="cursor:pointer;font-size:12px;color:var(--muted)">Sign in with password</summary>
         <div class="stack" id="ownerPwForm" style="margin-top:8px">
           <label class="field">Email <input id="ownerEmail" type="email" required value="" autocomplete="username"></label>
           <label class="field">Password <input id="ownerPassword" type="password" required minlength="8" autocomplete="current-password"></label>
-          <div class="row"><button class="btn" type="button" id="ownerLoginBtn">Sign in as owner</button></div>
+          <div class="row"><button class="btn" type="button" id="ownerLoginBtn">Sign in</button></div>
           <p class="hint" id="ownerPwMsg"></p>
         </div>
       </details>

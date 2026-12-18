@@ -390,6 +390,7 @@
     setTimeout(() => inp.focus(), 20);
   };
   function closePalette() { $("#cmdPalette").classList.remove("open"); }
+  WD.closePalette = closePalette;
 
   function onPaletteInput() {
     paletteQuery = $("#cmdSearch").value;
