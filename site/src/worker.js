@@ -11,7 +11,7 @@ import { browseOpen, browseRead, browseClick, browseType, browseScreenshot, brow
 import { createFreebuffAuth, isSameOriginRequest } from '@freebuff/auth';
 import { createRealtimeTicket, publishRealtime } from '../freebuff-realtime/server.js';
 import { AI_SCHEMA_SQL, aiStatus, aiProviders, handleChat, messageFeedback, saveMemory, listMemories, chatUsage, FEEDBACK_SCORING, feedbackChange, nextLessonScore, CHAT_LIMITS, TOOLS, makeToolRunner } from './ai.js';
-import { V3_SCHEMA_SQL, handleV3, handleGoogleAuth, getSessionUser, googleConfigured, rateLimit, rateLimited } from './v3.js';
+import { V3_SCHEMA_SQL, handleV3, handleGoogleAuth, getSessionUser, googleConfigured, rateLimit, rateLimited, checkMessageLimit, getPlanType, PLAN_LIMITS } from './v3.js';
 import { CURRENCIES, currencyInfo, currencyDecimals, roundForCurrency, FALLBACK_RATES_USD, convert } from './currencies.js';
 
 const stamp = () => new Date().toISOString();
@@ -1265,7 +1265,7 @@ async function handleApi(request, env, ctx, auth, url) {
   }
   const isGuestAllowed = path === '/api/v1/ai/status' || path === '/api/v1/models' || path.startsWith('/api/v1/ai/') || path === '/api/v1/guest/usage';
   const isGuestChat = path.startsWith('/api/v1/ai/chat');
-  const allowAnon = (path === '/api/v1/owner/password-login' && method === 'POST') || isGuestAllowed;
+  const allowAnon = (path === '/api/v1/owner/password-login' && method === 'POST') || (path === '/api/v1/auth/guest' && method === 'POST') || isGuestAllowed;
   if (!user && !allowAnon) return fail('Sign in required', 401, 'UNAUTHENTICATED');
   if (!user && isGuestAllowed) user = { sub: 'guest', name: 'Guest', email: '', provider: 'guest' };
   if (!user && allowAnon) user = { sub: 'anonymous', name: 'anonymous', email: '', provider: 'anon' };
@@ -1285,6 +1285,12 @@ async function handleApi(request, env, ctx, auth, url) {
 
   const owner = user.sub;
   const actor = user.name || user.email || 'Member';
+  // Plan limits on AI actions.
+  const AI_ACTION_PATHS = new Set(['/api/v1/ai/chat', '/api/v1/ai/chat/stream', '/api/v1/ai/assistant', '/api/v1/ai/engine/chat', '/api/v1/agents/runs', '/api/v1/pipelines', '/api/v1/research', '/api/v1/ai/research']);
+  if (AI_ACTION_PATHS.has(path)) {
+    const gate = await checkMessageLimit(env, owner, request);
+    if (!gate.ok) return fail(gate.message, 429, gate.code);
+  }
   const write = method !== 'GET' && method !== 'HEAD';
   let body = {};
   if (write && method !== 'DELETE') {
@@ -1393,19 +1399,6 @@ async function handleApi(request, env, ctx, auth, url) {
     }
   }
   if (path === '/api/v1/ai/chat' && method === 'POST') {
-    // Guest access: 10 free messages per IP
-    if (owner === 'guest') {
-      const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
-      if (ip === 'local' || !ip) return fail('Guest access unavailable', 403, 'FORBIDDEN');
-      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
-      const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
-      const count = row ? row.count : 0;
-      if (count >= 10) return fail('10 free messages used. Create an account to keep going.', 429, 'GUEST_LIMIT');
-      const rl = await rateLimit(env, 'guest-chat:' + ipHash, 5, 60);
-      if (!rl.ok) return rateLimited(rl);
-      await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
-        .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
-    }
     const rl = await rateLimit(env, 'chat:' + owner, 120, 60);
     if (!rl.ok) return rateLimited(rl);
     const out = await handleChat({
@@ -1425,16 +1418,6 @@ async function handleApi(request, env, ctx, auth, url) {
     return json(out);
   }
   if (path === '/api/v1/ai/chat/stream' && method === 'POST') {
-    if (owner === 'guest') {
-      const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
-      if (ip === 'local' || !ip) return fail('Guest access unavailable', 403, 'FORBIDDEN');
-      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
-      const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
-      const count = row ? row.count : 0;
-      if (count >= 10) return fail('10 free messages used. Create an account to keep going.', 429, 'GUEST_LIMIT');
-      await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
-        .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
-    }
     const enc = new TextEncoder();
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
@@ -2007,11 +1990,30 @@ async function handleApi(request, env, ctx, auth, url) {
 
   if (path === '/api/v1/guest/usage' && method === 'GET') {
     const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
-    if (ip === 'local' || !ip) return json({ count: 0, limit: 10, remaining: 10 });
+    if (ip === 'local' || !ip) return json({ count: 0, limit: 20, remaining: 20 });
     const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
     const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
     const count = row ? row.count : 0;
-    return json({ count, limit: 10, remaining: Math.max(0, 10 - count) });
+    return json({ count, limit: 20, remaining: Math.max(0, 20 - count) });
+  }
+  if (path === '/api/v1/usage/limits' && method === 'GET') {
+    const planType = await getPlanType(env, owner);
+    const limits = PLAN_LIMITS[planType] || PLAN_LIMITS.free;
+    const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
+    let messagesUsed = 0;
+    if (planType === 'guest') {
+      if (ip && ip !== 'local') {
+        const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
+        const r = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
+        messagesUsed = r ? r.count : 0;
+      }
+    } else {
+      const r = await env.DB.prepare('SELECT count FROM usage_counters WHERE owner = ? AND metric = ?').bind(owner, 'messages').first();
+      messagesUsed = r ? r.count : 0;
+    }
+    const pc = await env.DB.prepare('SELECT COUNT(*) AS c FROM projects WHERE owner = ?').bind(owner).first();
+    const projectsUsed = pc ? pc.c : 0;
+    return json({ plan: planType, messages: { used: messagesUsed, limit: limits.messages, remaining: isFinite(limits.messages) ? Math.max(0, limits.messages - messagesUsed) : null }, projects: { used: projectsUsed, limit: limits.projects, remaining: isFinite(limits.projects) ? Math.max(0, limits.projects - projectsUsed) : null } });
   }
   // ---- Engine: AI chat through single engine ----
   if (path === '/api/v1/ai/engine/chat' && method === 'POST') {
@@ -2856,17 +2858,6 @@ async function handleApi(request, env, ctx, auth, url) {
     const _capOk = await checkDailyCap(env, (user && user.sub) || owner);
     if (!_capOk) return fail('Daily message cap reached. Try again tomorrow.', 429, 'CAP_REACHED');
     const history = Array.isArray(body.messages) ? body.messages : (Array.isArray(body.history) ? body.history : []);
-    // Guest access: 10 free messages per IP
-    if (owner === 'guest') {
-      const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
-      if (ip === 'local' || !ip) return fail('Guest access unavailable', 403, 'FORBIDDEN');
-      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
-      const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
-      const count = row ? row.count : 0;
-      if (count >= 10) return fail('10 free messages used. Create an account to keep going.', 429, 'GUEST_LIMIT');
-      await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
-        .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
-    }
     const userId2 = (user && user.sub) || owner;
     // build tool list from connectors (configured or not)
     const tools = [];
@@ -3070,16 +3061,6 @@ async function handleApi(request, env, ctx, auth, url) {
     const _capOk = await checkDailyCap(env, (user && user.sub) || owner);
     if (!_capOk) return fail('Daily message cap reached. Try again tomorrow.', 429, 'CAP_REACHED');
     const history = Array.isArray(body.messages) ? body.messages : (Array.isArray(body.history) ? body.history : []);
-    if (owner === 'guest') {
-      const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
-      if (ip === 'local' || !ip) return fail('Guest access unavailable', 403, 'FORBIDDEN');
-      const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
-      const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
-      const count = row ? row.count : 0;
-      if (count >= 10) return fail('10 free messages used. Create an account to keep going.', 429, 'GUEST_LIMIT');
-      await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
-        .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
-    }
     const userId2 = (user && user.sub) || owner;
     const tools = [];
     for (const slug of Object.keys(CONNECTORS)) {
@@ -3441,18 +3422,27 @@ async function sha256Hex(input) {
 export default {
   async fetch(request, env, ctx) {
     try {
-      if (!env.FREEBUFF_CLIENT_ID || !env.APP_ORIGIN) {
-        return withSecurityHeaders(fail('Auth is not configured for this environment', 503, 'AUTH_NOT_CONFIGURED'), new URL(request.url));
+      // One public address: forward the Freebuff-hosted copy to the Cloudflare worker.
+      const _u = new URL(request.url);
+      const _host = String(request.headers.get('host') || _u.host || '').toLowerCase();
+      if (_host.endsWith('freebuff.site') && _u.pathname !== '/healthz' && _u.pathname !== '/readyz') {
+        const canon = 'https://wire-desk-prod.etherlancer1.workers.dev';
+        return new Response(null, { status: 302, headers: { location: canon + _u.pathname + _u.search, 'cache-control': 'no-store' } });
+      }
+      const reqUrl = new URL(request.url);
+      const env2 = env.APP_ORIGIN ? env : Object.assign({}, env, { APP_ORIGIN: reqUrl.origin });
+      if (!env.FREEBUFF_CLIENT_ID) {
+        return withSecurityHeaders(fail('Auth is not configured for this environment', 503, 'AUTH_NOT_CONFIGURED'), reqUrl);
       }
       // Local test hook: loopback http origin only, used by local wrangler dev.
       if (
         env.WD_LOCAL_TEST_USER &&
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(env.APP_ORIGIN || '') &&
-        new URL(request.url).pathname === '/auth/freebuff/session'
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(env2.APP_ORIGIN || '') &&
+        reqUrl.pathname === '/auth/freebuff/session'
       ) {
         return privateJson({ user: { sub: env.WD_LOCAL_TEST_USER, name: 'Local Test ' + env.WD_LOCAL_TEST_USER, email: env.WD_LOCAL_TEST_USER + '@local.test' } });
       }
-      const gurl = new URL(request.url);
+      const gurl = reqUrl;
       // Rate-limit auth endpoints per IP (10 per 15 min).
       if (gurl.pathname.startsWith('/auth/')) {
         await ensureSchema(env);
@@ -3463,10 +3453,10 @@ export default {
         }
       }
       if (gurl.pathname.startsWith('/auth/google/')) {
-        await ensureSchema(env);
-        return withSecurityHeaders(await handleGoogleAuth(request, env, ctx, gurl), gurl);
+        await ensureSchema(env2);
+        return withSecurityHeaders(await handleGoogleAuth(request, env2, ctx, gurl), gurl);
       }
-      return withSecurityHeaders(await getApp(env)(request, env, ctx), gurl);
+      return withSecurityHeaders(await getApp(env2)(request, env2, ctx), gurl);
     } catch (e) {
       console.error('worker error', e && e.message);
       return withSecurityHeaders(fail('Server error', 500, 'INTERNAL_ERROR'), new URL(request.url));

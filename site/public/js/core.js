@@ -263,6 +263,8 @@
       <a class="btn" href="/auth/freebuff/signin?returnTo=${ret}">Sign in with Freebuff</a>
       <a class="btn ghost" href="/auth/google/start?returnTo=${ret}">${icon("google", 16)} Continue with Google</a>
       <a class="btn ghost" href="/auth/github/start?returnTo=${ret}">${icon("github", 16)} Continue with GitHub</a>
+      <button class="btn ghost" type="button" id="guestLoginBtn">Continue as guest</button>
+      <p class="dim" style="margin-top:8px;font-size:12px">Guest: 20 messages and 4 projects. Clearing cookies does not reset the limit.</p>
       ${state.googleConfigured ? "" : `<p class="dim" style="margin-top:10px;font-size:12px">Google sign-in needs server keys. <a href="/auth/google/setup" target="_blank" rel="noopener">Open the setup guide</a>.</p>`}
       <div class="divider" style="margin:14px 0"></div>
       <details style="text-align:left">
@@ -371,8 +373,15 @@
     try { await WD.loadSession(); } catch { /* ignore */ }
     setTimeout(() => { if (WD.navigate) WD.navigate("owner"); else location.reload(); }, 400);
   };
+  WD.guestLogin = async function () {
+    const r = await WD.api("/api/v1/auth/guest", { method: "POST", body: {} });
+    if (!r.ok) { if (WD.toast) WD.toast((r.error && r.error.message) || "Guest login failed", "err"); return; }
+    try { await WD.loadSession(); } catch { /* ignore */ }
+    location.reload();
+  };
   document.addEventListener("click", (e) => {
     if (e.target && e.target.id === "ownerLoginBtn") WD.ownerLogin();
+    if (e.target && e.target.id === "guestLoginBtn") WD.guestLogin();
   });
 // Global error boundary: never leave a blank page on an uncaught error.
 window.addEventListener("error", (e) => { try { if (window.WD && WD.toast) WD.toast("Something went wrong: " + (e.message || "unknown error"), "err"); } catch {} });

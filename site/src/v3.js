@@ -294,6 +294,10 @@ export const V3_SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS guest_usage (
     ip_hash TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS usage_counters (
+    owner TEXT NOT NULL, metric TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner, metric)
+  )`,
   `CREATE TABLE IF NOT EXISTS subscription_plans (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, price_monthly REAL NOT NULL DEFAULT 0,
     price_yearly REAL NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'BDT',
@@ -628,7 +632,7 @@ function htmlPage(title, body) {
   );
 }
 
-const redirect = (env, path) => new Response(null, { status: 302, headers: { location: (env.APP_ORIGIN || '') + path, 'cache-control': 'no-store' } });
+const redirect = (env, path, request) => new Response(null, { status: 302, headers: { location: (env.APP_ORIGIN || (request ? new URL(request.url).origin : '') || '') + path, 'cache-control': 'no-store' } });
 
 export async function handleGoogleAuth(request, env, ctx, url) {
   const path = url.pathname;
@@ -642,7 +646,7 @@ export async function handleGoogleAuth(request, env, ctx, url) {
       if (url.searchParams.get('json') === '1') {
         return fail('Google OAuth is not configured. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to Sites -> Secrets.', 503, 'CONFIGURATION_REQUIRED');
       }
-      return redirect(env, '/?oauth=config_required');
+      return redirect(env, '/?oauth=config_required', request);
     }
     let returnTo = url.searchParams.get('returnTo') || '/';
     if (!returnTo.startsWith('/') || returnTo.startsWith('//')) returnTo = '/';
@@ -762,7 +766,7 @@ export async function handleGoogleAuth(request, env, ctx, url) {
     if (!rl.ok) return rateLimited(rl);
     if (!githubConfigured(env)) {
       if (url.searchParams.get('json') === '1') return fail('GitHub OAuth is not configured. Add GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET to Sites -> Secrets.', 503, 'CONFIGURATION_REQUIRED');
-      return redirect(env, '/?oauth=config_required');
+      return redirect(env, '/?oauth=config_required', request);
     }
     let returnTo = url.searchParams.get('returnTo') || '/';
     if (!returnTo.startsWith('/') || returnTo.startsWith('//')) returnTo = '/';
@@ -938,8 +942,56 @@ function toolRegistry(env) {
 /* V3 API routes                                                       */
 /* ------------------------------------------------------------------ */
 
+export const PLAN_LIMITS = {
+  guest: { messages: 20, projects: 4 },
+  free: { messages: 150, projects: 15 },
+  paid: { messages: 1000, projects: 100 },
+  owner: { messages: Infinity, projects: Infinity },
+};
+
+export async function getPlanType(env, owner) {
+  if (String(owner || '').startsWith('guest')) return 'guest';
+  const ownerEmail = String(env.OWNER_EMAIL || 'etherlancer1@gmail.com').toLowerCase();
+  if (String(owner || '').toLowerCase() === ownerEmail || owner === 'owner') return 'owner';
+  try {
+    const sub = await env.DB.prepare('SELECT * FROM subscriptions WHERE owner = ? ORDER BY created_at DESC LIMIT 1').bind(owner).first();
+    if (sub && sub.plan && sub.plan !== 'free' && (sub.status || 'active') === 'active') return 'paid';
+  } catch {}
+  return 'free';
+}
+
+export async function checkMessageLimit(env, owner, request) {
+  const planType = await getPlanType(env, owner);
+  const limits = PLAN_LIMITS[planType] || PLAN_LIMITS.free;
+  const limit = limits.messages;
+  if (!isFinite(limit)) return { ok: true, planType, limit, remaining: Infinity };
+  const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
+  let count = 0;
+  if (planType === 'guest') {
+    if (ip === 'local' || !ip) return { ok: false, planType, limit, remaining: 0, message: 'Guest access unavailable', code: 'FORBIDDEN' };
+    const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
+    const row = await env.DB.prepare('SELECT count FROM guest_usage WHERE ip_hash = ?').bind(ipHash).first();
+    count = row ? row.count : 0;
+    if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: (limit + ' free messages used. Create an account to keep going.'), code: 'GUEST_LIMIT' };
+    await env.DB.prepare('INSERT INTO guest_usage (ip_hash, count, updated_at) VALUES (?, ?, ?) ON CONFLICT(ip_hash) DO UPDATE SET count = count + 1, updated_at = ?')
+      .bind(ipHash, 1, new Date().toISOString(), new Date().toISOString()).run();
+    return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+  }
+  // signed-in
+  const row = await env.DB.prepare('SELECT count FROM usage_counters WHERE owner = ? AND metric = ?').bind(owner, 'messages').first();
+  count = row ? row.count : 0;
+  if (count >= limit) return { ok: false, planType, limit, remaining: 0, message: ('Plan limit reached: ' + limit + ' messages. Upgrade your plan.'), code: 'PLAN_LIMIT_REACHED' };
+  await env.DB.prepare('INSERT INTO usage_counters (owner, metric, count, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(owner, metric) DO UPDATE SET count = count + 1, updated_at = ?')
+    .bind(owner, 'messages', 1, new Date().toISOString(), new Date().toISOString()).run();
+  return { ok: true, planType, limit, remaining: Math.max(0, limit - count - 1) };
+}
+
 const OTHER_OWNER_TABLES = ['ai_messages', 'ai_conversations', 'ai_memories', 'agent_runs', 'lessons', 'learning_runs', 'ticket_replies', 'tickets', 'scans', 'reviews', 'media_jobs', 'kali_runs', 'artex_tasks', 'activity', 'workspaces', 'notifications', 'agents', 'project_files', 'projects', 'user_prefs'];
 
+async function sha256Hex(input) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(input || '')));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 export async function handleV3(request, env, ctx, o) {
   const { path, method, url, owner, actor, body, user, helpers } = o;
   const write = method !== 'GET' && method !== 'HEAD';
@@ -1000,6 +1052,7 @@ export async function handleV3(request, env, ctx, o) {
   };
   const getUserPlan = async () => {
     try {
+      if (String(owner).startsWith('guest')) return { id: 'guest', name: 'Guest', limits: { projects: PLAN_LIMITS.guest.projects, messages: PLAN_LIMITS.guest.messages } };
       // In dev/test mode, default the test user to enterprise so limits don't block tests.
       if (env.WD_LOCAL_TEST_USER && owner === env.WD_LOCAL_TEST_USER) {
         const acct = await env.DB.prepare('SELECT plan FROM user_accounts WHERE owner = ?').bind(owner).first();
@@ -1599,12 +1652,13 @@ export async function handleV3(request, env, ctx, o) {
   }
   if (path === '/api/v1/projects') {
     if (method === 'POST') {
-      if (!(await hasRole('developer'))) return fail('developer role or higher required', 403, 'FORBIDDEN');
+      const isGuestOwner = String(owner).startsWith('guest');
+      if (!isGuestOwner && !(await hasRole('developer'))) return fail('developer role or higher required', 403, 'FORBIDDEN');
       const name = text(body.name, 80);
       if (!name) return fail('name is required');
-      const plan = await getUserPlan();
-      const projectLimit = plan.limits.projects;
-      if (projectLimit && projectLimit > 0) {
+      const planType = await getPlanType(env, owner);
+      const projectLimit = (PLAN_LIMITS[planType] || PLAN_LIMITS.free).projects;
+      if (projectLimit && projectLimit > 0 && isFinite(projectLimit)) {
         const count = await env.DB.prepare('SELECT COUNT(*) AS c FROM projects WHERE owner = ?').bind(owner).first();
         if ((count ? count.c : 0) >= projectLimit) return fail('plan limit reached: max projects for your plan. Upgrade your plan.', 402, 'PLAN_LIMIT_REACHED');
       }
@@ -2486,7 +2540,7 @@ export async function handleV3(request, env, ctx, o) {
     if (!plan) return fail('unknown plan');
     if (plan.price_usd === 0) return fail('free plan does not need checkout');
     // Create Stripe Checkout Session
-    const appOrigin = env.APP_ORIGIN || 'http://localhost:8787';
+    const appOrigin = env.APP_ORIGIN || new URL(request.url).origin;
     const form = new URLSearchParams();
     form.set('mode', 'subscription');
     form.set('success_url', appOrigin + '/?billing=success&session_id={CHECKOUT_SESSION_ID}');
@@ -2516,7 +2570,7 @@ export async function handleV3(request, env, ctx, o) {
   if (path === '/api/v1/billing/portal' && method === 'POST') {
     const secretKey = env.STRIPE_SECRET_KEY;
     if (!secretKey) return json({ configured: false, missing: ['STRIPE_SECRET_KEY'], note: 'Stripe is not configured.' });
-    const appOrigin = env.APP_ORIGIN || 'http://localhost:8787';
+    const appOrigin = env.APP_ORIGIN || new URL(request.url).origin;
     const form = new URLSearchParams();
     form.set('customer_email', user.email || '');
     form.set('return_url', appOrigin + '/?view=billing');
@@ -3295,6 +3349,19 @@ export async function handleV3(request, env, ctx, o) {
     try { await audit('owner_login_success', ip); } catch {}
     const headers = { 'set-cookie': `owner_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${request.url.startsWith('https') ? '; Secure' : ''}` };
     return json({ ok: true, owner: true }, 200, headers);
+  }
+  if (path === '/api/v1/auth/guest' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || 'local';
+    if (ip === 'local' || !ip) return fail('Guest access unavailable', 403, 'FORBIDDEN');
+    const ipHash = await sha256Hex(ip + (env.OWNER_PASSWORD_SALT || 'guest'));
+    const owner = 'guest:' + ipHash;
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(32))).map((b) => b.toString(16).padStart(2, '0')).join('');
+    const now = stamp();
+    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await env.DB.prepare('INSERT INTO sessions (id, owner, provider, name, email, picture, user_agent, created_at, expires_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(token, owner, 'guest', 'Guest', '', '', request.headers.get('user-agent') || '', now, expires, now).run();
+    const headers = { 'set-cookie': `wd_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${request.url.startsWith('https') ? '; Secure' : ''}` };
+    return json({ ok: true, guest: true, owner }, 200, headers);
   }
   if (path === '/api/v1/owner/password-logout' && method === 'POST') {
     const cookie = request.headers.get('cookie') || '';
