@@ -5,6 +5,7 @@
 // still run real site actions (tools), but it is clearly labeled offline.
 
 import { research, formatSources } from './research.js';
+import { envBackedProviders, envKeyForProvider } from './engine.js';
 
 export const AI_SCHEMA_SQL = [
   `CREATE TABLE IF NOT EXISTS ai_conversations (
@@ -86,7 +87,14 @@ export function nextLessonScore(score, delta) {
 /* ------------------------------------------------------------------ */
 
 export function aiProviders(env) {
-  return [];
+  const out = [];
+  const defaults = { openrouter: 'openai/gpt-4o-mini', groq: 'llama-3.1-8b-instant', gemini: 'gemini-2.0-flash', openai: 'gpt-4o-mini', bazaarlink: 'qwen/qwen3.7-flash:free' };
+  for (const p of (envBackedProviders ? envBackedProviders(env) : [])) {
+    const envName = envKeyForProvider ? envKeyForProvider(p) : (p.toUpperCase() + '_API_KEY');
+    const key = envName && env ? env[envName] : '';
+    out.push({ name: p, baseUrl: '', apiKey: key || '', model: defaults[p] || 'openai/gpt-4o-mini', headers: {}, kind: 'openai' });
+  }
+  return out;
 }
 
 /* Model registry: the models a user may pick for each configured provider. */
@@ -889,9 +897,16 @@ export async function handleChat({ env, helpers, owner, actor, conversationId, m
   }
 
   const status = aiStatus(env);
-  const liveProviders = aiProviders(env);
   const wantBuiltIn = requestedProvider === 'built-in' || requestedModel === 'wire-desk-local-brain';
-  const liveMode = !wantBuiltIn && liveProviders.length > 0;
+  let hasLive = false;
+  try {
+    const r = await env.DB.prepare("SELECT COUNT(*) AS c FROM provider_keys WHERE enabled = 1").first();
+    if (r && Number(r.c) > 0) hasLive = true;
+  } catch {}
+  if (!hasLive) {
+    hasLive = !!(env.GROQ_API_KEY || env.OPENROUTER_API_KEY || env.OPENAI_API_KEY || env.GEMINI_API_KEY || env.ANTHROPIC_API_KEY || env.CEREBRAS_API_KEY || env.BAZAARLINK_API_KEY || env.AI_API_KEY);
+  }
+  const liveMode = !wantBuiltIn && hasLive;
   emit({ type: 'status', stage: 'memory', message: 'Loaded lessons and memory' });
   const runTool = makeToolRunner({ env, helpers, owner, actor });
   const policy = policyCheck(messageText);

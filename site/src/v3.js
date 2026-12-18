@@ -1101,6 +1101,7 @@ export async function handleV3(request, env, ctx, o) {
   if (path === '/api/v1/ai/providers' && method === 'GET') {
     const rows = await (async () => { try { return (await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all()).results || []; } catch { return []; } })();
     const keyed = new Set(rows.map((r) => r.provider));
+    for (const p of (helpers.envBackedProviders ? helpers.envBackedProviders(env) : [])) keyed.add(p);
     const list = helpers.AI_PROVIDER_SLUGS.map((slug) => {
       const m = (helpers.AI_PROVIDERS || {})[slug] || {};
       return { slug, name: m.name || slug, base: m.base || '', auth: m.auth || 'bearer', has_key: keyed.has(slug), usable: keyed.has(slug), default_models: m.defaultModels || [] };
@@ -1110,6 +1111,7 @@ export async function handleV3(request, env, ctx, o) {
   if (path === '/api/v1/ai/model-catalog' && method === 'GET') {
     let keyed = new Set();
     try { const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all(); keyed = new Set((r.results || []).map((x) => x.provider)); } catch {}
+    for (const p of (helpers.envBackedProviders ? helpers.envBackedProviders(env) : [])) keyed.add(p);
     let cached = [];
     try { const r = await env.DB.prepare('SELECT provider, id, name, type, context, price, source FROM ai_model_cache').all(); cached = r.results || []; } catch {}
     let customs = [];
@@ -1134,10 +1136,18 @@ export async function handleV3(request, env, ctx, o) {
     // For each provider with a key, discover models and upsert into cache.
     let providers = [];
     try { const r = await env.DB.prepare("SELECT provider, key_encrypted, base_url FROM provider_keys WHERE enabled = 1").all(); providers = r.results || []; } catch {}
+    // Include worker-secret-backed providers that have no D1 row.
+    for (const slug of (helpers.envBackedProviders ? helpers.envBackedProviders(env) : [])) {
+      if (!providers.find((x) => x.provider === slug)) {
+        const meta = (helpers.AI_PROVIDERS || {})[slug] || {};
+        providers.push({ provider: slug, key_encrypted: null, base_url: meta.base || '' });
+      }
+    }
     let total = 0;
     for (const p of providers) {
       let key = '';
-      try { key = atob(p.key_encrypted); } catch { key = p.key_encrypted; }
+      if (p.key_encrypted) { try { key = atob(p.key_encrypted); } catch { key = p.key_encrypted; } }
+      else { const en = helpers.envKeyForProvider ? helpers.envKeyForProvider(p.provider) : ''; key = en && env[en] ? String(env[en]) : ''; }
       const discovered = await (helpers.discoverModels ? helpers.discoverModels(env, p.provider, key, p.base_url) : []);
       for (const m of discovered) {
         try {

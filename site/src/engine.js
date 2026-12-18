@@ -42,12 +42,45 @@ export async function resolveKey(env, owner, userId, feature, provider) {
     const r = await env.DB.prepare('SELECT key_encrypted, base_url FROM provider_keys WHERE provider = ? AND enabled = 1 ORDER BY updated_at DESC LIMIT 1').bind(provider).first();
     if (r && r.key_encrypted) return { key: atob(r.key_encrypted), source: 'owner', base: r.base_url };
   } catch {}
-  // 3. any provider_keys row for this provider
+  // 4. Worker secret (env) fallback — owner sets these via `wrangler secret put`.
   try {
-    const r = await env.DB.prepare('SELECT key_encrypted, base_url FROM provider_keys WHERE provider = ? LIMIT 1').bind(provider).first();
-    if (r && r.key_encrypted) return { key: atob(r.key_encrypted), source: 'owner', base: r.base_url };
+    const envName = envKeyForProvider(provider);
+    if (envName && env && env[envName]) {
+      const base = (PROVIDERS[provider] && PROVIDERS[provider].base) || '';
+      return { key: String(env[envName]), source: 'worker', base };
+    }
+    if (provider === 'openrouter' && env && env.AI_API_KEY) {
+      return { key: String(env.AI_API_KEY), source: 'worker', base: (PROVIDERS.openrouter && PROVIDERS.openrouter.base) || '' };
+    }
   } catch {}
   return null;
+}
+
+export function envKeyForProvider(provider) {
+  const p = String(provider || '').toLowerCase().trim();
+  const special = {
+    openrouter: 'OPENROUTER_API_KEY',
+    groq: 'GROQ_API_KEY',
+    bazaarlink: 'BAZAARLINK_API_KEY',
+    gemini: 'GEMINI_API_KEY',
+    cloudflare: 'CLOUDFLARE_API_TOKEN',
+    custom: 'AI_API_KEY',
+  };
+  if (Object.prototype.hasOwnProperty.call(special, p)) return special[p];
+  // Universal convention: OPENAI_API_KEY, ANTHROPIC_API_KEY, ...
+  return p.toUpperCase().replace(/[^A-Z0-9]/g, '_') + '_API_KEY';
+}
+
+export function envBackedProviders(env) {
+  const out = [];
+  if (!env) return out;
+  for (const p of Object.keys(PROVIDERS)) {
+    const name = envKeyForProvider(p);
+    if (name && env[name]) out.push(p);
+  }
+  // A single generic AI_API_KEY can back the default openrouter/custom slot.
+  if (env.AI_API_KEY && !out.includes('openrouter')) out.push('openrouter');
+  return out;
 }
 
 export function noKeyError(provider) {

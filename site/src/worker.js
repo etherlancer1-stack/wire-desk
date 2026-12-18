@@ -1,4 +1,4 @@
-import { chat as engineChat, models as engineModels, health as engineHealth, CONNECTORS, integrationStatus, integrationTest, integrationAction, resolveIntegrationKey, AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS, providerMeta, discoverModels } from "./engine.js";
+import { chat as engineChat, models as engineModels, health as engineHealth, CONNECTORS, integrationStatus, integrationTest, integrationAction, resolveIntegrationKey, AI_PROVIDERS, AI_MODEL_SEED, AI_PROVIDER_SLUGS, providerMeta, discoverModels, envKeyForProvider, envBackedProviders } from "./engine.js";
 import { browseOpen, browseRead, browseClick, browseType, browseScreenshot, browseStatus } from "./browser.js";
 // Wire Desk site worker (source).
 // Bundled with esbuild into ../worker.js for Sites.
@@ -951,6 +951,8 @@ const AI_HELPERS = {
   AI_MODEL_SEED,
   AI_PROVIDER_SLUGS,
   discoverModels,
+  envKeyForProvider,
+  envBackedProviders,
   reviewCode,
   scanFindings,
   logActivity,
@@ -3334,6 +3336,7 @@ async function handleApi(request, env, ctx, auth, url) {
   if (path === '/api/v1/ai/global-key-status' && method === 'GET') {
     let keyed = new Set();
     try { const r = await env.DB.prepare("SELECT DISTINCT provider FROM provider_keys WHERE enabled = 1").all(); keyed = new Set((r.results || []).map((x) => x.provider)); } catch {}
+    for (const p of envBackedProviders(env)) keyed.add(p);
     const features = ['chat','assistant','agents','tasks','research','browser','tools','personality'];
     const usable = keyed.size > 0;
     return json({ ok: true, has_global_key: usable, providers: [...keyed], features: features.map((f) => ({ feature: f, wired: true, usable })) });
