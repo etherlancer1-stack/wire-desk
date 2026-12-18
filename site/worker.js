@@ -3990,6 +3990,9 @@ var V3_SCHEMA_SQL = [
     state TEXT PRIMARY KEY, verifier TEXT NOT NULL, return_to TEXT NOT NULL DEFAULT '/',
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT ''
+  )`,
   `CREATE TABLE IF NOT EXISTS admin_codes (
     id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, role TEXT NOT NULL,
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0
@@ -9579,6 +9582,28 @@ data: ${JSON.stringify(data)}
     const res = await env.DB.prepare("SELECT * FROM agent_runs WHERE owner = ? AND kind = 'agent' ORDER BY created_at DESC LIMIT 100").bind(owner).all();
     return json3((res.results || []).map(formatAgentRun));
   }
+  m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)\/steps$/);
+  if (m && method === "GET") {
+    const row = await env.DB.prepare("SELECT id, status, trace_json, output FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(decodeURIComponent(m[1]), owner).first();
+    if (!row) return fail2("run not found", 404, "NOT_FOUND");
+    let steps = [];
+    try {
+      steps = JSON.parse(row.trace_json || "[]");
+    } catch {
+    }
+    return json3({ id: row.id, status: row.status, steps, output: row.output });
+  }
+  m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)\/reply$/);
+  if (m && method === "POST") {
+    const runId = decodeURIComponent(m[1]);
+    const row = await env.DB.prepare("SELECT * FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(runId, owner).first();
+    if (!row) return fail2("run not found", 404, "NOT_FOUND");
+    const message2 = text2(body.message, 2e3);
+    if (!message2) return fail2("message is required");
+    const r = await chat(env, null, { messages: [{ role: "system", content: "You are continuing an agent run. Use the prior output as context. Be concise." }, { role: "user", content: "Previous task: " + (row.goal || "") + "\nPrevious output: " + (row.output || "").slice(0, 3e3) + "\nUser follow-up: " + message2 }], maxTokens: 900, feature: "agents", owner, userId: owner });
+    const reply = r && r.ok && r.content ? r.content : "No response.";
+    return json3({ ok: true, reply });
+  }
   m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)$/);
   if (m && method === "GET") {
     const row = await env.DB.prepare("SELECT * FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(decodeURIComponent(m[1]), owner).first();
@@ -11385,6 +11410,28 @@ No real packets were sent by this hosted console.`;
     const email = text2(url.searchParams.get("email") || user && user.email, 160);
     const r = await env.DB.prepare("SELECT role FROM user_roles WHERE email = ?").bind((email || "").toLowerCase()).first().catch(() => null);
     return json3({ ok: true, email, role: r ? r.role : "user" });
+  }
+  if (path === "/api/v1/settings/site" && method === "GET") {
+    const rows = await env.DB.prepare("SELECT key, value FROM site_settings").all().catch(() => ({ results: [] }));
+    const out = {};
+    for (const r of rows.results || []) out[r.key] = r.value;
+    return json3({ ok: true, settings: out });
+  }
+  if (path === "/api/v1/settings/site" && method === "POST") {
+    const roleRes = await env.DB.prepare("SELECT role FROM user_roles WHERE email = ?").bind((user && user.email || "").toLowerCase()).first().catch(() => null);
+    const isOwner2 = !!(user && (user.sub === "owner" || (user.email || "").toLowerCase() === "etherlancer1@gmail.com"));
+    const isAdmin = isOwner2 || roleRes && (roleRes.role === "admin" || roleRes.role === "developer");
+    if (!isAdmin) return fail2("admin only", 403, "FORBIDDEN");
+    const allowedOwner = ["kali_enabled", "artex_enabled", "danger_level", "site_title", "maintenance_mode"];
+    const allowedAdmin = ["site_title", "maintenance_mode", "content_moderation", "integration_toggles"];
+    const allowed = isOwner2 ? allowedOwner : allowedAdmin;
+    const now = stamp2();
+    for (const [k, v] of Object.entries(body || {})) {
+      if (!allowed.includes(k)) continue;
+      await env.DB.prepare("INSERT INTO site_settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at, updated_by=excluded.updated_by").bind(k, String(v), now, user && user.email || "admin").run();
+    }
+    await logActivity(env, ctx, user && user.sub || "admin", actor, "Site settings updated", Object.keys(body || {}).join(", "));
+    return json3({ ok: true });
   }
   if (path === "/api/v1/ai/global-key-status" && method === "GET") {
     let keyed = /* @__PURE__ */ new Set();

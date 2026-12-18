@@ -698,7 +698,17 @@
       </button>`).join("");
     const swatches = ACCENTS.map((c) => `<button type="button" class="swatch ${p.accent.toLowerCase() === c.toLowerCase() ? "active" : ""}" style="background:${c}" data-accent="${c}" title="${c}" aria-label="Accent ${c}"></button>`).join("");
     const sessions = a.sessions || [];
+    const roleRes = await api("/api/v1/admin/role");
+    const role = (roleRes.ok && roleRes.data && roleRes.data.role) || 'user';
+    const isOwner = !!(state.user && (state.user.is_owner || state.user.sub === 'owner' || (state.user.email || '').toLowerCase() === 'etherlancer1@gmail.com'));
+    const isAdmin = isOwner || role === 'admin' || role === 'developer';
+    const tabs = [`<button class="btn ghost sm tabBtn active" data-tab="user">My settings</button>`];
+    if (isAdmin) tabs.push(`<button class="btn ghost sm tabBtn" data-tab="admin">Admin settings</button>`);
+    if (isOwner) tabs.push(`<button class="btn ghost sm tabBtn" data-tab="owner">Owner settings</button>`);
+    const tabBar = `<div class="row" style="margin-bottom:12px;gap:6px">${tabs.join('')}</div>`;
     $("#content").innerHTML = `${WD.pageHead("settings")}
+      ${tabBar}
+      <div class="tabPanel" data-tab="user">
       <div class="panel">
         <h3>Appearance</h3>
         <p class="hint">Aether design system. Changes apply at once and are saved to your account.</p>
@@ -782,6 +792,38 @@
         <div class="row"><select id="reqRole"><option value="developer">Developer</option><option value="admin">Admin</option></select><button class="btn" id="reqRoleBtn">Request</button></div>
         <p class="hint" id="reqRoleMsg"></p>
       </div>`}
+      </div>
+      ${isAdmin ? `<div class="tabPanel" data-tab="admin" style="display:none">
+        <div class="panel">
+          <h3>Admin settings</h3>
+          <p class="hint">Site settings, content, users, moderation and integration toggles. Owner-only settings are hidden.</p>
+          <div class="stack" id="adminSettingsArea">Loading…</div>
+        </div>
+      </div>` : ''}
+      ${isOwner ? `<div class="tabPanel" data-tab="owner" style="display:none">
+        <div class="panel">
+          <h3>Owner settings</h3>
+          <p class="hint">Everything: Kali/Artex switches, danger levels, keys, models, users, security, content, site, integrations, crew.</p>
+          <div class="kv">
+            <div class="k">Kali enabled</div><div><select id="kaliEnabled"><option value="1">On</option><option value="0">Off</option></select></div>
+            <div class="k">Artex enabled</div><div><select id="artexEnabled"><option value="1">On</option><option value="0">Off</option></select></div>
+            <div class="k">Danger level</div><div><select id="dangerLevel"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
+          </div>
+          <div class="row" style="margin-top:10px"><button class="btn sm" id="saveOwnerSettings">Save owner settings</button><span id="ownerSettingsMsg" class="muted" style="margin-left:8px"></span></div>
+          <div class="panel" style="margin-top:12px">
+            <h3>Admin access (10-digit code)</h3>
+            <p class="hint">Grant admin/developer role. A 10-digit code is generated and must be delivered to the user; they enter it here to receive the role. Owner role is never granted by code. ${! (window.__hasEmailSender) ? 'Email sender key is not configured: codes cannot be emailed; deliver them manually.' : ''}</p>
+            <div class="row"><input id="acEmail" placeholder="user email" style="max-width:240px"><select id="acRole"><option value="developer">Developer</option><option value="admin">Admin</option></select><button class="btn sm" id="acReq">Request code</button></div>
+            <p class="hint" id="acMsg"></p>
+            <div class="row" style="margin-top:8px"><input id="acCode" placeholder="10-digit code" style="max-width:180px"><button class="btn ghost sm" id="acVerify">Verify & grant</button></div>
+          </div>
+          <div class="panel" style="margin-top:12px">
+            <h3>OAuth providers (server env)</h3>
+            <p class="hint">Set GOOGLE_CLIENT_ID/SECRET and GITHUB_CLIENT_ID/SECRET in worker secrets. Status below.</p>
+            <div id="oauthStatus" class="list">Loading…</div>
+          </div>
+        </div>
+      </div>` : ''}
       <div class="panel danger-zone">
         <h3>Delete account</h3>
         <p class="hint">This removes your profile and all of your data from this site: workspaces, chats, memories, lessons, runs, tickets, scans, reviews, agents and projects. This cannot be undone.</p>
@@ -790,7 +832,55 @@
           <button class="btn danger" type="submit">Delete my account</button>
         </form>
       </div>`;
-    $$("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => {
+         $$(".tabBtn").forEach((b) => b.addEventListener("click", () => {
+       $$(".tabBtn").forEach((x) => x.classList.remove("active"));
+       b.classList.add("active");
+       const tab = b.dataset.tab;
+       $$(".tabPanel").forEach((p) => { p.style.display = p.dataset.tab === tab ? "" : "none"; });
+     }));
+          // Owner settings load/save
+     const ks = $("#kaliEnabled"); const as = $("#artexEnabled"); const dl = $("#dangerLevel");
+     if (ks) {
+       api("/api/v1/settings/site").then((r) => {
+         const s = (r.ok && r.data && r.data.settings) || {};
+         if (ks) ks.value = s.kali_enabled != null ? s.kali_enabled : "1";
+         if (as) as.value = s.artex_enabled != null ? s.artex_enabled : "1";
+         if (dl) dl.value = s.danger_level || "low";
+       });
+       const sb = $("#saveOwnerSettings");
+       if (sb) sb.addEventListener("click", async () => {
+         const r = await api("/api/v1/settings/site", { method: "POST", body: { kali_enabled: ks.value, artex_enabled: as.value, danger_level: dl.value } });
+         const m = $("#ownerSettingsMsg");
+         if (m) { m.textContent = r.ok ? "Saved." : ((r.error && r.error.message) || "Failed"); m.style.color = r.ok ? "var(--ok)" : "var(--danger)"; }
+       });
+     }
+     // Admin code flow
+     const acReq = $("#acReq");
+     if (acReq) acReq.addEventListener("click", async () => {
+       const email = String(($("#acEmail")||{}).value||"").trim();
+       const role = ($("#acRole")||{}).value || "developer";
+       const r = await api("/api/v1/admin/request-code", { method: "POST", body: { email, role } });
+       const m = $("#acMsg");
+       if (m) { m.textContent = r.ok ? (r.data.message || "Code requested.") : ((r.error && r.error.message) || "Failed"); m.style.color = r.ok ? "var(--ok)" : "var(--danger)"; }
+     });
+     const acVerify = $("#acVerify");
+     if (acVerify) acVerify.addEventListener("click", async () => {
+       const email = String(($("#acEmail")||{}).value||"").trim();
+       const code = String(($("#acCode")||{}).value||"").trim();
+       const role = ($("#acRole")||{}).value || "developer";
+       const r = await api("/api/v1/admin/verify-code", { method: "POST", body: { email, code, role } });
+       const m = $("#acMsg");
+       if (m) { m.textContent = r.ok ? (r.data.message || "Granted.") : ((r.error && r.error.message) || "Failed"); m.style.color = r.ok ? "var(--ok)" : "var(--danger)"; }
+     });
+     // OAuth status
+     const os = $("#oauthStatus");
+     if (os) {
+       api("/api/v1/system/check").then((r) => {
+         // best-effort: show configured hints
+         os.innerHTML = `<div class="item"><strong>Google</strong><div class="meta">Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in worker secrets.</div></div><div class="item"><strong>GitHub</strong><div class="meta">Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in worker secrets.</div></div>`;
+       });
+     }
+     $$("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => {
       const theme = b.dataset.themePick;
       if (theme !== "custom" && theme !== "high-contrast") {
         const t = WD.THEMES.find((x) => x.id === theme);

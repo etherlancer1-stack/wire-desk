@@ -707,6 +707,63 @@
 
   WD.renderers.agents = async function () {
     if (!WD.needAuth()) return;
+    const runId = state.param;
+    if (runId) {
+      WD.loading("Loading agent run…");
+      const r = await api("/api/v1/agents/runs/" + encodeURIComponent(runId));
+      if (!r.ok) { $("#content").innerHTML = `${WD.pageHead("agents")}<div class="panel"><h3>Run not found</h3><p class="hint">${esc((r.error&&r.error.message)||"not found")}</p><button class="btn sm" onclick="WD.navigate('agents')">Back to agents</button></div>`; return; }
+      const run = r.data;
+      let steps = [];
+      try { const s = await api("/api/v1/agents/runs/" + encodeURIComponent(runId) + "/steps"); if (s.ok) steps = s.data.steps || []; } catch {}
+      const stepHtml = steps.length ? steps.map((st, i) => `<div class="item"><div class="row between"><strong>Step ${i+1}</strong><span class="badge">${esc(st.tool || st.action || 'step')}</span></div><div class="meta wrap">${esc(st.thought || st.input || JSON.stringify(st).slice(0,300))}</div>${st.output ? `<pre class="out" style="max-height:160px">${esc(String(st.output).slice(0,1500))}</pre>` : ''}</div>`).join("") : `<div class="empty">No steps recorded yet.</div>`;
+      const files = (run.trace || []).filter((t) => t.file || t.path).map((t) => `<div class="item"><code>${esc(t.file||t.path)}</code></div>`).join("") || `<div class="muted">No files produced.</div>`;
+      $("#content").innerHTML = `${WD.pageHead("agents")}
+        <div class="row" style="margin-bottom:12px"><button class="btn ghost sm" onclick="WD.navigate('agents')">← Back to agents</button><span class="badge ${run.status==='completed'?'ok':'warn'}">${esc(run.status)}</span></div>
+        <div class="panel">
+          <h3>${esc(run.goal || 'Agent run')}</h3>
+          <div class="meta">Model ${esc(run.model||'—')} · ${esc(run.iterations||0)} iterations · ${esc(run.tokens_in||0)}/${esc(run.tokens_out||0)} tokens · ${esc(WD.time?WD.time(run.created_at):run.created_at)}</div>
+        </div>
+        <div class="panel">
+          <h3>Live steps</h3>
+          <div class="list" id="runSteps">${stepHtml}</div>
+          <button class="btn ghost sm" id="refreshSteps" style="margin-top:8px">Refresh steps</button>
+        </div>
+        <div class="panel">
+          <h3>Files / results</h3>
+          <div class="list">${files}</div>
+        </div>
+        <div class="panel">
+          <h3>Final report</h3>
+          <pre class="out" style="max-height:400px">${esc(run.output||run.final_output||'No output yet.')}</pre>
+        </div>
+        <div class="panel">
+          <h3>Reply to this run</h3>
+          <form class="row" id="runReplyForm">
+            <input name="message" class="grow" placeholder="Send a follow-up…" required>
+            <button class="btn sm" type="submit">Send</button>
+          </form>
+          <div id="runReplyOut" class="meta" style="margin-top:8px"></div>
+        </div>`;
+      const refreshBtn = $("#refreshSteps");
+      if (refreshBtn) refreshBtn.addEventListener("click", async () => {
+        const s = await api("/api/v1/agents/runs/" + encodeURIComponent(runId) + "/steps");
+        if (!s.ok) return;
+        const box = $("#runSteps");
+        if (box) box.innerHTML = (s.data.steps||[]).map((st,i)=>`<div class="item"><div class="row between"><strong>Step ${i+1}</strong><span class="badge">${esc(st.tool||st.action||'step')}</span></div><div class="meta wrap">${esc(st.thought||st.input||JSON.stringify(st).slice(0,300))}</div>${st.output?`<pre class="out" style="max-height:160px">${esc(String(st.output).slice(0,1500))}</pre>`:''}</div>`).join("") || `<div class="empty">No steps.</div>`;
+      });
+      const replyForm = $("#runReplyForm");
+      if (replyForm) replyForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const msg = fd.get("message");
+        const out = $("#runReplyOut");
+        if (out) out.textContent = "Sending…";
+        const rr = await api("/api/v1/agents/runs/" + encodeURIComponent(runId) + "/reply", { method: "POST", body: { message: msg } });
+        if (!rr.ok) { if (out) out.textContent = (rr.error&&rr.error.message)||"Failed"; return; }
+        if (out) out.textContent = rr.data.reply || "No reply.";
+      });
+      return;
+    }
     WD.loading("Loading agents…");
     const [meta, agentsRes, runsRes, wsRes, modelsRes] = await Promise.all([api("/api/v1/agents/meta"), api("/api/v1/agents"), api("/api/v1/agents/runs"), api("/api/v1/workspaces"), api("/api/v1/models")]);
     if (!state.user) return;
@@ -903,14 +960,7 @@
       }
     }));
     const bindAgentRuns = () => {
-      $$("[data-arun]").forEach((b) => b.addEventListener("click", async () => {
-        const r = await api("/api/v1/agents/runs/" + encodeURIComponent(b.dataset.arun));
-        if (!r.ok) return toast(r.error.message, "err");
-        agentsOut = fmt(r.data);
-        const outBox = $("#agentOut"); const outBadge = $("#agentOutBadge");
-        if (outBadge) { outBadge.className = "badge ok"; outBadge.textContent = r.data.status; }
-        if (outBox) outBox.innerHTML = `<pre class="out" style="max-height:300px">${esc(agentsOut)}</pre>`;
-      }));
+      $$("[data-arun]").forEach((b) => b.addEventListener("click", () => WD.navigate("agents", b.dataset.arun)));
     };
     bindAgentRuns();
   };

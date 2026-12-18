@@ -66,6 +66,9 @@ export const V3_SCHEMA_SQL = [
     state TEXT PRIMARY KEY, verifier TEXT NOT NULL, return_to TEXT NOT NULL DEFAULT '/',
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS site_settings (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL DEFAULT ''
+  )`,
   `CREATE TABLE IF NOT EXISTS admin_codes (
     id TEXT PRIMARY KEY, email TEXT NOT NULL, code_hash TEXT NOT NULL, role TEXT NOT NULL,
     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0

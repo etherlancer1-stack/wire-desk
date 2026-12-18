@@ -1579,6 +1579,25 @@ async function handleApi(request, env, ctx, auth, url) {
     const res = await env.DB.prepare("SELECT * FROM agent_runs WHERE owner = ? AND kind = 'agent' ORDER BY created_at DESC LIMIT 100").bind(owner).all();
     return json((res.results || []).map(formatAgentRun));
   }
+  m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)\/steps$/);
+  if (m && method === 'GET') {
+    const row = await env.DB.prepare("SELECT id, status, trace_json, output FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(decodeURIComponent(m[1]), owner).first();
+    if (!row) return fail('run not found', 404, 'NOT_FOUND');
+    let steps = [];
+    try { steps = JSON.parse(row.trace_json || '[]'); } catch {}
+    return json({ id: row.id, status: row.status, steps, output: row.output });
+  }
+  m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)\/reply$/);
+  if (m && method === 'POST') {
+    const runId = decodeURIComponent(m[1]);
+    const row = await env.DB.prepare("SELECT * FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(runId, owner).first();
+    if (!row) return fail('run not found', 404, 'NOT_FOUND');
+    const message = text(body.message, 2000);
+    if (!message) return fail('message is required');
+    const r = await engineChat(env, null, { messages: [{ role: 'system', content: 'You are continuing an agent run. Use the prior output as context. Be concise.' }, { role: 'user', content: 'Previous task: ' + (row.goal || '') + '\nPrevious output: ' + (row.output || '').slice(0, 3000) + '\nUser follow-up: ' + message }], maxTokens: 900, feature: 'agents', owner, userId: owner });
+    const reply = (r && r.ok && r.content) ? r.content : 'No response.';
+    return json({ ok: true, reply });
+  }
   m = path.match(/^\/api\/v1\/agents\/runs\/([^/]+)$/);
   if (m && method === 'GET') {
     const row = await env.DB.prepare("SELECT * FROM agent_runs WHERE id = ? AND owner = ? AND kind = 'agent'").bind(decodeURIComponent(m[1]), owner).first();
@@ -3290,6 +3309,27 @@ async function handleApi(request, env, ctx, auth, url) {
     const email = text(url.searchParams.get('email') || (user && user.email), 160);
     const r = await env.DB.prepare('SELECT role FROM user_roles WHERE email = ?').bind((email || '').toLowerCase()).first().catch(() => null);
     return json({ ok: true, email, role: r ? r.role : 'user' });
+  }
+  if (path === '/api/v1/settings/site' && method === 'GET') {
+    const rows = await env.DB.prepare('SELECT key, value FROM site_settings').all().catch(() => ({ results: [] }));
+    const out = {}; for (const r of (rows.results || [])) out[r.key] = r.value;
+    return json({ ok: true, settings: out });
+  }
+  if (path === '/api/v1/settings/site' && method === 'POST') {
+    const roleRes = await env.DB.prepare('SELECT role FROM user_roles WHERE email = ?').bind((user && user.email || '').toLowerCase()).first().catch(() => null);
+    const isOwner = !!(user && (user.sub === 'owner' || (user.email || '').toLowerCase() === 'etherlancer1@gmail.com'));
+    const isAdmin = isOwner || (roleRes && (roleRes.role === 'admin' || roleRes.role === 'developer'));
+    if (!isAdmin) return fail('admin only', 403, 'FORBIDDEN');
+    const allowedOwner = ['kali_enabled','artex_enabled','danger_level','site_title','maintenance_mode'];
+    const allowedAdmin = ['site_title','maintenance_mode','content_moderation','integration_toggles'];
+    const allowed = isOwner ? allowedOwner : allowedAdmin;
+    const now = stamp();
+    for (const [k, v] of Object.entries(body || {})) {
+      if (!allowed.includes(k)) continue;
+      await env.DB.prepare('INSERT INTO site_settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at, updated_by=excluded.updated_by').bind(k, String(v), now, (user && user.email) || 'admin').run();
+    }
+    await logActivity(env, ctx, (user && user.sub) || 'admin', actor, 'Site settings updated', Object.keys(body||{}).join(', '));
+    return json({ ok: true });
   }
   if (path === '/api/v1/ai/global-key-status' && method === 'GET') {
     let keyed = new Set();
