@@ -1,0 +1,12 @@
+{
+  "name": "Wire Desk",
+  "short_name": "Wire Desk",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "/img/logo-mono-w.jpg", "sizes": "512x512", "type": "image/jpeg" },
+    { "src": "/img/logo-mono-w.jpg", "sizes": "192x192", "type": "image/jpeg" }
+  ]
+}

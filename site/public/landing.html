@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire Desk — AI Software Engineering Platform</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0b0d14; color: #e2e8f0; line-height: 1.6; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  nav { padding: 16px 0; border-bottom: 1px solid #1e293b; }
+  nav .container { display: flex; justify-content: space-between; align-items: center; }
+  .logo { font-size: 20px; font-weight: 700; color: #818cf8; }
+  .nav-links a { color: #94a3b8; text-decoration: none; margin-left: 24px; font-size: 14px; }
+  .nav-links a:hover { color: #e2e8f0; }
+  .btn { display: inline-block; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; }
+  .btn-primary { background: #6366f1; color: white; }
+  .btn-primary:hover { background: #4f46e5; }
+  .btn-ghost { border: 1px solid #334155; color: #e2e8f0; }
+  .hero { padding: 80px 0 60px; text-align: center; }
+  .hero h1 { font-size: 48px; font-weight: 800; line-height: 1.1; margin-bottom: 16px; }
+  .hero h1 span { color: #818cf8; }
+  .hero p { font-size: 18px; color: #94a3b8; max-width: 600px; margin: 0 auto 32px; }
+  .hero-buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .steps { padding: 60px 0; background: #111827; }
+  .steps h2 { text-align: center; margin-bottom: 40px; font-size: 32px; }
+  .step-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+  .step { background: #1e293b; padding: 24px; border-radius: 12px; }
+  .step-num { font-size: 32px; font-weight: 800; color: #6366f1; margin-bottom: 8px; }
+  .step h3 { margin-bottom: 8px; }
+  .step p { color: #94a3b8; font-size: 14px; }
+  .features { padding: 60px 0; }
+  .features h2 { text-align: center; margin-bottom: 40px; font-size: 32px; }
+  .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  .feature { background: #1e293b; padding: 20px; border-radius: 12px; }
+  .feature h3 { margin-bottom: 8px; color: #818cf8; }
+  .feature p { color: #94a3b8; font-size: 14px; }
+  .pricing { padding: 60px 0; background: #111827; }
+  .pricing h2 { text-align: center; margin-bottom: 40px; font-size: 32px; }
+  .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .plan { background: #1e293b; padding: 20px; border-radius: 12px; text-align: center; }
+  .plan h3 { margin-bottom: 8px; }
+  .plan .price { font-size: 28px; font-weight: 800; margin: 8px 0; }
+  .plan .price span { font-size: 14px; color: #94a3b8; }
+  .plan ul { list-style: none; padding: 0; margin: 12px 0; text-align: left; }
+  .plan ul li { font-size: 13px; color: #94a3b8; padding: 4px 0; }
+  .plan ul li::before { content: "✓ "; color: #22c55e; }
+  .faq { padding: 60px 0; }
+  .faq h2 { text-align: center; margin-bottom: 40px; font-size: 32px; }
+  .faq-item { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 12px; }
+  .faq-item h3 { margin-bottom: 8px; font-size: 16px; }
+  .faq-item p { color: #94a3b8; font-size: 14px; }
+  footer { padding: 40px 0; border-top: 1px solid #1e293b; text-align: center; color: #64748b; font-size: 13px; }
+  @media (max-width: 640px) { .hero h1 { font-size: 32px; } .hero p { font-size: 16px; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="container">
+    <div class="logo">Wire Desk</div>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+      <a href="/#/assistant" class="btn btn-primary" style="margin-left:24px">Sign in</a>
+    </div>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="container">
+    <h1>AI Software Engineering,<br><span>Cloud and Security</span></h1>
+    <p>Build, review, audit and deploy with AI agents. Connect 1000+ apps. Run real security scans. All in one platform.</p>
+    <div class="hero-buttons">
+      <a href="/#/assistant" class="btn btn-primary">Get started free</a>
+      <a href="#pricing" class="btn btn-ghost">View pricing</a>
+    </div>
+  </div>
+</section>
+
+<section class="steps" id="how">
+  <div class="container">
+    <h2>How it works</h2>
+    <div class="step-grid">
+      <div class="step"><div class="step-num">1</div><h3>Sign in</h3><p>Create an account with Google or Freebuff. No credit card needed.</p></div>
+      <div class="step"><div class="step-num">2</div><h3>Pick a goal</h3><p>Security scan, code review, build with an agent, or connect apps.</p></div>
+      <div class="step"><div class="step-num">3</div><h3>Get results</h3><p>Run scans, review code, generate reports. Share with your team.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="features" id="features">
+  <div class="container">
+    <h2>Features</h2>
+    <div class="feature-grid">
+      <div class="feature"><h3>AI Agents</h3><p>Multi-step agent pipelines that plan, code, review and deploy.</p></div>
+      <div class="feature"><h3>Code Review</h3><p>18+ static rules. Find bugs, security issues and code smells.</p></div>
+      <div class="feature"><h3>Security Audits</h3><p>Real URL scans: HTTPS, headers, cookies, exposed files, admin paths. Code scan mode for pasted code.</p></div>
+      <div class="feature"><h3>1000+ App Integrations</h3><p>Connect Stripe, Slack, Notion, Airtable, SendGrid and more. Generic HTTP connector for any API.</p></div>
+      <div class="feature"><h3>Security Reports</h3><p>Shareable public report links with grade, score, findings and fix steps. Print to PDF.</p></div>
+      <div class="feature"><h3>Billing and Plans</h3><p>6 plans from free to enterprise. Stripe checkout when configured.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing">
+  <div class="container">
+    <h2>Pricing</h2>
+    <div class="plan-grid">
+      <div class="plan"><h3>Free</h3><div class="price">$0<span>/mo</span></div><ul><li>50 messages/day</li><li>5 runs/day</li><li>2 pipelines/day</li></ul></div>
+      <div class="plan"><h3>Starter</h3><div class="price">$9<span>/mo</span></div><ul><li>500 messages/day</li><li>50 runs/day</li><li>10 pipelines/day</li></ul></div>
+      <div class="plan"><h3>Pro</h3><div class="price">$29<span>/mo</span></div><ul><li>5000 messages/day</li><li>500 runs/day</li><li>50 pipelines/day</li></ul></div>
+      <div class="plan"><h3>Team</h3><div class="price">$79<span>/mo</span></div><ul><li>Unlimited messages</li><li>Unlimited runs</li><li>Unlimited pipelines</li></ul></div>
+      <div class="plan"><h3>Enterprise</h3><div class="price">$199<span>/mo</span></div><ul><li>Everything in Team</li><li>Priority support</li><li>Custom integrations</li></ul></div>
+      <div class="plan"><h3>Custom</h3><div class="price">Contact<span></span></div><ul><li>Tailored plan</li><li>Dedicated support</li><li>SLA</li></ul></div>
+    </div>
+    <div style="text-align:center;margin-top:24px"><a href="/#/assistant" class="btn btn-primary">Start free</a></div>
+  </div>
+</section>
+
+<section class="faq" id="faq">
+  <div class="container">
+    <h2>FAQ</h2>
+    <div class="faq-item"><h3>Is there a free plan?</h3><p>Yes. The Free plan includes 50 messages, 5 runs and 2 pipelines per day. No credit card required.</p></div>
+    <div class="faq-item"><h3>How do security scans work?</h3><p>Enter a URL and WIRE runs real checks: HTTPS, headers, cookies, exposed files, admin paths and more. Each finding has a severity, explanation and fix.</p></div>
+    <div class="faq-item"><h3>Can I connect my own apps?</h3><p>Yes. 1000+ apps are in the directory. Connect with an API key or webhook. A generic HTTP connector works for any API.</p></div>
+    <div class="faq-item"><h3>Is my data private?</h3><p>Yes. All data is scoped to your account. Security reports are shared only via a random token link you control.</p></div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">Wire Desk — AI software engineering, cloud and security platform. © 2026</div>
+</footer>
+<script>
+fetch("/api/v1/content/public").then(r=>r.json()).then(d=>{
+  if(!d) return;
+  const h1 = document.querySelector(".hero h1"); if(h1 && d.hero_headline) h1.innerHTML = d.hero_headline.replace(/\n/g,"<br>");
+  const p = document.querySelector(".hero p"); if(p && d.hero_sub) p.textContent = d.hero_sub;
+  if(d.banner){ const b=document.createElement("div"); b.className="notice"; b.style.cssText="max-width:900px;margin:12px auto"; b.textContent=d.banner; const hero=document.querySelector(".hero"); if(hero) hero.prepend(b); }
+}).catch(()=>{});
+</script>
+</body>
+</html>

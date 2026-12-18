@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wire Desk - Security Report</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 800px; margin: 0 auto; padding: 24px; color: #1a1a1a; }
+  h1 { font-size: 24px; }
+  .grade { font-size: 48px; font-weight: 700; }
+  .grade-A { color: #16a34a; }
+  .grade-B { color: #2563eb; }
+  .grade-C { color: #ca8a04; }
+  .grade-D { color: #ea580c; }
+  .grade-F { color: #dc2626; }
+  .finding { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 12px 0; }
+  .severity { font-weight: 600; text-transform: uppercase; font-size: 12px; }
+  .critical { color: #dc2626; }
+  .high { color: #ea580c; }
+  .medium { color: #ca8a04; }
+  .low { color: #2563eb; }
+  .info { color: #6b7280; }
+  .fix { background: #f0fdf4; padding: 8px 12px; border-radius: 4px; margin-top: 8px; }
+  .meta { color: #6b7280; font-size: 13px; }
+  button { padding: 8px 16px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; }
+  @media print { button { display: none; } }
+</style>
+</head>
+<body>
+<h1>Security Report</h1>
+<div id="report">Loading…</div>
+<button onclick="window.print()">Print / Save as PDF</button>
+<script>
+  const params = new URLSearchParams(location.search);
+  const token = params.get('token') || location.pathname.split('/').pop();
+  fetch('/api/v1/reports/' + encodeURIComponent(token))
+    .then(r => r.json())
+    .then(d => {
+      if (!d.ok) { document.getElementById('report').textContent = 'Report not found.'; return; }
+      const r = d.data.report;
+      const gradeClass = 'grade-' + r.grade;
+      let html = `<div class="grade ${gradeClass}">${r.grade}</div>`;
+      html += `<p class="meta">Target: ${escapeHtml(r.target)} · Mode: ${escapeHtml(r.mode)} · Score: ${r.score}/100 · ${new Date(r.created_at).toLocaleString()}</p>`;
+      html += `<p>${escapeHtml(r.summary)}</p>`;
+      if (r.diff) {
+        html += `<h2>Changes vs previous scan</h2>`;
+        html += `<p class="meta">New: ${r.diff.new.length} · Fixed: ${r.diff.fixed.length} · Unchanged: ${r.diff.unchanged}</p>`;
+        for (const f of r.diff.new) html += `<div class="finding"><span class="severity high">NEW</span> <strong>${escapeHtml(f.title)}</strong></div>`;
+        for (const f of r.diff.fixed) html += `<div class="finding"><span class="severity low">FIXED</span> <strong>${escapeHtml(f.title)}</strong></div>`;
+      }
+      if (r.trend && r.trend.length > 1) {
+        html += `<h2>Score trend</h2><p class="meta">${r.trend.map((t) => t.score).join(' → ')}</p>`;
+      }
+      html += `<h2>Findings (${r.findings.length})</h2>`;
+      for (const f of r.findings) {
+        html += `<div class="finding">
+          <div class="row"><span class="severity ${f.severity}">${f.severity}</span> <strong>${escapeHtml(f.title)}</strong></div>
+          <p>${escapeHtml(f.description)}</p>
+          ${f.evidence ? `<p class="meta">Evidence: ${escapeHtml(f.evidence)}</p>` : ''}
+          <div class="fix"><strong>Fix:</strong> ${escapeHtml(f.fix)}</div>
+        </div>`;
+      }
+      document.getElementById('report').innerHTML = html;
+    })
+    .catch(() => { document.getElementById('report').textContent = 'Failed to load report.'; });
+  function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>
